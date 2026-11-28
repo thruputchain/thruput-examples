@@ -1,7 +1,6 @@
 //! The contract implementing SwapRequestHandler
 
 use crate::library::*;
-use swap_if::Address;
 use swap_if::*;
 use swap_pair::Pair;
 use thruput_erc20_if::ERC20Client;
@@ -31,11 +30,11 @@ pub struct Handler {
 impl SwapHandler for Handler {
     fn initialize(
         &mut self,
-        factory: &Address,
-        token0: &Address,
-        token1: &Address,
-        lp_token: &Address,
-        driver: &Address,
+        factory: &Address<SwapFactoryClient>,
+        token0: &Address<ERC20Client>,
+        token1: &Address<ERC20Client>,
+        lp_token: &Address<LiquidityToken>,
+        driver: &ContractAddress,
     ) {
         // The pair holds the pool's configuration (the tokens, the LP token, the factory, the
         // driver) and refuses a second initialization itself, so there is nothing for this contract
@@ -56,7 +55,7 @@ impl SwapHandler for Handler {
         }
     }
 
-    fn skim(&mut self, to: &Address) {
+    fn skim(&mut self, to: &ContractAddress) {
         self.pair.skim(to);
     }
 
@@ -249,21 +248,19 @@ impl Handler {
     // so a deposit is a transfer to here, and the pair's balance-delta accounting reads this
     // contract's balances.
 
-    fn transfer_amounts_from(tokens: &Addresses, owner: &Address, amounts: Amounts) {
+    fn transfer_amounts_from(tokens: &Addresses, owner: &ContractAddress, amounts: Amounts) {
         let to = get_current_address();
 
         for i in 0..=1 {
             if amounts[i] > 0 {
-                ERC20Client::new(&tokens[i]).transfer_from(
-                    owner,
-                    &to,
-                    swap_pair::to_token(amounts[i]),
-                );
+                tokens[i]
+                    .client()
+                    .transfer_from(owner, &to, swap_pair::to_token(amounts[i]));
             }
         }
     }
 
-    fn transfer_lp_from(&self, owner: &Address, amount: Amount) {
+    fn transfer_lp_from(&self, owner: &ContractAddress, amount: Amount) {
         // Transfer `amount` of the owner's LP tokens to the pair
         self.pair
             .lp()

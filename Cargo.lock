@@ -3328,6 +3328,7 @@ name = "swap-if"
 version = "0.1.0"
 dependencies = [
  "batch-driver",
+ "thruput-erc20-controls-if",
  "thruput-erc20-if",
  "thruput-sdk",
  "thruput-u256",

@@ -1,8 +1,9 @@
 #![allow(unused)]
 
 use swap_factory::POOL_FUNDING;
-use swap_if::{Pool, SwapHashes};
+use swap_if::{ERC20Client, Pool, SwapHashes};
 use thruput_erc20_if::{Amount, Difference};
+use thruput_sdk::CodeHash;
 use thruput_testkit::xdr::types::ContractAddress;
 use thruput_testkit::{AgentContext, Caller, DeployOptions, Result, xdrs};
 
@@ -136,18 +137,21 @@ pub async fn deploy_and_init(
     let factory = SwapFactoryRemote::new(ctx.caller().clone(), &factory);
     let router = SwapRouterRemote::new(ctx.caller().clone(), &router);
     let hashes = SwapHashes {
-        token: ctx.contract_hash("erc20")?,
-        handler: ctx.contract_hash("swap_handler")?,
-        driver: ctx.contract_hash("swap_driver")?,
+        token: CodeHash::new(ctx.contract_hash("erc20")?),
+        handler: CodeHash::new(ctx.contract_hash("swap_handler")?),
+        driver: CodeHash::new(ctx.contract_hash("swap_driver")?),
     };
     factory
         .initialize(hashes, fee_to, &router.address())
         .await?;
-    router.initialize(&factory.address()).await?;
+    router.initialize(&factory.address().into()).await?;
 
     // Create the pool. The factory funds its three contracts as it deploys
     // them, so we give it an allowance covering all three.
-    let (t0, t1) = (token0.address(), token1.address());
+    let (t0, t1): (
+        thruput_sdk::Address<ERC20Client>,
+        thruput_sdk::Address<ERC20Client>,
+    ) = (token0.address().into(), token1.address().into());
     let pool_allowance = Difference::try_from(3 * POOL_FUNDING.recommended)
         .expect("bug: pool funding overflows an allowance");
     native
@@ -169,7 +173,7 @@ pub async fn deploy_and_init(
         token0,
         token1,
         lp,
-        handler: pool.handler,
+        handler: pool.handler.into(),
         driver,
         router,
     })
@@ -186,8 +190,8 @@ pub async fn prime_pool(ctx: &AgentContext, s: &Swap) -> Result<()> {
     let desired = [swap_amount(SUPPLY); 2];
     s.router
         .add_liquidity(
-            &s.token0.address(),
-            &s.token1.address(),
+            &s.token0.address().into(),
+            &s.token1.address().into(),
             desired,
             [0, 0],
             &me,
