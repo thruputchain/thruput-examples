@@ -16,7 +16,7 @@ pub use stellar_account_factory_if::{
     StellarAccountFactoryClient, StellarAccountInitializerClient, account_address,
     deployment_nonce,
 };
-use thruput_erc20_if::{CONTRACT_ADDR_ZERO, ERC20Client};
+use thruput_erc20_if::CONTRACT_ADDR_ZERO;
 use thruput_sdk::storage::Value;
 use thruput_sdk::*;
 
@@ -42,7 +42,7 @@ impl StellarAccountFactory for StellarAccountFactoryContract {
             throw(AccountFactoryError::AlreadyInitialized);
         }
         ensure(
-            config.account_code_hash != SHA256Hash::new([0; 32])
+            config.account_code_hash != CodeHash::default()
                 && config.native_token != *CONTRACT_ADDR_ZERO
                 && config.required_funding >= 1,
             AccountFactoryError::InvalidConfig,
@@ -54,20 +54,21 @@ impl StellarAccountFactory for StellarAccountFactoryContract {
         let config = self.config.get();
         let predicted = Self::predicted(&config, master_key);
         ensure(
-            ERC20Client::new(&config.native_token).get_balance_of(&predicted)
-                >= config.required_funding,
+            config.native_token.client().get_balance_of(&predicted) >= config.required_funding,
             AccountFactoryError::InsufficientFunding,
         );
 
-        let account = deploy_contract(&deployment_nonce(master_key), &config.account_code_hash);
+        let account = config
+            .account_code_hash
+            .deploy(&deployment_nonce(master_key));
         ensure(account == predicted, AccountFactoryError::AddressMismatch);
-        StellarAccountInitializerClient::new(&account).initialize(master_key);
+        account.client().initialize(master_key);
 
         log_event(&AccountCreated {
-            account,
+            account: *account,
             master_key: *master_key,
         });
-        account
+        *account
     }
 
     fn address_of(&self, master_key: &Ed25519PublicKey) -> ContractAddress {
