@@ -47,10 +47,10 @@ pub trait MultiThrows {
 
     /// Calls throw_alpha_not_found() on another instance via the non-try
     /// method. The error should be forwarded through the call chain.
-    fn forward_error(target: ContractAddress);
+    fn forward_error(target: Address<MultiThrowsClient>);
 
     /// Catch every outcome through one `match_exn!` in guest code.
-    fn classify(target: ContractAddress, which: u32) -> u32;
+    fn classify(target: Address<MultiThrowsClient>, which: u32) -> u32;
 }
 
 // ── Implementation ───────────────────────────────────────────────────────
@@ -80,16 +80,16 @@ impl MultiThrows for MultiThrowsContract {
         throw(LibraryExn::NonNegativeIntOverflow);
     }
 
-    fn forward_error(target: ContractAddress) {
+    fn forward_error(target: Address<MultiThrowsClient>) {
         // Non-try call: if the target throws, the error is forwarded
-        MultiThrowsClient::new(&target).throw_alpha_not_found();
+        target.client().throw_alpha_not_found();
     }
 
     /// Catch every outcome in guest code through one `match_exn!`, and
     /// report which arm it landed in: 0 success, 1 fault, 2/3 `AlphaError`,
     /// 4 `BetaError`, 5 `LibraryExn`, 6 anything else.
-    fn classify(target: ContractAddress, which: u32) -> u32 {
-        let client = MultiThrowsClient::new(&target);
+    fn classify(target: Address<MultiThrowsClient>, which: u32) -> u32 {
+        let client = target.client();
 
         let outcome = match which {
             0 => client.try_succeed().map(|_| ()),

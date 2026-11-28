@@ -1,24 +1,22 @@
 use counter::{CounterClient, PingEvent, register_mock_contract};
 use thruput_sdk::*;
 
-static NONCE: SHA256Hash = thruput_sdk::sha256_static!("COUNTER_NONCE");
+static NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("COUNTER_NONCE"));
 
-fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
+fn setup() -> (TestEnvironmentHandle, CodeHash<CounterClient>) {
     let env = TestEnvironment::no_cost();
     let test_contract = register_mock_contract(&env);
-    let contract_hash = *test_contract.as_hash();
-    (env, contract_hash)
+    (env, CodeHash::of_mock(&test_contract))
 }
 
 #[test]
 fn test_counter() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     env.transact(|tx| {
         let caller = <ContractAddress as Named>::named("test_counter");
         tx.call(&caller).run(move || {
-            let addr = deploy_contract(&NONCE, &contract_hash);
-            let client = CounterClient::new(&addr);
+            let client = code.deploy(&NONCE).client();
 
             assert_eq!(client.get(), 0);
             client.initialize(10);
@@ -36,13 +34,12 @@ fn test_counter() {
 
 #[test]
 fn test_counter_underflow() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     env.transact(|tx| {
         let caller = <ContractAddress as Named>::named("test_counter_underflow");
         tx.call(&caller).run(move || {
-            let addr = deploy_contract(&NONCE, &contract_hash);
-            let client = CounterClient::new(&addr);
+            let client = code.deploy(&NONCE).client();
 
             client.initialize(5);
 
@@ -65,14 +62,13 @@ fn test_counter_underflow() {
 
 #[test]
 fn test_counter_event() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
     let tag = 42u64;
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("test_counter_event"))
             .run(|| {
-                let addr = deploy_contract(&NONCE, &contract_hash);
-                CounterClient::new(&addr).ping(tag);
+                code.deploy(&NONCE).client().ping(tag);
             })
     });
 

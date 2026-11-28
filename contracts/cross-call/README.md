@@ -22,7 +22,9 @@ both contracts.
 
 ## Read
 
-1. [Contract](src/lib.rs): calls through `FibonacciClient`.
+1. [Contract](src/lib.rs): calls through `FibonacciClient`. The callee's
+   address is an `Address<FibonacciClient>`, typed by the client it is called
+   through; `fib_address.client()` returns that client.
 2. [Tests](tests/test.rs): caller/callee setup and error behavior.
 
 ## Try a change

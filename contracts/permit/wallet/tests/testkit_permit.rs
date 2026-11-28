@@ -244,7 +244,7 @@ fn spender() -> Agent {
         // Relay it: the wallet verifies and mints, the token records the
         // allowance, all in the relayer's one frame.
         relayer
-            .relay(&cfg.wallet, &cfg.token, op, &signature)
+            .relay(&cfg.wallet.into(), &cfg.token.into(), op, &signature)
             .await?;
         let allowance = token.allowance(&cfg.wallet, &me).await?;
         assert_eq!(
@@ -261,7 +261,10 @@ fn spender() -> Agent {
         // `(nonce, expiry)` pair, so the relayer's frame reverts and the
         // allowance does not grow.
         let (op, signature) = sign_request(&network, &cfg.wallet, NONCE, expiry, &request);
-        match relayer.relay(&cfg.wallet, &cfg.token, op, &signature).await {
+        match relayer
+            .relay(&cfg.wallet.into(), &cfg.token.into(), op, &signature)
+            .await
+        {
             Err(TestkitError::Reverted { .. }) => {}
             other => panic!("a replayed permit should revert, got {other:?}"),
         }
@@ -272,7 +275,7 @@ fn spender() -> Agent {
         // relayer routes it by its body to `increase_allowance_signed`.
         let (op, signature) = sign_request(&network, &cfg.wallet, NONCE + 1, expiry, &request);
         relayer
-            .relay(&cfg.wallet, &cfg.token, op, &signature)
+            .relay(&cfg.wallet.into(), &cfg.token.into(), op, &signature)
             .await?;
         let allowance = token.allowance(&cfg.wallet, &me).await?;
         assert_eq!(
@@ -288,7 +291,7 @@ fn spender() -> Agent {
         });
         let (op, signature) = sign_request(&network, &cfg.wallet, NONCE + 2, expiry, &clear);
         relayer
-            .relay(&cfg.wallet, &cfg.token, op, &signature)
+            .relay(&cfg.wallet.into(), &cfg.token.into(), op, &signature)
             .await?;
         let allowance = token.allowance(&cfg.wallet, &me).await?;
         assert_eq!(allowance, 0, "the relayed clear revoked the allowance");

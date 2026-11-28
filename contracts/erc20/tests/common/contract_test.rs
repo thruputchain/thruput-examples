@@ -14,30 +14,41 @@ mod metadata {
 #[cfg(feature = "metadata")]
 use metadata::*;
 
-hash_ident! { static TEST_NONCE: SHA256Hash;  }
-hash_ident! { static OTHER_ADMIN_NONCE: SHA256Hash; }
+hash_ident! { static TEST_NONCE: DeployNonce;  }
+hash_ident! { static OTHER_ADMIN_NONCE: DeployNonce; }
 hash_ident! { static OTHER: ContractAddress; }
 
-pub fn erc20_test_setup(target_contract_hash: &SHA256Hash) -> ContractAddress {
+/// The interfaces of the token under test.
+#[cfg(not(feature = "metadata"))]
+pub type Token = (ERC20Client, ERC20BurnClient, ERC20ClawbackClient);
+#[cfg(feature = "metadata")]
+pub type Token = (
+    ERC20Client,
+    ERC20BurnClient,
+    ERC20ClawbackClient,
+    ERC20MetadataClient,
+);
+
+pub fn erc20_test_setup(code: &CodeHash<Token>) -> Address<Token> {
     // Deploy the target contract
-    deploy_contract(&TEST_NONCE, target_contract_hash)
+    code.deploy(&TEST_NONCE)
 }
 
 /// Test the logic of an ERC20 contract
-pub fn erc20_test(deployed_addr: &ContractAddress) -> Model {
+pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
     let owner = get_current_address();
     let other = &OTHER;
 
     let mut m = Model::default();
     m.initialize(&owner);
 
-    let client = ERC20Client::new(deployed_addr);
-    let burn_client = ERC20BurnClient::new(deployed_addr);
-    let clawback_client = ERC20ClawbackClient::new(deployed_addr);
+    let client = ERC20Client::at(deployed_addr);
+    let burn_client = ERC20BurnClient::at(deployed_addr);
+    let clawback_client = ERC20ClawbackClient::at(deployed_addr);
 
     #[cfg(feature = "metadata")]
     {
-        let client_meta = ERC20MetadataClient::new(deployed_addr);
+        let client_meta = ERC20MetadataClient::at(deployed_addr);
         client_meta.initialize(
             &owner,
             Some(TOKEN_NAME.try_into().unwrap()),
@@ -154,12 +165,12 @@ pub fn erc20_test(deployed_addr: &ContractAddress) -> Model {
 
 /// Test the administrator checks: initialization happens once, and only the
 /// configured administrator can mint or claw back.
-pub fn erc20_admin_test(target_contract_hash: &SHA256Hash, deployed_addr: &ContractAddress) {
+pub fn erc20_admin_test(code: &CodeHash<Token>, deployed_addr: &Address<Token>) {
     let caller = get_current_address();
 
     // `deployed_addr` is already initialized by `erc20_test`
     assert_eq!(
-        ERC20Client::new(deployed_addr)
+        ERC20Client::at(deployed_addr)
             .try_initialize(&caller)
             .unwrap_err()
             .try_as(),
@@ -167,15 +178,15 @@ pub fn erc20_admin_test(target_contract_hash: &SHA256Hash, deployed_addr: &Contr
     );
 
     // A second token administered by another address refuses this caller
-    let token = deploy_contract(&OTHER_ADMIN_NONCE, target_contract_hash);
-    let client = ERC20Client::new(&token);
+    let token = code.deploy(&OTHER_ADMIN_NONCE);
+    let client = ERC20Client::at(&token);
     client.initialize(&OTHER);
     assert_eq!(
         client.try_mint(&caller, 1).unwrap_err().try_as(),
         Some(ERC20Error::MustBeContractOwner)
     );
     assert_eq!(
-        ERC20ClawbackClient::new(&token)
+        ERC20ClawbackClient::at(&token)
             .try_clawback(&OTHER, 1)
             .unwrap_err()
             .try_as(),
