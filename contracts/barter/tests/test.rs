@@ -525,8 +525,9 @@ fn a_trader_lists_once() {
     });
 }
 
-// Two claims for one trader in one block both find the lot, but only one can delete it: the
-// other cannot commit. The trader is paid once, and later claims find nothing.
+// Two claims for one trader in one block both find the trader's record of whose lot they get,
+// but only one can delete it: the other cannot commit. The trader is paid once, and later claims
+// find nothing.
 #[test]
 fn a_claim_pays_once() {
     let traders = ["alice", "bob"].map(String::from);
@@ -557,6 +558,36 @@ fn a_claim_pays_once() {
         c.try_claim(&alice).unwrap_err()
     });
     f.claim("bob");
+}
+
+// A trader whose lot moved claims once too, in any later block. Alice and Bob swap, and Alice
+// claims Bob's lot. Her own lot is still here, waiting for Bob, but it is not hers to claim: a
+// second claim for her finds no record, rather than falling back to the lot she brought.
+#[test]
+fn a_trader_whose_lot_moved_claims_once() {
+    let traders = ["alice", "bob"].map(String::from);
+    let f = Fixture::new(&traders, 2, 5);
+    f.list("alice", APPLES, 10);
+    f.list("bob", BREAD, 20);
+    f.env.advance_block();
+    f.rank("alice", &["bob"]);
+    f.rank("bob", &["alice"]);
+    assert_eq!(f.trade().moved, 2);
+
+    let lot = f.claim("alice");
+    assert_eq!((lot.token, lot.amount), (f.goods[BREAD], 20));
+    f.env.advance_block();
+
+    let alice = addr("alice");
+    f.refused("alice", BarterError::NothingToClaim, |c| {
+        c.try_claim(&alice).unwrap_err()
+    });
+    f.env.advance_block();
+    let lot = f.claim("bob");
+    assert_eq!((lot.token, lot.amount), (f.goods[APPLES], 10));
+    f.env.advance_block();
+    assert_eq!(f.holds("alice"), [HOLDING - 10, HOLDING + 20]);
+    assert_eq!(f.holds("bob"), [HOLDING + 10, HOLDING - 20]);
 }
 
 // The round trades once. Two trades in one block cannot both commit, and a later one is refused.
@@ -653,24 +684,37 @@ fn each_step_has_its_window() {
 }
 
 // Nothing can stay stuck. If nobody trades by `trade_by`, nobody can, and every trader takes back
-// their own lot.
+// their own lot. Without a trade there are no records, so the lot itself is what a claim deletes
+// exclusively: two claims for Alice in one block cannot both commit, though Bob's lot, of the same
+// token, could pay the second.
 #[test]
 fn a_round_nobody_trades_gives_every_lot_back() {
     let traders = ["alice", "bob"].map(String::from);
-    let f = Fixture::new(&traders, 2, 5);
+    let f = Fixture::new(&traders, 1, 5);
     f.list("alice", APPLES, 10);
-    f.list("bob", BREAD, 20);
+    f.list("bob", APPLES, 20);
     f.env.advance_block();
     f.rank("alice", &["bob"]);
     f.rank("bob", &["alice"]);
 
     f.env.advance_block_at(trade_by());
-    let lot = f.claim("alice");
-    assert_eq!((lot.token, lot.amount), (f.goods[APPLES], 10));
+    let alice = addr("alice");
+    let claim = move |c: BarterClient| {
+        let lot = c.claim(&alice);
+        assert_eq!(lot.amount, 10);
+    };
+    let mut a = f.pending("alice", claim);
+    let mut b = f.pending("bob", claim);
+    assert_eq!(a.try_commit_transaction(), TryCommitResult::Ok);
+    assert_eq!(
+        conflicts(b.try_commit_transaction()),
+        vec![DbConflictCode::ExclusiveLockDenied]
+    );
+    drop((a, b));
     f.claim("bob");
     f.env.advance_block();
-    assert_eq!(f.holds("alice"), [HOLDING, HOLDING]);
-    assert_eq!(f.holds("bob"), [HOLDING, HOLDING]);
+    assert_eq!(f.holds("alice"), [HOLDING]);
+    assert_eq!(f.holds("bob"), [HOLDING]);
 }
 
 // A round starts once, on terms anyone could trade on, and holding its reserve.

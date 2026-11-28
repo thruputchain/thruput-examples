@@ -193,7 +193,9 @@ pub struct Barter {
     // Each trader's ranking, from their last `rank` until their claim.
     wants: Map<ContractAddress, Value<Wants>>,
 
-    // After the trade: whose lot each trader gets, for each trader whose lot moved.
+    // After the trade: whose lot each trader gets, their own if it did not move. Written for every
+    // trader, so that a trader without one has claimed (or never listed): a missing record never
+    // stands for "their own lot", which may be on its way to someone else.
     gets: Map<ContractAddress, Value<ContractAddress>>,
 
     outcome: Value<Outcome>,
@@ -382,8 +384,8 @@ impl Barter {
         let mut moved = 0;
         for (trader, &from) in traders.iter().zip(&gets) {
             let from = &traders[from as usize];
+            self.gets.at_mut(trader).set(from);
             if from != trader {
-                self.gets.at_mut(trader).set(from);
                 moved += 1;
             }
         }
@@ -408,35 +410,43 @@ impl Barter {
     /// `trade_by` passes without a trade, it is their own.
     pub fn claim(&mut self, trader: &ContractAddress) -> Lot {
         let Round { terms, .. } = self.load();
-        let from = match self.settled() {
-            Some(_) => self
-                .gets
-                .at(trader)
-                .try_get()
-                .none_if_missing()
-                .unwrap_or(*trader),
+
+        // An exclusive delete is what makes a claim happen once: two claims for one trader in one
+        // block both find what they delete, but the second conflicts and cannot commit, and in any
+        // later block it is gone. (A plain delete would not do: two deletes of one key do not
+        // conflict.) What is deleted is whatever entitles this trader, and nobody else, to a lot.
+        let (from, lot) = match self.settled() {
+            // After the trade, the trader's record of whose lot they get. Only claims for this
+            // trader read it, and no other record names the same lot, so the lot needs no lock of
+            // its own.
+            Some(_) => {
+                let mut record = self.gets.at_mut(trader);
+                let from = record
+                    .try_get()
+                    .none_if_missing()
+                    .or_throw(BarterError::NothingToClaim);
+                record.delete_exclusive();
+                let mut entry = self.lots.at_mut(&from);
+                let lot = entry.get();
+                entry.delete();
+                (from, lot)
+            }
+            // Without a trade, the trader's own lot, which nobody else can claim.
             None => {
                 ensure(
                     get_block_timepoint() >= terms.trade_by,
                     BarterError::NotSettled,
                 );
-                *trader
+                let mut entry = self.lots.at_mut(trader);
+                let lot = entry
+                    .try_get()
+                    .none_if_missing()
+                    .or_throw(BarterError::NothingToClaim);
+                entry.delete_exclusive();
+                (*trader, lot)
             }
         };
-
-        let lot = self
-            .lots
-            .at(&from)
-            .try_get()
-            .none_if_missing()
-            .or_throw(BarterError::NothingToClaim);
-        // The exclusive delete is what makes a claim happen once. Each lot goes to one trader, so
-        // two claims that would take the same lot are claims for the same trader: in one block,
-        // the second conflicts and cannot commit, and in any later block, the lot is gone. (A
-        // plain delete would not do: two deletes of one key do not conflict.)
-        self.lots.at_mut(&from).delete_exclusive();
         self.wants.at_mut(trader).delete();
-        self.gets.at_mut(trader).delete();
 
         lot.token.client().transfer(trader, lot.amount);
         if terms.bond > 0 {
@@ -474,17 +484,10 @@ impl Barter {
             .unwrap_or_default()
     }
 
-    /// Once the round has traded: whose lot `trader` gets, until they claim it. Their own, if
-    /// it did not move.
+    /// Once the round has traded: whose lot `trader` gets, their own if it did not move, until
+    /// they claim it.
     pub fn receives(&self, trader: &ContractAddress) -> Option<ContractAddress> {
-        self.settled()?;
-        Some(
-            self.gets
-                .at(trader)
-                .try_get()
-                .none_if_missing()
-                .unwrap_or(*trader),
-        )
+        self.gets.at(trader).try_get().none_if_missing()
     }
 
     /// What the trade did, once it has happened.

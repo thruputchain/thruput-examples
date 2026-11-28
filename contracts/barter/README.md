@@ -41,7 +41,7 @@ a node or npm:
 cargo test -p barter --locked
 ```
 
-Expected: **21 tests pass**, in two files.
+Expected: **22 tests pass**, in two files.
 [`tests/cycles.rs`](tests/cycles.rs) runs the algorithm on its own: a
 three-way cycle, lots many traders want, cycles that open others, and a ring
 of 255. Over random markets it checks the three properties above. Every trader
@@ -52,17 +52,26 @@ better. No other assignment makes someone better off for free.
 Three traders swap round a cycle. Traders whose wants are gone keep their lots.
 A crowd of 120 lists, ranks and claims in one block each, in either order, with
 the same outcome. Listings past the last seat cannot commit. A trader lists
-once, a claim pays once, and the round trades once. Each step has its window. A
+once, a claim pays once, even for a trader whose lot moved, and the round
+trades once. Each step has its window. A
 round nobody trades gives every lot back. Terms are checked. Under the
 network's storage prices, bonds pay for every trader's storage, and claims
 beyond the reserve wait for the next block. The largest round trades in one
 call. Expected exceptions can appear in the output; the final result is what
 determines success.
 
-With the CLI installed, `thruput test -p barter` builds the contract and runs
-the largest trade in the RV32 guest, whose memory is fixed: 256 traders, each
-ranking eight lots round a ring, so the trade follows one path through all of
-them.
+With the CLI installed, build the two RV32 artifacts the guest test loads, and
+run it:
+
+```sh
+thruput build -p erc20 -- -F metadata
+thruput build -p barter
+thruput test -p barter
+```
+
+It runs the largest trade in the RV32 guest, whose memory is fixed: 256
+traders, each ranking eight lots round a ring, so the trade follows one path
+through all of them.
 
 ## How a round trades
 
@@ -95,9 +104,13 @@ each trader claims what they got.
 - **A trader lists once.** The lot is set with an exclusive lock, so a second
   listing in the same block conflicts. A plain write would not do: two writes
   of the same lot to one key merge, and the trader would escrow twice.
-- **A claim pays once.** Each lot goes to exactly one trader, and the claim
-  that takes it deletes it with an exclusive lock. A second claim in the same
-  block cannot commit; one in a later block finds nothing.
+- **A claim pays once.** The trade writes every trader a record of whose lot
+  they get, their own included, and the claim deletes that record with an
+  exclusive lock. A second claim in the same block cannot commit; one in a
+  later block finds no record. A missing record never means "your own lot",
+  because a trader whose lot moved has left it here for someone else. Without
+  a trade there are no records, and the claim deletes the trader's own lot
+  exclusively instead.
 - **Seats are scarce on purpose.** A round takes at most `max_traders` lots.
   The listing fee is what a seat costs, paid to the organizer and not refunded,
   so filling a round with junk lots to keep others out costs the squatter a fee
@@ -175,9 +188,9 @@ gets before they claim it.
 
 ## Try a change
 
-In `claim`, replace `self.lots.at_mut(&from).delete_exclusive()` with
-`self.lots.at_mut(&from).delete()` and rerun. `a_claim_pays_once` fails: both
-claims commit, and Alice is paid twice, the second time out of Bob's lot.
+In `claim`, after the trade, replace `record.delete_exclusive()` with
+`record.delete()` and rerun. `a_claim_pays_once` fails: both claims commit, and
+Alice is paid twice, the second time out of Bob's lot.
 
 In `list`, replace `set_exclusive(&lot)` with `set(&lot)` and rerun.
 `a_trader_lists_once` fails: both listings commit, because identical writes
