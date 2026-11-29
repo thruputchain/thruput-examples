@@ -469,13 +469,16 @@ fn crowd_in_one_block(
     f.env.advance_block();
 }
 
-// A crowd commits in one block, and reveals in one block. Nobody's transaction conflicts with
-// anybody's: every reveal adds to counts that merge, even those of the scores that improve on
+// A crowd commits in one block, and reveals in one block, under the network's storage prices.
+// Nobody's transaction conflicts with anybody's: each first commitment pays its green fee into the
+// hole's native balance, and the deposits for the crowd's storage come out of it, all in one
+// block, and every reveal adds to counts that merge, even those of the scores that improve on
 // each other. The order a block takes them in makes no difference to the outcome.
 #[test]
 fn a_crowd_commits_and_reveals_in_one_block_without_conflict_in_any_order() {
     let hole = |forward: bool| {
-        let f = Fixture::new(HELLO, &names("golfer", CROWD));
+        let f = Fixture::with_storage(HELLO, &names("golfer", CROWD), Storage::Priced);
+        let opened = f.native(&f.golf);
         let order = |n: usize| -> Box<dyn Iterator<Item = usize>> {
             if forward {
                 Box::new(0..n)
@@ -496,6 +499,13 @@ fn a_crowd_commits_and_reveals_in_one_block_without_conflict_in_any_order() {
             let card = c.reveal(program(&crowd_entry(i)), salt(&format!("golfer-{i}")));
             assert_eq!(card.length as usize, 72 + 2 * (i % 7));
         });
+
+        // Every golfer paid the fee once, and the fees covered the crowd's storage.
+        let fee = f.terms.green_fee;
+        for i in 0..CROWD {
+            assert_eq!(f.native(&addr(&format!("golfer-{i}"))), NATIVE - fee);
+        }
+        assert!(f.native(&f.golf) >= opened);
         let outcome = f.settle();
         (f, outcome)
     };
@@ -503,8 +513,9 @@ fn a_crowd_commits_and_reveals_in_one_block_without_conflict_in_any_order() {
     let (forward, outcome) = hole(true);
     let (_, backward) = hole(false);
     assert_eq!(outcome, backward);
-    // Golfers 0, 7, 14, ..., 98: fifteen of them.
-    assert_eq!(outcome, winner(72, 1, 15));
+    // Golfers 0, 7, 14, ..., 98: fifteen of them. The fixture spent a block on allowances, so the
+    // crowd committed in tick 2.
+    assert_eq!(outcome, winner(72, 2, 15));
     assert_eq!(forward.claim("golfer-98"), PRIZE / 15);
 }
 
