@@ -355,20 +355,20 @@ fn identical_offers_in_one_block_cannot_share_a_record() {
 
 #[test]
 fn a_grid_finer_than_the_engine_supports_is_refused_at_initialization() {
-    hash_ident! { static OTHER_NONCE: SHA256Hash; }
+    hash_ident! { static OTHER_NONCE: DeployNonce; }
     let x = Exchange::setup();
-    let exchange_hash = *speedex::register_mock_contract(&x.env).as_hash();
+    let exchange_hash =
+        CodeHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&x.env));
 
     // Eight distinct addresses; `initialize` does not check that they are tokens.
-    let mut assets = [ContractAddress::new([0; 32]); MAX_ASSETS];
+    let mut assets = [Address::default(); MAX_ASSETS];
     for (i, a) in assets.iter_mut().enumerate() {
-        *a = ContractAddress::new([i as u8 + 1; 32]);
+        *a = ContractAddress::new([i as u8 + 1; 32]).into();
     }
 
     let (wide, tireless, narrow) = x
         .as_user(&TEST, || {
-            let addr = deploy_contract(&OTHER_NONCE, &exchange_hash);
-            let client = SpeedexClient::new(&addr);
+            let client = exchange_hash.deploy(&OTHER_NONCE).client();
             // 2^17 levels to the doubling is past the engine's finest; 2^16 is its finest.
             let wide = client.try_initialize(8, assets, 1, 2, 17, ROUNDS);
             let tireless = client.try_initialize(8, assets, 1, 1, 16, MAX_ROUNDS + 1);

@@ -11,8 +11,8 @@ const ADMIN: ContractAddress = ContractAddress::new([0x20; 32]);
 const HOLDER: ContractAddress = ContractAddress::new([0x30; 32]);
 const RECEIVER: ContractAddress = ContractAddress::new([0x40; 32]);
 const SPENDER: ContractAddress = ContractAddress::new([0x50; 32]);
-const FACTORY_NONCE: SHA256Hash = SHA256Hash::new([0x61; 32]);
-const NATIVE_NONCE: SHA256Hash = SHA256Hash::new([0x62; 32]);
+const FACTORY_NONCE: DeployNonce = DeployNonce::new(SHA256Hash::new([0x61; 32]));
+const NATIVE_NONCE: DeployNonce = DeployNonce::new(SHA256Hash::new([0x62; 32]));
 const WALLET: ContractAddress = ContractAddress::new([0x63; 32]);
 const SECOND_WALLET: ContractAddress = ContractAddress::new([0x64; 32]);
 const TOKEN_NONCE: SHA256Hash = SHA256Hash::new([0x71; 32]);
@@ -22,14 +22,17 @@ const REQUIRED_FUNDING: Amount = 100;
 
 struct Setup {
     env: TestEnvironmentHandle,
-    factory: ContractAddress,
+    factory: Address<StandardTokenFactoryClient>,
     wallet: ContractAddress,
-    native_token: ContractAddress,
-    token_hash: SHA256Hash,
+    native_token: Address<ERC20Client>,
+    token_hash: CodeHash<StandardTokenClients>,
     config: FactoryConfig,
 }
 
-fn config(token_hash: SHA256Hash, native_token: ContractAddress) -> FactoryConfig {
+fn config(
+    token_hash: CodeHash<StandardTokenClients>,
+    native_token: Address<ERC20Client>,
+) -> FactoryConfig {
     FactoryConfig {
         token_code_hash: token_hash,
         required_token_funding: REQUIRED_FUNDING,
@@ -41,21 +44,23 @@ fn config(token_hash: SHA256Hash, native_token: ContractAddress) -> FactoryConfi
 
 fn setup() -> Setup {
     let env = TestEnvironment::no_cost();
-    let token_hash = *standard_token::register_mock_contract(&env).as_hash();
-    let factory_hash = *standard_token_factory::register_mock_contract(&env).as_hash();
+    let token_hash =
+        CodeHash::<StandardTokenClients>::of_mock(&standard_token::register_mock_contract(&env));
+    let factory_hash = factory_code(&env);
 
     let deployed = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let native_token = deploy_contract(&NATIVE_NONCE, &token_hash);
-            let factory = deploy_contract(&FACTORY_NONCE, &factory_hash);
+            // The native token here is a standard token too, used only through `ERC20`.
+            let native_token: Address<ERC20Client> = token_hash.deploy(&NATIVE_NONCE).narrow();
+            let factory = factory_hash.deploy(&FACTORY_NONCE);
 
-            let native = ERC20Client::new(&native_token);
+            let native = native_token.client();
             native.initialize(&ROOT);
             native.mint(&ROOT, 100_000);
             native.transfer(&WALLET, 10_000);
 
             let factory_config = config(token_hash, native_token);
-            StandardTokenFactoryClient::new(&factory).initialize(factory_config);
+            factory.client().initialize(factory_config);
             (native_token, factory, factory_config)
         })
     });
@@ -73,11 +78,15 @@ fn setup() -> Setup {
     }
 }
 
-fn predict(setup: &Setup, wallet: &ContractAddress, nonce: &SHA256Hash) -> ContractAddress {
+fn predict(
+    setup: &Setup,
+    wallet: &ContractAddress,
+    nonce: &SHA256Hash,
+) -> Address<StandardTokenClients> {
     let factory = setup.factory;
     let result = setup.env.transact(|tx| {
         tx.call(&ROOT)
-            .run(|| StandardTokenFactoryClient::new(&factory).predict_token(wallet, nonce))
+            .run(|| factory.client().predict_token(wallet, nonce))
     });
     result.assert_success();
     result.assert_return_as()
@@ -87,7 +96,7 @@ fn fund(setup: &Setup, wallet: &ContractAddress, token: &ContractAddress, amount
     let native_token = setup.native_token;
     let result = setup.env.transact(|tx| {
         tx.call(wallet)
-            .run(|| ERC20Client::new(&native_token).transfer(token, amount))
+            .run(|| native_token.client().transfer(token, amount))
     });
     result.assert_success();
     setup.env.advance_block();
@@ -111,7 +120,7 @@ fn create(
     let factory = setup.factory;
     setup.env.transact(|tx| {
         tx.call(wallet).run(|| {
-            StandardTokenFactoryClient::new(&factory).create_token(
+            factory.client().create_token(
                 nonce,
                 administrator,
                 name,
@@ -157,14 +166,18 @@ fn assert_erc20_error(result: &TransactResult, expected: ERC20Error) {
     }
 }
 
+fn factory_code(env: &TestEnvironmentHandle) -> CodeHash<StandardTokenFactoryClient> {
+    CodeHash::of_mock(&standard_token_factory::register_mock_contract(env))
+}
+
 fn deploy_bare_factory(
     env: &TestEnvironmentHandle,
-    factory_hash: &SHA256Hash,
+    factory_hash: &CodeHash<StandardTokenFactoryClient>,
     nonce_byte: u8,
-) -> ContractAddress {
+) -> Address<StandardTokenFactoryClient> {
     let result = env.transact(|tx| {
         tx.call(&ROOT)
-            .run(|| deploy_contract(&SHA256Hash::new([nonce_byte; 32]), factory_hash))
+            .run(|| factory_hash.deploy(&DeployNonce::new(SHA256Hash::new([nonce_byte; 32]))))
     });
     result.assert_success();
     let factory = result.assert_return_as();
@@ -175,19 +188,19 @@ fn deploy_bare_factory(
 #[test]
 fn initialization_validates_configuration_and_exposes_immutable_views() {
     let env = TestEnvironment::no_cost();
-    let factory_hash = *standard_token_factory::register_mock_contract(&env).as_hash();
+    let factory_hash = factory_code(&env);
     let valid = config(
-        SHA256Hash::new([0x81; 32]),
-        ContractAddress::new([0x82; 32]),
+        CodeHash::new(SHA256Hash::new([0x81; 32])),
+        ContractAddress::new([0x82; 32]).into(),
     );
 
     let invalid = [
         FactoryConfig {
-            token_code_hash: SHA256Hash::new([0; 32]),
+            token_code_hash: CodeHash::default(),
             ..valid
         },
         FactoryConfig {
-            native_token: *CONTRACT_ADDR_ZERO,
+            native_token: (*CONTRACT_ADDR_ZERO).into(),
             ..valid
         },
         FactoryConfig {
@@ -208,29 +221,23 @@ fn initialization_validates_configuration_and_exposes_immutable_views() {
         let factory = deploy_bare_factory(&env, &factory_hash, 0x90 + index as u8);
         let rejected = env.transact(|tx| {
             tx.call(&ROOT)
-                .run(|| StandardTokenFactoryClient::new(&factory).initialize(invalid_config))
+                .run(|| factory.client().initialize(invalid_config))
         });
         assert_init_error(&rejected, TokenFactoryError::InvalidConfig);
 
-        let accepted = env.transact(|tx| {
-            tx.call(&ROOT)
-                .run(|| StandardTokenFactoryClient::new(&factory).initialize(valid))
-        });
+        let accepted = env.transact(|tx| tx.call(&ROOT).run(|| factory.client().initialize(valid)));
         accepted.assert_success();
         env.advance_block();
     }
 
     let factory = deploy_bare_factory(&env, &factory_hash, 0xa0);
-    env.transact(|tx| {
-        tx.call(&ROOT)
-            .run(|| StandardTokenFactoryClient::new(&factory).initialize(valid))
-    })
-    .assert_success();
+    env.transact(|tx| tx.call(&ROOT).run(|| factory.client().initialize(valid)))
+        .assert_success();
     env.advance_block();
 
     let views = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let client = StandardTokenFactoryClient::new(&factory);
+            let client = factory.client();
             (
                 client.config(),
                 client.required_token_funding(),
@@ -246,8 +253,8 @@ fn initialization_validates_configuration_and_exposes_immutable_views() {
 
     let repeated = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            StandardTokenFactoryClient::new(&factory).initialize(FactoryConfig {
-                token_code_hash: SHA256Hash::new([0; 32]),
+            factory.client().initialize(FactoryConfig {
+                token_code_hash: CodeHash::default(),
                 ..valid
             })
         })
@@ -258,20 +265,20 @@ fn initialization_validates_configuration_and_exposes_immutable_views() {
 #[test]
 fn identical_same_block_initializations_commit_exactly_once() {
     let env = TestEnvironment::no_cost();
-    let factory_hash = *standard_token_factory::register_mock_contract(&env).as_hash();
+    let factory_hash = factory_code(&env);
     let factory = deploy_bare_factory(&env, &factory_hash, 0xa1);
     let config = config(
-        SHA256Hash::new([0xa2; 32]),
-        ContractAddress::new([0xa3; 32]),
+        CodeHash::new(SHA256Hash::new([0xa2; 32])),
+        ContractAddress::new([0xa3; 32]).into(),
     );
     let mut tx_a = env.transaction().build();
     let mut tx_b = env.transaction().build();
 
     tx_a.call(&ROOT)
-        .run(|| StandardTokenFactoryClient::new(&factory).initialize(config))
+        .run(|| factory.client().initialize(config))
         .assert_success();
     tx_b.call(&ADMIN)
-        .run(|| StandardTokenFactoryClient::new(&factory).initialize(config))
+        .run(|| factory.client().initialize(config))
         .assert_success();
 
     assert_eq!(tx_a.try_commit_transaction(), TryCommitResult::Ok);
@@ -283,10 +290,7 @@ fn identical_same_block_initializations_commit_exactly_once() {
     drop(tx_b);
     env.advance_block();
 
-    let stored = env.transact(|tx| {
-        tx.call(&ROOT)
-            .run(|| StandardTokenFactoryClient::new(&factory).config())
-    });
+    let stored = env.transact(|tx| tx.call(&ROOT).run(|| factory.client().config()));
     stored.assert_success();
     assert_eq!(stored.assert_return_as::<FactoryConfig>(), config);
 }
@@ -306,7 +310,10 @@ fn prediction_uses_factory_wallet_nonce_and_configured_hash() {
         })
     });
     expected.assert_success();
-    assert_eq!(predicted, expected.assert_return_as::<ContractAddress>());
+    assert_eq!(
+        predicted,
+        expected.assert_return_as::<Address<StandardTokenClients>>()
+    );
 
     assert_ne!(predicted, predict(&setup, &SECOND_WALLET, &TOKEN_NONCE));
     assert_ne!(
@@ -392,7 +399,7 @@ fn maximum_signed_supply_is_accepted_through_the_factory() {
 
     let supply = setup.env.transact(|tx| {
         tx.call(&ROOT)
-            .run(|| ERC20Client::new(&predicted).total_supply())
+            .run(|| ERC20Client::at(&predicted).total_supply())
     });
     supply.assert_success();
     assert_eq!(supply.assert_return_as::<Amount>(), i128::MAX);
@@ -430,7 +437,7 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
     assert_eq!(created.filter_events::<MintEvent<'_>>(&predicted).len(), 1);
     created.assert_event::<TokenCreated>(1, |event| {
         assert_eq!(event.topic(0).unwrap(), TokenCreated::SIGNATURE);
-        assert_eq!(event.topic(1).unwrap(), predicted.as_ref());
+        assert_eq!(event.topic(1).unwrap(), predicted.address().as_ref());
         assert_eq!(event.topic(2).unwrap(), setup.wallet.as_ref());
         assert_eq!(event.payload().administrator, ADMIN);
         assert_eq!(event.payload().initial_holder, HOLDER);
@@ -448,15 +455,18 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
 
     let initial_state = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let token = ERC20Client::new(&predicted);
-            let metadata = ERC20MetadataClient::new(&predicted);
+            let token = ERC20Client::at(&predicted);
+            let metadata = ERC20MetadataClient::at(&predicted);
             (
                 token.get_balance_of(&HOLDER),
                 token.total_supply(),
                 metadata.name(),
                 metadata.symbol(),
                 metadata.decimals(),
-                ERC20Client::new(&setup.native_token).allowance(&setup.wallet, &setup.factory),
+                setup
+                    .native_token
+                    .client()
+                    .allowance(&setup.wallet, &setup.factory),
             )
         })
     });
@@ -475,7 +485,7 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
 
     let unauthorized = setup.env.transact(|tx| {
         tx.call(&setup.factory)
-            .run(|| ERC20Client::new(&predicted).mint(&setup.factory, 1))
+            .run(|| ERC20Client::at(&predicted).mint(&setup.factory, 1))
     });
     assert_erc20_error(&unauthorized, ERC20Error::MustBeContractOwner);
 
@@ -488,7 +498,7 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
     ] {
         let result = setup.env.transact(|tx| {
             tx.call(&caller).run(|| {
-                let token = ERC20Client::new(&predicted);
+                let token = ERC20Client::at(&predicted);
                 match operation {
                     0 => token.mint(&HOLDER, 100),
                     1 => token.transfer(&RECEIVER, 200),
@@ -505,7 +515,7 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
 
     let final_state = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let token = ERC20Client::new(&predicted);
+            let token = ERC20Client::at(&predicted);
             (
                 token.get_balance_of(&HOLDER),
                 token.get_balance_of(&RECEIVER),
@@ -549,7 +559,7 @@ fn zero_supply_creation_accepts_excess_funding_and_emits_only_discovery() {
     let discovery = created.filter_events::<TokenCreated>(&setup.factory);
     assert_eq!(discovery.len(), 1);
     assert_eq!(discovery[0].topic(0).unwrap(), TokenCreated::SIGNATURE);
-    assert_eq!(discovery[0].topic(1).unwrap(), predicted.as_ref());
+    assert_eq!(discovery[0].topic(1).unwrap(), predicted.address().as_ref());
     assert_eq!(discovery[0].topic(2).unwrap(), setup.wallet.as_ref());
     assert_eq!(discovery[0].payload().administrator, ADMIN);
     assert_eq!(discovery[0].payload().initial_holder, HOLDER);
@@ -563,9 +573,9 @@ fn zero_supply_creation_accepts_excess_funding_and_emits_only_discovery() {
     let state = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
             (
-                ERC20Client::new(&predicted).get_balance_of(&HOLDER),
-                ERC20Client::new(&predicted).total_supply(),
-                ERC20Client::new(&setup.native_token).get_balance_of(&predicted),
+                ERC20Client::at(&predicted).get_balance_of(&HOLDER),
+                ERC20Client::at(&predicted).total_supply(),
+                setup.native_token.client().get_balance_of(&predicted),
             )
         })
     });

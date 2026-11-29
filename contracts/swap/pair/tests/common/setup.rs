@@ -6,21 +6,21 @@ const CONTRACT_FUNDING: i64 = 1_000_000_000;
 
 // Deploy nonces, at module scope so a contract's deterministic address can be
 // computed (and funded) before it is deployed.
-hash_ident! { static TOKEN_0_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_1_NONCE: SHA256Hash; }
-hash_ident! { static LP_NONCE: SHA256Hash; }
+hash_ident! { static TOKEN_0_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_1_NONCE: DeployNonce; }
+hash_ident! { static LP_NONCE: DeployNonce; }
 
 // Under the default cost model a contract pays for the storage it writes.  Grant
 // storage tokens to the (deterministic) address `deployer` will deploy `hash` to
 // with `nonce`, so the freshly deployed contract is solvent.
-fn fund_deploy_target(
+fn fund_deploy_target<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
-    nonce: &SHA256Hash,
-    hash: &SHA256Hash,
+    nonce: &DeployNonce,
+    code: &CodeHash<C>,
 ) {
     let addr =
-        exec_tx(env, deployer, || get_deploy_address(nonce, hash)).expect("compute deploy address");
+        exec_tx(env, deployer, || code.deploy_address(nonce)).expect("compute deploy address");
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
 }
 
@@ -33,7 +33,7 @@ pub fn setup_etx() -> Result<Etx> {
 
     // Register the token contract
     let token_contract = erc20::register_mock_contract(&env);
-    let token_hash = *token_contract.as_hash();
+    let token_hash = CodeHash::<ERC20Client>::of_mock(&token_contract);
 
     // Pre-fund the test caller and each contract we deploy (at its
     // deterministic address), so their storage writes are solvent under the
@@ -43,7 +43,7 @@ pub fn setup_etx() -> Result<Etx> {
     }
     fund_deploy_target(&env, &TEST_ADDR, &TOKEN_0_NONCE, &token_hash);
     fund_deploy_target(&env, &TEST_ADDR, &TOKEN_1_NONCE, &token_hash);
-    fund_deploy_target(&env, &FACTORY_ADDR, &LP_NONCE, &token_hash);
+    fund_deploy_target(&env, &FACTORY_ADDR, &LP_NONCE, &token_hash.cast::<LiquidityToken>());
     // The pair is code, not a contract, but it still keeps state and holds
     // tokens at an address of its own, and pays for that storage.
     env.setup_grant_storage_tokens(&PAIR_ADDR, CONTRACT_FUNDING);
@@ -60,7 +60,7 @@ pub fn setup_etx() -> Result<Etx> {
 
     // As the factory, deploy the LP token the pair will adopt.
     let liquidity_token = exec_tx(&env, &FACTORY_ADDR, || {
-        deploy_contract(&LP_NONCE, &token_hash)
+        token_hash.cast::<LiquidityToken>().deploy(&LP_NONCE)
     })?;
 
     /* ----- */ env.advance_block(); /* ----- */
@@ -72,7 +72,7 @@ pub fn setup_etx() -> Result<Etx> {
     exec_tx(&env, &PAIR_ADDR, move || {
         let mut pair: Node<Pair> = Keypath::default().into();
         pair.initialize(
-            &FACTORY_ADDR,
+            Address::from_ref(&FACTORY_ADDR),
             &token_addrs[0],
             &token_addrs[1],
             &liquidity_token,
@@ -108,15 +108,15 @@ pub fn setup_etx_primed() -> Result<Etx> {
 
 // Deploy and init A/B token contracts, given the hash of a registered token
 // contract.
-fn ab_tokens_deploy_init(token_hash: &SHA256Hash) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &CodeHash<ERC20Client>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
-    let token0_addr = deploy_contract(&TOKEN_0_NONCE, token_hash);
-    let token1_addr = deploy_contract(&TOKEN_1_NONCE, token_hash);
+    let token0_addr = token_hash.deploy(&TOKEN_0_NONCE);
+    let token1_addr = token_hash.deploy(&TOKEN_1_NONCE);
 
-    let token0 = ERC20Client::new(&token0_addr);
-    let token1 = ERC20Client::new(&token1_addr);
+    let token0 = token0_addr.client();
+    let token1 = token1_addr.client();
 
     // Initialize the token contracts, putting them under control of the test
     token0.initialize(TEST.addr);
@@ -126,8 +126,8 @@ fn ab_tokens_deploy_init(token_hash: &SHA256Hash) -> Addresses {
 }
 
 fn airdrop_tokens(token_addrs: &Addresses) {
-    let token0 = ERC20Client::new(&token_addrs[0]);
-    let token1 = ERC20Client::new(&token_addrs[1]);
+    let token0 = token_addrs[0].client();
+    let token1 = token_addrs[1].client();
 
     assert_eq!(from_token(token0.get_balance_of(ALICE.addr)), 0);
     assert_eq!(from_token(token1.get_balance_of(ALICE.addr)), 0);

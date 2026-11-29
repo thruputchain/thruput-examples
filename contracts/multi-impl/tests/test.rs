@@ -2,10 +2,13 @@ use multi_impl::*;
 use multi_impl_if::*;
 use thruput_sdk::*;
 
-static CONTRACT_NONCE: SHA256Hash = thruput_sdk::sha256_static!("MULTI_IMPL");
+static CONTRACT_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("MULTI_IMPL"));
 
 /// Helper: register both trait implementations on a single contract.
-fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
+fn setup() -> (
+    TestEnvironmentHandle,
+    CodeHash<(AdderClient, MultiplierClient)>,
+) {
     let env = TestEnvironment::no_cost();
     let contract = {
         let mut c = env.add_contract();
@@ -13,18 +16,18 @@ fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
             .register(<MathContract as Multiplier>::__mock);
         c.as_contract()
     };
-    let contract_hash = env.setup_create_contract(&contract);
-    (env, contract_hash)
+    let code = CodeHash::new(env.setup_create_contract(&contract));
+    (env, code)
 }
 
 #[test]
 fn test_add() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let client = AdderClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let client = AdderClient::at(&addr);
 
             assert_eq!(client.add(2, 3), 5);
             assert_eq!(client.add(0, 0), 0);
@@ -36,12 +39,12 @@ fn test_add() {
 
 #[test]
 fn test_add_overflow() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let client = AdderClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let client = AdderClient::at(&addr);
 
             // Adding u64::MAX + 1 should throw AdderError::Overflow
             let err = client.try_add(u64::MAX, 1).unwrap_err();
@@ -53,12 +56,12 @@ fn test_add_overflow() {
 
 #[test]
 fn test_multiply() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let client = MultiplierClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let client = MultiplierClient::at(&addr);
 
             assert_eq!(client.multiply(3, 4), 12);
             assert_eq!(client.multiply(0, 100), 0);
@@ -70,12 +73,12 @@ fn test_multiply() {
 
 #[test]
 fn test_square() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let client = MultiplierClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let client = MultiplierClient::at(&addr);
 
             assert_eq!(client.square(5), 25);
             assert_eq!(client.square(0), 0);
@@ -87,12 +90,12 @@ fn test_square() {
 
 #[test]
 fn test_multiply_overflow() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let client = MultiplierClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let client = MultiplierClient::at(&addr);
 
             // Multiplying u64::MAX * 2 should throw MultiplierError::Overflow
             let err = client.try_multiply(u64::MAX, 2).unwrap_err();
@@ -105,15 +108,15 @@ fn test_multiply_overflow() {
 /// Demonstrates both traits working on the same deployed contract.
 #[test]
 fn test_both_traits_same_contract() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
+            let addr = code.deploy(&CONTRACT_NONCE);
 
             // Both clients point to the same contract address
-            let adder = AdderClient::new(&addr);
-            let multiplier = MultiplierClient::new(&addr);
+            let adder = AdderClient::at(&addr);
+            let multiplier = MultiplierClient::at(&addr);
 
             let sum = adder.add(3, 4);
             assert_eq!(sum, 7);

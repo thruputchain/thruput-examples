@@ -170,9 +170,9 @@ impl StellarAccount {
     /// Stellar's `payment`: an ERC20 transfer from this account. The native token
     /// is the ERC20 at `thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN`.
     /// Medium threshold.
-    pub fn payment(&self, asset: &ContractAddress, to: &ContractAddress, amount: Amount) {
+    pub fn payment(&self, asset: &Address<ERC20Client>, to: &ContractAddress, amount: Amount) {
         self.authorize(Category::Medium);
-        ERC20Client::new(asset).transfer(to, amount);
+        asset.client().transfer(to, amount);
     }
 
     /// Stellar `set_options` adding or replacing a signer. Slot 0 is the
@@ -250,15 +250,18 @@ impl StellarAccount {
     /// threshold.
     pub fn create_account(
         &self,
-        factory: &ContractAddress,
+        factory: &Address<StellarAccountFactoryClient>,
         master_key: &Ed25519PublicKey,
         starting_balance: Amount,
     ) -> ContractAddress {
         self.authorize(Category::Medium);
-        let client = StellarAccountFactoryClient::new(factory);
+        let client = factory.client();
         let config = client.config();
         let predicted = account_address(factory, &config.account_code_hash, master_key);
-        ERC20Client::new(&config.native_token).transfer(&predicted, starting_balance);
+        config
+            .native_token
+            .client()
+            .transfer(&predicted, starting_balance);
         let created = client.create_account(master_key);
         ensure(created == predicted, AccountError::CallFaulted);
         created

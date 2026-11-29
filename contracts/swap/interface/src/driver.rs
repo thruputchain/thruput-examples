@@ -1,7 +1,8 @@
 //! The request-batching driver interface.
 
+use crate::SwapHandlerClient;
 use crate::{
-    Address, ERC20Error, RequestId, SwapLibraryError, SwapPairError, SwapRequest, SwapRequestError,
+    ERC20Error, RequestId, SwapLibraryError, SwapPairError, SwapRequest, SwapRequestError,
 };
 use thruput_sdk::*;
 
@@ -56,8 +57,8 @@ pub trait SwapDriver {
     /// [`SwapDriverError::BatchTooSmall`].
     fn initialize(
         &mut self,
-        handler: &Address,
-        router: &Address,
+        handler: &Address<SwapHandlerClient>,
+        router: &ContractAddress,
         max_queue_len: u32,
         min_crank_batch: u32,
     );

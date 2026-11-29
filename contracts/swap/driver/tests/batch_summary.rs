@@ -124,7 +124,7 @@ fn the_summary_identifies_its_driver_by_the_emitting_address() {
 /////////////////////// helpers /////////////////////////////////////////////
 
 // The (processed, failed) pairs carried by the `RequestsProcessed` events that `address` emitted.
-fn summaries_from(r: &TransactResult, address: &Address) -> Vec<(u32, u32)> {
+fn summaries_from(r: &TransactResult, address: &ContractAddress) -> Vec<(u32, u32)> {
     r.frame()
         .filter_events::<RequestsProcessed>(address)
         .iter()

@@ -1,7 +1,8 @@
 //! The high-level router interface (cf. UniswapV2Router).
 
+use crate::SwapFactoryClient;
 use crate::{
-    Address, Amount, Amounts, ERC20Error, RequestId, SwapDriverError, SwapFactoryError,
+    Amount, Amounts, ERC20Client, ERC20Error, RequestId, SwapDriverError, SwapFactoryError,
     SwapLibraryError, SwapPairError, SwapRequestError,
 };
 use thruput_sdk::*;
@@ -42,7 +43,7 @@ pub enum SwapRouterError {
 )]
 pub trait SwapRouter {
     /// Initialize the router with the factory it resolves pairs through.
-    fn initialize(&mut self, factory: &Address);
+    fn initialize(&mut self, factory: &Address<SwapFactoryClient>);
 
     /// Request to provide liquidity, receiving LP tokens in return.
     ///
@@ -50,11 +51,11 @@ pub trait SwapRouter {
     /// [`SwapDriver::request`](crate::SwapDriver::request)).
     fn add_liquidity(
         &self,
-        token_a: &Address,
-        token_b: &Address,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
         amounts_desired: Amounts,
         amounts_min: Amounts,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> RequestId;
 
     /// Request to burn `liquidity` LP tokens, recovering the underlying tokens.
@@ -62,11 +63,11 @@ pub trait SwapRouter {
     /// Returns the [`RequestId`] to track the request by.
     fn remove_liquidity(
         &self,
-        token_a: &Address,
-        token_b: &Address,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
         liquidity: Amount,
         amounts_min: Amounts,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> RequestId;
 
     /// Request to swap an exact input amount for as much output as possible.
@@ -76,9 +77,9 @@ pub trait SwapRouter {
         &self,
         amount_in: Amount,
         amount_out_min: Amount,
-        token_in: &Address,
-        token_out: &Address,
-        recipient: &Address,
+        token_in: &Address<ERC20Client>,
+        token_out: &Address<ERC20Client>,
+        recipient: &ContractAddress,
     ) -> RequestId;
 
     /// Request to swap as little input as possible for an exact output amount.
@@ -88,8 +89,8 @@ pub trait SwapRouter {
         &self,
         amount_out: Amount,
         amount_in_max: Amount,
-        token_in: &Address,
-        token_out: &Address,
-        recipient: &Address,
+        token_in: &Address<ERC20Client>,
+        token_out: &Address<ERC20Client>,
+        recipient: &ContractAddress,
     ) -> RequestId;
 }

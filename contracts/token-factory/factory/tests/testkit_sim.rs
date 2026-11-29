@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use standard_token::ClawbackEvent;
 use standard_token::Config;
-use standard_token_factory::{FactoryConfig, TokenCreated, TokenFactoryError};
+use standard_token_factory::{
+    FactoryConfig, StandardTokenClients, TokenCreated, TokenFactoryError,
+};
 use thruput_erc20_if::{AllowanceChangeEvent, BurnEvent, MintEvent, TransferEvent};
 use thruput_json_rpc_types::base58::Base58;
 use thruput_json_rpc_types::hex::Topic;
@@ -15,6 +17,7 @@ use thruput_json_rpc_types::requests::{
 use thruput_json_rpc_types::responses::{
     IdentifiedEvent, ReceiptExecution as ExecutionResult, TransactionReceipt,
 };
+use thruput_sdk::CodeHash;
 use thruput_sdk::Event as _;
 use thruput_sdk::exn::{LibraryExn, RawException};
 use thruput_testkit::xdr::types::{ContractAddress, SHA256Hash};
@@ -101,7 +104,7 @@ async fn predict(
     factory: &StandardTokenFactoryRemote,
     nonce: SHA256Hash,
 ) -> Result<ContractAddress> {
-    factory.predict_token(&ctx.address(), &nonce).await
+    Ok(factory.predict_token(&ctx.address(), &nonce).await?.into())
 }
 
 async fn create(
@@ -233,7 +236,7 @@ fn assert_created(
     config: &Config,
     holder: ContractAddress,
     supply: i128,
-    token_hash: SHA256Hash,
+    token_hash: CodeHash<StandardTokenClients>,
 ) {
     assert!(receipt.events.len() >= 2);
     let first_creation_event = receipt.events.len() - 2;
@@ -512,14 +515,14 @@ fn creator_agent() -> Agent {
             .await?;
         assert!(registration.registered);
         assert!(ctx.is_registered("standard_token")?);
-        let token_hash = ctx.contract_hash("standard_token")?;
+        let token_hash = CodeHash::new(ctx.contract_hash("standard_token")?);
 
         let unavailable_factory = deploy_factory(
             &mut ctx,
             FactoryConfig {
-                token_code_hash: SHA256Hash::from([0xff; 32]),
+                token_code_hash: CodeHash::new(SHA256Hash::from([0xff; 32])),
                 required_token_funding: REQUIRED_TOKEN_FUNDING,
-                native_token: native.address(),
+                native_token: native.address().into(),
                 creation_fee: 0,
                 fee_recipient: None,
             },
@@ -564,7 +567,7 @@ fn creator_agent() -> Agent {
         let factory_config = FactoryConfig {
             token_code_hash: token_hash,
             required_token_funding: REQUIRED_TOKEN_FUNDING,
-            native_token: native.address(),
+            native_token: native.address().into(),
             creation_fee: 0,
             fee_recipient: None,
         };
@@ -705,7 +708,7 @@ fn creator_agent() -> Agent {
             FactoryConfig {
                 token_code_hash: token_hash,
                 required_token_funding: REQUIRED_TOKEN_FUNDING,
-                native_token: native.address(),
+                native_token: native.address().into(),
                 creation_fee: CREATION_FEE,
                 fee_recipient: Some(spender),
             },

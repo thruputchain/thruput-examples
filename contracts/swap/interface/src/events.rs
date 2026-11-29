@@ -1,6 +1,8 @@
 //! Events emitted by the swap contracts.
 
-use crate::{Address, Amount, Amounts, RequestId};
+use crate::{
+    Amount, Amounts, ERC20Client, LiquidityToken, RequestId, SwapDriverClient, SwapHandlerClient,
+};
 use thruput_sdk::*;
 
 /// Emitted by the pair when liquidity is added (`mint_lp`).
@@ -8,14 +10,14 @@ use thruput_sdk::*;
 pub struct LiquidityMintEvent<'a> {
     /// The source of the deposit
     #[topic]
-    pub sender: &'a Address,
+    pub sender: &'a ContractAddress,
 
     /// The amount of LP tokens minted
     pub amount_minted: Amount,
 
     /// The recipient of the minted LP tokens
     #[topic]
-    pub recipient: &'a Address,
+    pub recipient: &'a ContractAddress,
 
     /// The identifier of the batch-request this mint fulfilled, if it originated from one (see
     /// [`RequestId`]).
@@ -24,9 +26,9 @@ pub struct LiquidityMintEvent<'a> {
 
 impl<'a> LiquidityMintEvent<'a> {
     pub fn new(
-        sender: &'a Address,
+        sender: &'a ContractAddress,
         amount_minted: Amount,
-        recipient: &'a Address,
+        recipient: &'a ContractAddress,
         request_id: Option<RequestId>,
     ) -> Self {
         Self {
@@ -43,14 +45,14 @@ impl<'a> LiquidityMintEvent<'a> {
 pub struct LiquidityBurnEvent<'a> {
     /// The source of the burned LP tokens
     #[topic]
-    pub sender: &'a Address,
+    pub sender: &'a ContractAddress,
 
     /// The amounts of reserve tokens redeemed
     pub amounts_redeemed: Amounts,
 
     /// The recipient of the redeemed tokens
     #[topic]
-    pub recipient: &'a Address,
+    pub recipient: &'a ContractAddress,
 
     /// The identifier of the batch-request this burn fulfilled, if it originated from one (see
     /// [`RequestId`]).
@@ -59,9 +61,9 @@ pub struct LiquidityBurnEvent<'a> {
 
 impl<'a> LiquidityBurnEvent<'a> {
     pub fn new(
-        sender: &'a Address,
+        sender: &'a ContractAddress,
         amounts_redeemed: Amounts,
-        recipient: &'a Address,
+        recipient: &'a ContractAddress,
         request_id: Option<RequestId>,
     ) -> Self {
         Self {
@@ -78,7 +80,7 @@ impl<'a> LiquidityBurnEvent<'a> {
 pub struct SwapEvent<'a> {
     /// The source of the input amounts
     #[topic]
-    pub sender: &'a Address,
+    pub sender: &'a ContractAddress,
 
     /// The amounts paid into the swap pair
     pub amounts_in: Amounts,
@@ -88,7 +90,7 @@ pub struct SwapEvent<'a> {
 
     /// The recipient of the swap proceeds
     #[topic]
-    pub recipient: &'a Address,
+    pub recipient: &'a ContractAddress,
 
     /// The identifier of the batch-request this burn fulfilled, if it originated from one (see
     /// [`RequestId`]).
@@ -97,10 +99,10 @@ pub struct SwapEvent<'a> {
 
 impl<'a> SwapEvent<'a> {
     pub fn new(
-        sender: &'a Address,
+        sender: &'a ContractAddress,
         amounts_in: Amounts,
         amounts_out: Amounts,
-        recipient: &'a Address,
+        recipient: &'a ContractAddress,
         request_id: Option<RequestId>,
     ) -> Self {
         Self {
@@ -127,20 +129,21 @@ impl SyncEvent {
 }
 
 /// Emitted by the factory when it creates a pair's contracts (cf. UniswapV2's `PairCreated`).
-#[derive(Event, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Event, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct PoolCreated<'a> {
     #[topic]
-    pub token0: &'a Address,
+    pub token0: &'a Address<ERC20Client>,
 
     #[topic]
-    pub token1: &'a Address,
+    pub token1: &'a Address<ERC20Client>,
 
-    pub liquidity_token: Address,
+    pub liquidity_token: Address<LiquidityToken>,
 
     /// The pool itself, which performs the pair's operations.
-    pub handler: Address,
+    pub handler: Address<SwapHandlerClient>,
 
-    pub driver: Address,
+    pub driver: Address<SwapDriverClient>,
 
     /// The total number of pairs after this one was created.
     pub pair_count: u32,

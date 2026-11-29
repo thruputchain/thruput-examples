@@ -48,13 +48,13 @@
 
 pub use thruput_erc20_if::ERC20Error;
 
-/// A contract address.
-///
-/// `thruput_sdk` also exports `Address<C>`, an address typed by its contract's client. A module
-/// that glob-imports both crates imports this alias by name (`use swap_if::Address;`) to use it.
-pub type Address = thruput_sdk::ContractAddress;
-/// A pair of addresses (the two tokens of a swap pair).
-pub type Addresses = [thruput_sdk::ContractAddress; 2];
+pub use thruput_erc20_controls_if::ERC20BurnClient;
+pub use thruput_erc20_if::ERC20Client;
+
+/// A pool's LP token: an ERC20 token that its pair also burns.
+pub type LiquidityToken = (ERC20Client, ERC20BurnClient);
+/// The two tokens of a swap pair.
+pub type Addresses = [thruput_sdk::Address<ERC20Client>; 2];
 /// A token amount.
 pub type Amount = u128;
 /// A pair of amounts, one per token.

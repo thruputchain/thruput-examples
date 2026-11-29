@@ -4,27 +4,30 @@
 use mixed_impl::*;
 use thruput_sdk::*;
 
-static CONTRACT_NONCE: SHA256Hash = thruput_sdk::sha256_static!("MIXED_IMPL");
+static CONTRACT_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("MIXED_IMPL"));
 
 /// Helper: register the contract. `register_mock_contract` picks up every
 /// `#[contract]` export in the crate, so one call covers both the inherent
 /// impl and the trait impl.
-fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
+fn setup() -> (
+    TestEnvironmentHandle,
+    CodeHash<(VaultClient, ResettableClient)>,
+) {
     let env = TestEnvironment::no_cost();
     let contract = mixed_impl::register_mock_contract(&env);
-    let contract_hash = *contract.as_hash();
-    (env, contract_hash)
+    let code = CodeHash::of_mock(&contract);
+    (env, code)
 }
 
 /// The inherent (`notrait`) surface, reached through `VaultClient`.
 #[test]
 fn test_inherent_surface() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let vault = VaultClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let vault = VaultClient::at(&addr);
 
             // Unset storage reads as 0.
             assert_eq!(vault.get(), 0);
@@ -39,13 +42,13 @@ fn test_inherent_surface() {
 /// The trait surface, reached through the trait's `ResettableClient`.
 #[test]
 fn test_trait_surface() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let vault = VaultClient::new(&addr);
-            let resettable = ResettableClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let vault = VaultClient::at(&addr);
+            let resettable = ResettableClient::at(&addr);
 
             vault.set(7);
             resettable.reset();
@@ -59,15 +62,15 @@ fn test_trait_surface() {
 /// Both surfaces on one deployed contract, sharing one storage struct.
 #[test]
 fn test_both_surfaces_same_contract() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
+            let addr = code.deploy(&CONTRACT_NONCE);
 
             // Two clients, two interfaces, one address.
-            let vault = VaultClient::new(&addr);
-            let resettable = ResettableClient::new(&addr);
+            let vault = VaultClient::at(&addr);
+            let resettable = ResettableClient::at(&addr);
 
             vault.set(100);
             assert_eq!(vault.get(), 100);
@@ -87,12 +90,12 @@ fn test_both_surfaces_same_contract() {
 /// spec; the caller decodes the thrown error by selector.
 #[test]
 fn test_inherent_surface_throws() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let vault = VaultClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let vault = VaultClient::at(&addr);
 
             let err = vault.try_set(1_000_001).unwrap_err();
             assert_eq!(err.try_as(), Some(VaultError::ValueTooLarge));
@@ -104,12 +107,12 @@ fn test_inherent_surface_throws() {
 /// `throws` declared on the trait definition behaves the same way.
 #[test]
 fn test_trait_surface_throws() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CONTRACT_NONCE, &contract_hash);
-            let resettable = ResettableClient::new(&addr);
+            let addr = code.deploy(&CONTRACT_NONCE);
+            let resettable = ResettableClient::at(&addr);
 
             // Nothing has been set, so the vault is already at zero.
             let err = resettable.try_reset().unwrap_err();
