@@ -1,6 +1,12 @@
+/**
+ * Connect, choose, and disconnect a wallet. Every wallet app keeps an
+ * identical copy of this file (scripts/shared-files.test.mjs checks it).
+ */
 import { useEffect, useState } from "react";
 import { ChevronRightIcon, LogOutIcon } from "lucide-react";
 import { toast } from "sonner";
+import { useWallet } from "@thruputchain/react";
+import { WalletProviderError } from "@thruputchain/client/provider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,20 +15,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useWallet } from "@thruputchain/react";
-import { WalletProviderError } from "@thruputchain/client/provider";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
+/** Tell the user to install a wallet when the browser has none. */
 export function WalletInstallBanner() {
   const { providers } = useWallet();
   if (providers.length) return null;
   return (
     <div
       role="status"
-      className="w-full bg-signal px-4 py-2 text-center text-sm text-primary-foreground"
+      className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground"
     >
       <a
         href="https://www.thruput.network/docs/tools/wallet-extension/"
-        className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
+        className="underline underline-offset-4"
       >
         Install or enable Thruput Freighter to use this app
       </a>
@@ -61,7 +74,12 @@ export function WalletControls() {
   const [choosing, setChoosing] = useState(false);
   const busy =
     wallet.status === "connecting" || wallet.status === "disconnecting";
-  const address = wallet.status === "connected" ? wallet.address : null;
+  // A wallet on another network stays connected, so it can still disconnect.
+  const address =
+    wallet.status === "connected" || wallet.status === "wrongNetwork"
+      ? wallet.address
+      : null;
+  const accounts = wallet.session?.accounts ?? [];
 
   function connect(providerId?: string) {
     setChoosing(false);
@@ -74,6 +92,22 @@ export function WalletControls() {
       aria-label="Wallet connection"
       className="flex min-w-0 items-center gap-2"
     >
+      {address && accounts.length > 1 ? (
+        <Select value={address} onValueChange={wallet.selectAccount}>
+          <SelectTrigger aria-label="Wallet account" className="max-w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {accounts.map((account) => (
+                <SelectItem key={account.address} value={account.address}>
+                  {account.address.slice(0, 6)}...{account.address.slice(-4)}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ) : null}
       {address ? (
         <Button
           aria-label="Disconnect"
@@ -103,7 +137,7 @@ export function WalletControls() {
               Choose the wallet to use with this app.
             </DialogDescription>
           </DialogHeader>
-          <ul className="grid gap-2">
+          <ul className="flex flex-col gap-2">
             {wallet.providers.map((provider) => (
               <li key={provider.info.id}>
                 <Button

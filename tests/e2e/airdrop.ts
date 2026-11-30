@@ -348,14 +348,14 @@ async function checkBrowser({ client, output }: Deployment) {
       assert.equal(
         await page.evaluate(() =>
           getComputedStyle(document.documentElement)
-            .getPropertyValue("--signal")
+            .getPropertyValue("--primary")
             .trim(),
         ),
         "#fdda24",
       );
       assert.equal(
         await page.evaluate(
-          () => getComputedStyle(document.documentElement).backgroundColor,
+          () => getComputedStyle(document.body).backgroundColor,
         ),
         colorScheme === "light" ? "rgb(245, 245, 240)" : "rgb(10, 10, 10)",
       );

@@ -9,8 +9,11 @@ import {
   hashFromBase58,
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
+import { AlertCircleIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
 import { App } from "./app";
-import { Toaster } from "./components/ui/sonner";
 import { errorMessage, parseConfig } from "./config";
 import "./styles.css";
 
@@ -46,12 +49,16 @@ async function main() {
 }
 main().catch((error) =>
   root.render(
-    <main>
-      <h1>Voting setup</h1>
-      <p role="alert">{errorMessage(error)}</p>
-      <button type="button" onClick={() => location.reload()}>
+    <main className="mx-auto flex w-full max-w-xl flex-col items-start gap-6 px-4 py-10 sm:px-6 sm:py-14">
+      <h1 className="app-page-title">Voting setup</h1>
+      <Alert variant="destructive">
+        <AlertCircleIcon />
+        <AlertTitle>Voting is unavailable</AlertTitle>
+        <AlertDescription>{errorMessage(error)}</AlertDescription>
+      </Alert>
+      <Button variant="outline" onClick={() => location.reload()}>
         Try again
-      </button>
+      </Button>
     </main>,
   ),
 );

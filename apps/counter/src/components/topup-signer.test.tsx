@@ -9,7 +9,9 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { toBase58 } from "@thruputchain/client";
 import { toast } from "sonner";
-import { AppHeader } from "./app-header";
+import { CounterPage } from "../app";
+import { initialSnapshot } from "../transactions/engine";
+import { TopupSigner } from "./topup-signer";
 
 vi.mock("sonner", () => ({
   toast: {
@@ -34,7 +36,7 @@ it("shows the current balance, prevents duplicate clicks, and updates one toast 
       }),
   );
   vi.stubGlobal("fetch", fetchMock);
-  const { rerender } = render(<AppHeader canTopup signerBalance={0n} />);
+  const { rerender } = render(<TopupSigner disabled={false} balance={0n} />);
   const button = screen.getByRole("button", {
     name: "Top up Signer (curr 0 native tokens)",
   }) as HTMLButtonElement;
@@ -56,14 +58,19 @@ it("shows the current balance, prevents duplicate clicks, and updates one toast 
     }),
   );
   await waitFor(() =>
-    expect(toast.success).toHaveBeenCalledWith("Signer received 10 native tokens.", {
-      id: "topup-toast",
-    }),
+    expect(toast.success).toHaveBeenCalledWith(
+      "Signer received 10 native tokens.",
+      {
+        id: "topup-toast",
+      },
+    ),
   );
   expect(button.disabled).toBe(false);
-  rerender(<AppHeader canTopup signerBalance={100_000_000n} />);
+  rerender(<TopupSigner disabled={false} balance={100_000_000n} />);
   expect(
-    screen.getByRole("button", { name: "Top up Signer (curr 10 native tokens)" }),
+    screen.getByRole("button", {
+      name: "Top up Signer (curr 10 native tokens)",
+    }),
   ).toBe(button);
 });
 
@@ -85,7 +92,7 @@ it("uses an error toast and permits a new attempt", async () => {
         }),
       ),
   );
-  render(<AppHeader canTopup signerBalance={189_986_486n} />);
+  render(<TopupSigner disabled={false} balance={189_986_486n} />);
   const button = screen.getByRole("button", {
     name: "Top up Signer (curr 18.998 native tokens)",
   }) as HTMLButtonElement;
@@ -109,7 +116,9 @@ it("uses an error toast and permits a new attempt", async () => {
 it("hides development top-ups when that signer is unavailable or inactive", () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  render(<AppHeader canTopup={false} signerBalance={null} />);
+  render(
+    <CounterPage config={null} snapshot={initialSnapshot} send={vi.fn()} />,
+  );
   const button = screen.queryByRole("button", {
     name: /^Top up Signer/,
   });

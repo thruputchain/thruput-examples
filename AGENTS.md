@@ -18,6 +18,12 @@ production services: do not add hardening that hides the Thruput calls.
   reference for the wallet transaction pattern; Launchpad and Swap copy it in
   `src/transactions/use-wallet-transaction.ts` and `saved-record.ts`. All four
   wallet apps copy `saved-outcome.ts`. Keep those copies identical.
+- App UI is stock shadcn/ui (`radix-nova`) on Tailwind. Every app keeps
+  identical copies of `components.json`, `src/theme.css` (the theme),
+  `src/components/app-header.tsx` and each `src/components/ui/*` file; the
+  wallet apps also copy `src/components/wallet-controls.tsx`. Add components
+  with `npx shadcn@latest add`, keep them stock, and style through the theme.
+  `scripts/shared-files.test.mjs` (part of `npm test`) checks every copy.
 - `apps/*/scripts/`: app setup and generation entrypoints.
 - `scripts/seed/`: shared app-seeding implementation, not a beginner example.
 - `scripts/`: repository-wide builds and checks; read `scripts/README.md`.

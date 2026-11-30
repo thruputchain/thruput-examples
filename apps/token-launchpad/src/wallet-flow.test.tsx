@@ -69,7 +69,10 @@ it("handles popup cancellation quietly and makes wrong-network sessions read-onl
       accounts: [testAccount()],
     }),
   );
-  expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+  // The wallet stays connected on its network, so the user can disconnect it.
+  expect(
+    screen.getByRole("button", { name: "Disconnect" }),
+  ).toBeInTheDocument();
   // One warning toast, not a second one for the wallet's mismatch error.
   expect(
     await screen.findByText("Select this app's network in your wallet."),

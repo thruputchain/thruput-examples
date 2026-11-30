@@ -1,8 +1,47 @@
-import { useEffect, useRef } from "react";
-import { useWallet } from "@thruputchain/react";
-import { ChevronRightIcon, LogOutIcon, XIcon } from "lucide-react";
+/**
+ * Connect, choose, and disconnect a wallet. Every wallet app keeps an
+ * identical copy of this file (scripts/shared-files.test.mjs checks it).
+ */
+import { useEffect, useState } from "react";
+import { ChevronRightIcon, LogOutIcon } from "lucide-react";
 import { toast } from "sonner";
+import { useWallet } from "@thruputchain/react";
 import { WalletProviderError } from "@thruputchain/client/provider";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+/** Tell the user to install a wallet when the browser has none. */
+export function WalletInstallBanner() {
+  const { providers } = useWallet();
+  if (providers.length) return null;
+  return (
+    <div
+      role="status"
+      className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground"
+    >
+      <a
+        href="https://www.thruput.network/docs/tools/wallet-extension/"
+        className="underline underline-offset-4"
+      >
+        Install or enable Thruput Freighter to use this app
+      </a>
+    </div>
+  );
+}
 
 /** Show wallet failures as toasts, so they do not change the header layout. */
 function useWalletToasts() {
@@ -32,92 +71,88 @@ function useWalletToasts() {
 export function WalletControls() {
   useWalletToasts();
   const wallet = useWallet();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const address = wallet.address;
+  const [choosing, setChoosing] = useState(false);
   const busy =
     wallet.status === "connecting" || wallet.status === "disconnecting";
+  // A wallet on another network stays connected, so it can still disconnect.
+  const address =
+    wallet.status === "connected" || wallet.status === "wrongNetwork"
+      ? wallet.address
+      : null;
+  const accounts = wallet.session?.accounts ?? [];
 
   function connect(providerId?: string) {
-    dialog.current?.close();
+    setChoosing(false);
     if (providerId) wallet.selectProvider(providerId);
     void wallet.connect();
   }
 
   return (
-    <section aria-label="Wallet" className="wallet">
-      {wallet.status === "connected" || wallet.status === "wrongNetwork" ? (
-        <button
-          className="primary gap-2"
-          type="button"
+    <section
+      aria-label="Wallet connection"
+      className="flex min-w-0 items-center gap-2"
+    >
+      {address && accounts.length > 1 ? (
+        <Select value={address} onValueChange={wallet.selectAccount}>
+          <SelectTrigger aria-label="Wallet account" className="max-w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {accounts.map((account) => (
+                <SelectItem key={account.address} value={account.address}>
+                  {account.address.slice(0, 6)}...{account.address.slice(-4)}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ) : null}
+      {address ? (
+        <Button
           aria-label="Disconnect"
           title={`Disconnect ${address}`}
           disabled={busy}
           onClick={() => void wallet.disconnect()}
         >
-          {address?.slice(0, 6)}...{address?.slice(-4)}
-          <LogOutIcon aria-hidden="true" size={16} />
-        </button>
+          {address.slice(0, 6)}...{address.slice(-4)}
+          <LogOutIcon aria-hidden="true" data-icon="inline-end" />
+        </Button>
       ) : (
-        <button
-          type="button"
-          className="primary"
+        <Button
           disabled={!wallet.provider || busy}
           // With several wallets installed, ask which one to use.
           onClick={() =>
-            wallet.providers.length > 1
-              ? dialog.current?.showModal()
-              : connect()
+            wallet.providers.length > 1 ? setChoosing(true) : connect()
           }
         >
-          {wallet.status === "connecting" ? "Connecting…" : "Connect wallet"}
-        </button>
+          {busy ? "Connecting..." : "Connect wallet"}
+        </Button>
       )}
-      <dialog
-        ref={dialog}
-        className="wallet-dialog"
-        aria-labelledby="wallet-dialog-title"
-        // A click on the backdrop targets the dialog itself.
-        onClick={(event) => {
-          if (event.target === event.currentTarget) dialog.current?.close();
-        }}
-      >
-        <div className="dialog-heading">
-          <h2 id="wallet-dialog-title">Connect a wallet</h2>
-          <button
-            type="button"
-            className="small"
-            aria-label="Close"
-            onClick={() => dialog.current?.close()}
-          >
-            <XIcon aria-hidden="true" size={16} />
-          </button>
-        </div>
-        <p className="muted">Choose the wallet to use with this app.</p>
-        <ul>
-          {wallet.providers.map((provider) => (
-            <li key={provider.info.id}>
-              <button type="button" onClick={() => connect(provider.info.id)}>
-                {provider.info.name}
-                <ChevronRightIcon aria-hidden="true" size={16} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </dialog>
-      {wallet.session && wallet.session.accounts.length > 1 ? (
-        <select
-          name="account"
-          aria-label="Wallet account"
-          value={address ?? ""}
-          onChange={(e) => wallet.selectAccount(e.target.value)}
-        >
-          {wallet.session.accounts.map((a) => (
-            <option key={a.address} value={a.address}>
-              {a.address}
-            </option>
-          ))}
-        </select>
-      ) : null}
+      <Dialog open={choosing} onOpenChange={setChoosing}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Connect a wallet</DialogTitle>
+            <DialogDescription>
+              Choose the wallet to use with this app.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="flex flex-col gap-2">
+            {wallet.providers.map((provider) => (
+              <li key={provider.info.id}>
+                <Button
+                  variant="outline"
+                  className="w-full justify-between"
+                  onClick={() => connect(provider.info.id)}
+                >
+                  {provider.info.name}
+                  <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

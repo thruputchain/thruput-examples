@@ -9,7 +9,7 @@ import {
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
 import { App } from "./app";
-import { Toaster } from "./components/ui/sonner";
+import { Toaster } from "@/components/ui/sonner";
 import {
   address,
   hash,
@@ -55,9 +55,9 @@ async function main() {
 }
 main().catch((error) =>
   root.render(
-    <main>
-      <h1>Airdrop setup</h1>
-      <p role="alert">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-10 sm:px-6">
+      <h1 className="app-page-title">Airdrop setup</h1>
+      <p role="alert" className="text-destructive">
         {error instanceof Error ? error.message : "Could not load Airdrop."}
       </p>
     </main>,

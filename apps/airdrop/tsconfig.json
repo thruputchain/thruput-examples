@@ -13,6 +13,7 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "paths": { "@/*": ["./src/*"] },
     "allowJs": true,
     "types": ["vite/client", "node"]
   },

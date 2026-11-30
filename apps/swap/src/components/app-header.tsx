@@ -3,7 +3,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 export function AppHeader({
   product,
@@ -103,7 +103,14 @@ export function AppHeader({
           </nav>
         ) : null}
         {actions ? (
-          <div className="flex w-full flex-wrap items-center justify-end gap-2 border-t pt-2 empty:hidden lg:w-auto lg:border-0 lg:pt-0">
+          <div
+            className={cn(
+              "ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 empty:hidden",
+              // On small screens, the actions go below the navigation menu.
+              navigation &&
+                "w-full border-t pt-2 lg:w-auto lg:border-0 lg:pt-0",
+            )}
+          >
             {actions}
           </div>
         ) : null}

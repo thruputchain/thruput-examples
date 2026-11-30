@@ -3,7 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useWallet } from "@thruputchain/react";
 import { AppHeader } from "@/components/app-header";
 import { Toaster } from "@/components/ui/sonner";
-import { WalletControls, WalletInstallBanner } from "@/wallet/wallet-controls";
+import { WalletControls, WalletInstallBanner } from "@/components/wallet-controls";
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const wallet = useWallet();
