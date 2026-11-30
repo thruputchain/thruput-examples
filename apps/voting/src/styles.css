@@ -14,6 +14,7 @@
   --border: #ffffff26;
   --secondary: #1c1c1c;
   --local: #30a46c;
+  --destructive: #ef6b6b;
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -25,6 +26,7 @@
     --border: #00000026;
     --secondary: #e9e9e3;
     --local: #18794e;
+    --destructive: #b42318;
     --primary: #705c00;
   }
 }
@@ -171,6 +173,26 @@ button[aria-current="step"] {
 }
 .wallet select {
   max-width: 260px;
+}
+.wallet-dialog {
+  @apply m-auto w-[calc(100%-2rem)] max-w-sm gap-4 rounded-xl border p-5;
+  background: var(--card);
+  color: var(--foreground);
+}
+.wallet-dialog[open] {
+  display: grid;
+}
+.wallet-dialog::backdrop {
+  background: #000000b3;
+}
+.dialog-heading {
+  @apply flex items-center justify-between gap-3;
+}
+.wallet-dialog ul {
+  @apply grid gap-2;
+}
+.wallet-dialog li button {
+  @apply w-full justify-between gap-2;
 }
 main {
   @apply mx-auto flex min-h-[70svh] max-w-6xl flex-col gap-8 px-5 py-10;

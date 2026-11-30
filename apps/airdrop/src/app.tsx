@@ -2,9 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useClient, useWallet } from "@thruputchain/react";
 import { addressFromBase58, formatUnits, toBase58 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
-import { ArrowRight, Droplets } from "lucide-react";
+import { ArrowRight, Copy, Droplets } from "lucide-react";
+import { toast } from "sonner";
 import { Airdrop } from "./contracts/generated/airdrop";
 import { useClaim } from "./claim";
+import { WalletControls } from "./wallet-controls";
 import type { PublicConfig } from "../shared/config";
 
 export function App({ config }: { config: PublicConfig }) {
@@ -89,6 +91,7 @@ export function App({ config }: { config: PublicConfig }) {
           </picture>
           <span>Thruput Airdrop</span>
         </a>
+        <WalletControls />
       </header>
       <main>
         <div className="layout">
@@ -105,67 +108,13 @@ export function App({ config }: { config: PublicConfig }) {
               These test tokens have no monetary value. Your wallet needs native
               tokens to submit the claim.
             </p>
-            {wallet.providers.length > 1 && !connected && (
-              <select
-                aria-label="Wallet provider"
-                value={wallet.provider?.info.id || ""}
-                onChange={(e) => wallet.selectProvider(e.target.value)}
-              >
-                {wallet.providers.map((p) => (
-                  <option key={p.info.id} value={p.info.id}>
-                    {p.info.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {connected || wallet.status === "wrongNetwork" ? (
-              <>
-                <p className="hash">{wallet.address}</p>
-                <button
-                  className="secondary"
-                  onClick={() => void wallet.disconnect()}
-                >
-                  Disconnect wallet
-                </button>
-              </>
-            ) : (
-              <button
-                disabled={!wallet.provider || wallet.status === "connecting"}
-                onClick={() => void wallet.connect()}
-              >
-                {wallet.status === "connecting"
-                  ? "Connecting…"
-                  : "Connect wallet"}
-              </button>
-            )}
-            {wallet.session && wallet.session.accounts.length > 1 && (
-              <select
-                aria-label="Wallet account"
-                value={wallet.address || ""}
-                onChange={(e) => wallet.selectAccount(e.target.value)}
-              >
-                {wallet.session.accounts.map((a) => (
-                  <option key={a.address} value={a.address}>
-                    {a.address}
-                  </option>
-                ))}
-              </select>
-            )}
-            {!wallet.provider && (
+            {!wallet.provider ? (
               <p className="hint">
                 Install Thruput Freighter to connect your wallet.
               </p>
-            )}
-            {wallet.status === "wrongNetwork" && (
-              <p role="alert" className="error">
-                Select this app's network in your wallet.
-              </p>
-            )}
-            {wallet.error && (
-              <p role="alert" className="error">
-                {wallet.error.message}
-              </p>
-            )}
+            ) : !connected ? (
+              <p className="hint">Connect your wallet to claim.</p>
+            ) : null}
             {state.data && (
               <p className="hint">
                 {state.data.restricted
@@ -246,6 +195,20 @@ export function App({ config }: { config: PublicConfig }) {
                   <div className="token-name">
                     <h3>{token.symbol}</h3>
                     <p>{token.name}</p>
+                    <p className="token-address">
+                      <span className="hash" title={token.address}>
+                        {token.address.slice(0, 6)}...{token.address.slice(-4)}
+                      </span>
+                      <button
+                        type="button"
+                        className="secondary icon-button"
+                        aria-label={`Copy ${token.symbol} address`}
+                        title="Copy address"
+                        onClick={() => void copyAddress(token)}
+                      >
+                        <Copy size={14} aria-hidden="true" />
+                      </button>
+                    </p>
                   </div>
                   <p className="amount">
                     {formatUnits(BigInt(token.claimAmount), token.decimals)}
@@ -265,4 +228,14 @@ export function App({ config }: { config: PublicConfig }) {
       </footer>
     </div>
   );
+}
+
+/** Copy a token address, for example to add the token to a wallet. */
+async function copyAddress(token: { symbol: string; address: string }) {
+  try {
+    await navigator.clipboard.writeText(token.address);
+    toast.success(`Copied the ${token.symbol} address.`);
+  } catch {
+    toast.error("Could not copy the address.");
+  }
 }

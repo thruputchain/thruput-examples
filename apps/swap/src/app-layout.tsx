@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { AppHeader } from "@/components/app-header";
+import { Toaster } from "@/components/ui/sonner";
 import { WalletControls, WalletInstallBanner } from "@/wallet/wallet-controls";
 
 export function AppLayout({ children }: { children: ReactNode }) {
@@ -25,6 +26,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         actions={<WalletControls />}
       />
       {children}
+      <Toaster />
     </div>
   );
 }

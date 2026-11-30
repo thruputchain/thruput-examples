@@ -17,6 +17,7 @@
   --destructive: #ef6b6b;
   --border: #2c2c2c;
   --ring: #fdda24;
+  --local: #30a46c;
   font-family: "Inter Variable", sans-serif;
   color: var(--foreground);
   background: var(--background);
@@ -36,6 +37,7 @@
     --destructive: #b42318;
     --border: #d6d6d0;
     --ring: #705c00;
+    --local: #18794e;
   }
 }
 * {
@@ -205,6 +207,65 @@ button:disabled {
 .pack {
   padding-top: 6px;
 }
+.wallet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.wallet-button {
+  width: auto;
+  gap: 8px;
+  padding: 10px 16px;
+  white-space: nowrap;
+}
+.wallet select {
+  max-width: 260px;
+}
+.icon-button {
+  width: auto;
+  padding: 6px;
+}
+.wallet-dialog {
+  /* Tailwind's reset removes the margin that centers a modal dialog. */
+  margin: auto;
+  width: calc(100% - 32px);
+  max-width: 384px;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+}
+.wallet-dialog[open] {
+  display: grid;
+}
+.wallet-dialog::backdrop {
+  background: #000000b3;
+}
+.wallet-dialog .muted {
+  margin: 0;
+}
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wallet-dialog ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.wallet-dialog li {
+  padding: 0;
+  border: 0;
+}
+.wallet-dialog li button {
+  justify-content: space-between;
+}
 ul {
   list-style: none;
   padding: 0;
@@ -236,6 +297,11 @@ li {
   font-size: 12px;
   color: var(--muted-foreground);
   margin: 4px 0 0;
+}
+.token-address {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .amount {
   font:
@@ -280,6 +346,10 @@ footer {
   }
   header {
     min-height: 76px;
+    gap: 12px;
+  }
+  .wallet-button {
+    padding: 8px 12px;
   }
   .layout {
     grid-template-columns: 1fr;

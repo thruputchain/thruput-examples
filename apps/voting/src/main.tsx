@@ -10,6 +10,7 @@ import {
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
 import { App } from "./app";
+import { Toaster } from "./components/ui/sonner";
 import { errorMessage, parseConfig } from "./config";
 import "./styles.css";
 
@@ -37,6 +38,7 @@ async function main() {
           <BrowserRouter basename={import.meta.env.BASE_URL}>
             <App config={config} />
           </BrowserRouter>
+          <Toaster />
         </WalletProvider>
       </QueryClientProvider>
     </StrictMode>,

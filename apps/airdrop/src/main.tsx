@@ -9,6 +9,7 @@ import {
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
 import { App } from "./app";
+import { Toaster } from "./components/ui/sonner";
 import {
   address,
   hash,
@@ -46,6 +47,7 @@ async function main() {
       <QueryClientProvider client={queries}>
         <WalletProvider client={client}>
           <App config={config} />
+          <Toaster />
         </WalletProvider>
       </QueryClientProvider>
     </StrictMode>,
