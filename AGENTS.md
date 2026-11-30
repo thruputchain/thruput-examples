@@ -20,10 +20,13 @@ production services: do not add hardening that hides the Thruput calls.
   wallet apps copy `saved-outcome.ts`. Keep those copies identical.
 - App UI is stock shadcn/ui (`radix-nova`) on Tailwind. Every app keeps
   identical copies of `components.json`, `src/theme.css` (the theme),
-  `src/components/app-header.tsx` and each `src/components/ui/*` file; the
+  `src/components/app-shell.tsx` and each `src/components/ui/*` file; the
   wallet apps also copy `src/components/wallet-controls.tsx`. Add components
   with `npx shadcn@latest add`, keep them stock, and style through the theme.
   `scripts/shared-files.test.mjs` (part of `npm test`) checks every copy.
+- Every page renders inside `AppShell` and starts with `PageHeader`. Pages do
+  not set their own width or padding. Navigation uses sentence case, and a
+  "Create ..." link goes last; the header actions hold only the wallet button.
 - `apps/*/scripts/`: app setup and generation entrypoints.
 - `scripts/seed/`: shared app-seeding implementation, not a beginner example.
 - `scripts/`: repository-wide builds and checks; read `scripts/README.md`.

@@ -4,7 +4,7 @@ import { addressFromBase58, formatUnits, toBase58 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
 import { ArrowRightIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
-import { AppHeader } from "@/components/app-header";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -116,139 +116,127 @@ export function App({ config }: { config: PublicConfig }) {
   }
 
   return (
-    <div className="min-h-svh">
-      <WalletInstallBanner />
-      <AppHeader
-        product="Airdrop"
-        homeHref={import.meta.env.BASE_URL}
-        actions={<WalletControls />}
+    <AppShell
+      product="Airdrop"
+      banner={<WalletInstallBanner />}
+      actions={<WalletControls />}
+    >
+      <PageHeader
+        title="Token Airdrop"
+        description="Claim one of each test token below. Each wallet can claim once, and the tokens have no monetary value."
       />
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14">
-        <div>
-          <h1 className="app-page-title">Token Airdrop</h1>
-          <p className="mt-2 text-muted-foreground">
-            Claim one of each test token below. Each wallet can claim once, and
-            the tokens have no monetary value.
-          </p>
-        </div>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
-          {config.tokens.map((token) => (
-            <li key={token.address}>
-              <Card size="sm">
-                <CardHeader>
-                  <CardTitle>{token.symbol}</CardTitle>
-                  <CardDescription>{token.name}</CardDescription>
-                </CardHeader>
-                <CardContent className="font-mono text-xl tabular-nums">
-                  {formatUnits(BigInt(token.claimAmount), token.decimals)}
-                </CardContent>
-                <CardFooter className="justify-between gap-2">
-                  <span
-                    className="font-mono text-xs text-muted-foreground"
-                    title={token.address}
-                  >
-                    {token.address.slice(0, 6)}...{token.address.slice(-4)}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Copy ${token.symbol} address`}
-                    title="Copy address"
-                    onClick={() => void copyAddress(token)}
-                  >
-                    <CopyIcon aria-hidden="true" />
-                  </Button>
-                </CardFooter>
-              </Card>
-            </li>
-          ))}
-        </ul>
-        <div className="flex flex-col gap-3">
-          <Button
-            className="w-full"
-            disabled={
-              !connected ||
-              claim.blocked ||
-              noNativeTokens ||
-              !state.data?.eligible ||
-              state.data.claimed ||
-              !state.data.funded ||
-              state.isError
-            }
-            onClick={() => void claim.send()}
-          >
-            {claim.busy
-              ? "Confirm in your wallet…"
-              : state.data?.claimed
-                ? "Already claimed"
-                : "Claim airdrop"}
-            <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
-          </Button>
-          {/* One place for every message, so the page does not jump. */}
-          <div className="min-h-12 text-sm">
-            {claim.pending ? (
-              <Alert role="status">
-                <AlertTitle>
-                  {claim.waitTimedOut
-                    ? "No receipt yet. The claim can still commit, so do not sign a new one."
-                    : "Waiting for your claim. A reload keeps watching it."}
-                </AlertTitle>
-                <AlertDescription className="flex flex-col items-start gap-3">
-                  <span className="font-mono break-all">
-                    Transaction: {claim.pending.hash}
-                  </span>
-                  {status && (
-                    <span
-                      role={status.tone === "error" ? "alert" : undefined}
-                      className={tones[status.tone]}
-                    >
-                      {status.text}
-                    </span>
-                  )}
-                  <span className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => void claim.checkAgain()}
-                    >
-                      Check again
-                    </Button>
-                    {claim.unknownOutcome && (
-                      <Button variant="outline" onClick={claim.forgetUnknown}>
-                        Forget this transaction
-                      </Button>
-                    )}
-                  </span>
-                </AlertDescription>
-              </Alert>
-            ) : (
-              status && (
-                <p
-                  role={status.tone === "error" ? "alert" : "status"}
-                  className={tones[status.tone]}
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {config.tokens.map((token) => (
+          <li key={token.address}>
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>{token.symbol}</CardTitle>
+                <CardDescription>{token.name}</CardDescription>
+              </CardHeader>
+              <CardContent className="font-mono text-xl tabular-nums">
+                {formatUnits(BigInt(token.claimAmount), token.decimals)}
+              </CardContent>
+              <CardFooter className="justify-between gap-2">
+                <span
+                  className="font-mono text-xs text-muted-foreground"
+                  title={token.address}
                 >
-                  {status.text}
-                  {status.tone === "success" && (
-                    <>
-                      {" "}
-                      <a
-                        className="text-foreground underline underline-offset-4"
-                        href={config.swapUrl}
-                      >
-                        Trade them in Swap
-                      </a>
-                    </>
+                  {token.address.slice(0, 6)}...{token.address.slice(-4)}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Copy ${token.symbol} address`}
+                  title="Copy address"
+                  onClick={() => void copyAddress(token)}
+                >
+                  <CopyIcon aria-hidden="true" />
+                </Button>
+              </CardFooter>
+            </Card>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col items-start gap-3">
+        <Button
+          disabled={
+            !connected ||
+            claim.blocked ||
+            noNativeTokens ||
+            !state.data?.eligible ||
+            state.data.claimed ||
+            !state.data.funded ||
+            state.isError
+          }
+          onClick={() => void claim.send()}
+        >
+          {claim.busy
+            ? "Confirm in your wallet…"
+            : state.data?.claimed
+              ? "Already claimed"
+              : "Claim airdrop"}
+          <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
+        </Button>
+        {/* One place for every message, so the page does not jump. */}
+        <div className="min-h-12 self-stretch text-sm">
+          {claim.pending ? (
+            <Alert role="status">
+              <AlertTitle>
+                {claim.waitTimedOut
+                  ? "No receipt yet. The claim can still commit, so do not sign a new one."
+                  : "Waiting for your claim. A reload keeps watching it."}
+              </AlertTitle>
+              <AlertDescription className="flex flex-col items-start gap-3">
+                <span className="font-mono break-all">
+                  Transaction: {claim.pending.hash}
+                </span>
+                {status && (
+                  <span
+                    role={status.tone === "error" ? "alert" : undefined}
+                    className={tones[status.tone]}
+                  >
+                    {status.text}
+                  </span>
+                )}
+                <span className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => void claim.checkAgain()}
+                  >
+                    Check again
+                  </Button>
+                  {claim.unknownOutcome && (
+                    <Button variant="outline" onClick={claim.forgetUnknown}>
+                      Forget this transaction
+                    </Button>
                   )}
-                </p>
-              )
-            )}
-          </div>
+                </span>
+              </AlertDescription>
+            </Alert>
+          ) : (
+            status && (
+              <p
+                role={status.tone === "error" ? "alert" : "status"}
+                className={tones[status.tone]}
+              >
+                {status.text}
+                {status.tone === "success" && (
+                  <>
+                    {" "}
+                    <a
+                      className="text-foreground underline underline-offset-4"
+                      href={config.swapUrl}
+                    >
+                      Trade them in Swap
+                    </a>
+                  </>
+                )}
+              </p>
+            )
+          )}
         </div>
-      </main>
-      <footer className="mx-auto flex w-full max-w-3xl justify-between gap-4 border-t px-4 py-6 text-xs text-muted-foreground sm:px-6">
-        Test tokens. Real transactions.
-        <a href="https://www.thruput.network/docs/">Read the docs ↗</a>
-      </footer>
-    </div>
+      </div>
+    </AppShell>
   );
 }
 

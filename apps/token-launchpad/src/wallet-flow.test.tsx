@@ -39,7 +39,7 @@ it("preserves public filters and disconnected launch drafts while isolating acco
   await user.type(screen.getByLabelText("Directory search"), "acorn");
   await user.click(screen.getByRole("button", { name: "Connect wallet" }));
   expect(screen.getByLabelText("Directory search")).toHaveValue("acorn");
-  await user.click(screen.getByRole("link", { name: "Create Token" }));
+  await user.click(screen.getByRole("link", { name: "Create token" }));
   await user.type(screen.getByLabelText("Token name"), "Acorn");
   await user.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(screen.getByLabelText("Token name")).toHaveValue("Acorn");

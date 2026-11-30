@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { LaunchSuccessActions } from "./launch-success-actions";
 import { createAmmPoolLink } from "./swap-link";
 import { useLaunch } from "./use-launch";
+import { PageHeader } from "@/components/app-shell";
 
 const fields = [
   ["symbol", "Symbol", "e.g. CRED", "Required metadata."],
@@ -42,15 +43,13 @@ export function CreatePage({
   const { tx, review, created } = launch;
   const locked = launch.reviewing || tx.blocked || created !== null;
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-      <div className="mb-8 max-w-2xl">
-        <h1 className="app-page-title">Token Launchpad</h1>
-        <p className="mt-2 text-base text-muted-foreground">
-          Create a token on Thruput. Review the details, then launch.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        title="Create token"
+        description="Create a token on Thruput. Review the details, then launch."
+      />
       {!connected ? (
-        <Alert className="mb-6">
+        <Alert>
           <AlertCircleIcon />
           <AlertTitle>Reconnect to continue</AlertTitle>
           <AlertDescription>
@@ -59,7 +58,7 @@ export function CreatePage({
         </Alert>
       ) : null}
       {launch.failed ? (
-        <Alert variant="destructive" className="mb-6">
+        <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertTitle>The {launch.failed.symbol} launch did not succeed</AlertTitle>
           <AlertDescription className="flex flex-col items-start gap-2">
@@ -76,7 +75,7 @@ export function CreatePage({
         </Alert>
       ) : null}
       {launch.error ? (
-        <Alert variant="destructive" className="mb-6">
+        <Alert variant="destructive">
           <AlertCircleIcon />
           <AlertTitle>Launch unavailable</AlertTitle>
           <AlertDescription>{launch.error}</AlertDescription>
@@ -273,6 +272,6 @@ export function CreatePage({
           )}
         </Card>
       </div>
-    </main>
+    </>
   );
 }

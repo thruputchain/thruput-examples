@@ -9,7 +9,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { useWallet } from "@thruputchain/react";
-import { AppHeader } from "@/components/app-header";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,60 +31,55 @@ export function App({ config }: { config: AppConfig }) {
   const transaction = useTransaction(config);
   const location = useLocation();
   return (
-    <>
-      <WalletInstallBanner />
-      <AppHeader
-        product="Voting"
-        navigationKey={location.key}
-        navigation={
-          <>
-            <NavLink className="app-nav-link" to="/" end>
-              Explore
-            </NavLink>
-            <NavLink className="app-nav-link" to="/admin">
-              My polls
-            </NavLink>
-          </>
-        }
-        actions={
-          <>
-            <Button variant="outline" asChild>
-              <Link to="/new">Create poll</Link>
-            </Button>
-            <WalletControls />
-          </>
-        }
-      />
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14">
-        <TransactionStatus transaction={transaction} />
-        <Routes>
-          <Route path="/" element={<PollList config={config} />} />
-          <Route
-            path="/admin"
-            element={<PollList key="admin" config={config} admin />}
-          />
-          <Route
-            path="/new"
-            element={<CreatePoll config={config} transaction={transaction} />}
-          />
-          <Route
-            path="/polls/:id"
-            element={<PollDetail config={config} transaction={transaction} />}
-          />
-          <Route
-            path="*"
-            element={
-              <div className="flex flex-col items-start gap-4">
-                <h1 className="app-page-title">Page not found</h1>
+    <AppShell
+      navigationKey={location.key}
+      product="Voting"
+      banner={<WalletInstallBanner />}
+      navigation={
+        <>
+          <NavLink className="app-nav-link" to="/" end>
+            Explore
+          </NavLink>
+          <NavLink className="app-nav-link" to="/admin">
+            My polls
+          </NavLink>
+          <NavLink className="app-nav-link" to="/new">
+            Create poll
+          </NavLink>
+        </>
+      }
+      actions={<WalletControls />}
+    >
+      <TransactionStatus transaction={transaction} />
+      <Routes>
+        <Route path="/" element={<PollList config={config} />} />
+        <Route
+          path="/admin"
+          element={<PollList key="admin" config={config} admin />}
+        />
+        <Route
+          path="/new"
+          element={<CreatePoll config={config} transaction={transaction} />}
+        />
+        <Route
+          path="/polls/:id"
+          element={<PollDetail config={config} transaction={transaction} />}
+        />
+        <Route
+          path="*"
+          element={
+            <PageHeader
+              title="Page not found"
+              actions={
                 <Button variant="outline" asChild>
                   <Link to="/">Explore polls</Link>
                 </Button>
-              </div>
-            }
-          />
-        </Routes>
-      </main>
-    </>
+              }
+            />
+          }
+        />
+      </Routes>
+    </AppShell>
   );
 }
 
@@ -107,12 +102,10 @@ export function CreatePoll({
   }, [tx.completed, navigate]);
   return (
     <>
-      <div>
-        <h1 className="app-page-title">Start with a question</h1>
-        <p className="mt-2 text-muted-foreground">
-          Save a draft, review it, then open voting for everyone.
-        </p>
-      </div>
+      <PageHeader
+        title="Start with a question"
+        description="Save a draft, review it, then open voting for everyone."
+      />
       {wallet.status !== "connected" ? (
         <Alert>
           <WalletIcon />

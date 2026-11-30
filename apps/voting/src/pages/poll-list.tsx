@@ -32,6 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { listPolls, statusName } from "../contracts/polls";
 import type { AppConfig } from "../config";
 import { StatusBadge } from "../components/status-badge";
+import { PageHeader } from "@/components/app-shell";
 
 export function PollList({
   config,
@@ -64,39 +65,38 @@ export function PollList({
     query.data.count <= 12n;
   return (
     <>
-      <div>
-        <h1 className="app-page-title">
-          {admin ? "My polls" : "Community polls"}
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          {admin
+      <PageHeader
+        title={admin ? "My polls" : "Community polls"}
+        description={
+          admin
             ? "Create a poll, set the questions, and open it when you are ready."
-            : "One wallet. One answer per question. Every result on-chain."}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={filter}
-          onValueChange={(value) => value && setFilter(value)}
-          aria-label="Filter polls"
-        >
-          {["All", "Draft", "Open", "Closed"].map((status) => (
-            <ToggleGroupItem key={status} value={status}>
-              {status}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Button
-          variant="outline"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RefreshCwIcon data-icon="inline-start" />
-          Refresh
-        </Button>
-      </div>
+            : "One wallet. One answer per question. Every result on-chain."
+        }
+        actions={
+          <Button
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCwIcon data-icon="inline-start" />
+            Refresh
+          </Button>
+        }
+      />
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        value={filter}
+        onValueChange={(value) => value && setFilter(value)}
+        aria-label="Filter polls"
+        className="self-start"
+      >
+        {["All", "Draft", "Open", "Closed"].map((status) => (
+          <ToggleGroupItem key={status} value={status}>
+            {status}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       {admin && !wallet.address ? (
         <Alert>
           <WalletIcon />

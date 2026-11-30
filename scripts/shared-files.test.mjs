@@ -14,7 +14,7 @@ const wallet = ["token-launchpad", "swap", "voting", "airdrop"];
 const copies = [
   { path: "components.json", apps: all },
   { path: "src/theme.css", apps: all },
-  { path: "src/components/app-header.tsx", apps: all },
+  { path: "src/components/app-shell.tsx", apps: all },
   { path: "src/components/wallet-controls.tsx", apps: wallet },
   {
     path: "src/transactions/use-wallet-transaction.ts",

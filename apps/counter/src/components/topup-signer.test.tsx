@@ -14,6 +14,8 @@ import { initialSnapshot } from "../transactions/engine";
 import { TopupSigner } from "./topup-signer";
 
 vi.mock("sonner", () => ({
+  // The page renders the toaster; these tests only check the toast calls.
+  Toaster: () => null,
   toast: {
     loading: vi.fn(() => "topup-toast"),
     success: vi.fn(),

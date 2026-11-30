@@ -12,7 +12,7 @@ import { networkHash } from "@thruputchain/protocol";
 import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/sonner";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import { App } from "./app";
 import { errorMessage, parseConfig } from "./config";
 import "./styles.css";
@@ -41,7 +41,6 @@ async function main() {
           <BrowserRouter basename={import.meta.env.BASE_URL}>
             <App config={config} />
           </BrowserRouter>
-          <Toaster />
         </WalletProvider>
       </QueryClientProvider>
     </StrictMode>,
@@ -49,16 +48,20 @@ async function main() {
 }
 main().catch((error) =>
   root.render(
-    <main className="mx-auto flex w-full max-w-xl flex-col items-start gap-6 px-4 py-10 sm:px-6 sm:py-14">
-      <h1 className="app-page-title">Voting setup</h1>
+    <AppShell product="Voting">
+      <PageHeader
+        title="Voting setup"
+        actions={
+          <Button variant="outline" onClick={() => location.reload()}>
+            Try again
+          </Button>
+        }
+      />
       <Alert variant="destructive">
         <AlertCircleIcon />
         <AlertTitle>Voting is unavailable</AlertTitle>
         <AlertDescription>{errorMessage(error)}</AlertDescription>
       </Alert>
-      <Button variant="outline" onClick={() => location.reload()}>
-        Try again
-      </Button>
-    </main>,
+    </AppShell>,
   ),
 );

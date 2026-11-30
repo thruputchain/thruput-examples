@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   AlertCircleIcon,
-  ArrowLeftIcon,
   CheckCircle2Icon,
   CheckIcon,
   CopyIcon,
@@ -10,7 +9,7 @@ import {
   RefreshCwIcon,
   VoteIcon,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useClient, useWallet } from "@thruputchain/react";
 import { useQuery } from "@tanstack/react-query";
 import { toBase58 } from "@thruputchain/client";
@@ -52,6 +51,7 @@ import type { AppConfig } from "../config";
 import type { Transaction } from "../transactions/use-transaction";
 import { PollEditor } from "../components/poll-editor";
 import { StatusBadge } from "../components/status-badge";
+import { PageHeader } from "@/components/app-shell";
 
 export function PollDetail({
   config,
@@ -114,98 +114,100 @@ export function PollDetail({
   const q = poll.definition.questions[question];
   return (
     <>
-      <Button variant="ghost" asChild className="-ml-2.5 self-start">
-        <Link to="/">
-          <ArrowLeftIcon data-icon="inline-start" />
-          All polls
-        </Link>
-      </Button>
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <StatusBadge status={poll.status} />
-          <span className="font-mono">Poll #{id.toString()}</span>
-          <span aria-hidden="true">·</span>
-          <p>{participants.toString()} participants</p>
-        </div>
-        <h1 className="app-page-title break-words">{poll.definition.title}</h1>
-        {poll.definition.description ? (
-          <p className="max-w-prose break-words whitespace-pre-wrap text-muted-foreground">
-            {poll.definition.description}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Copy poll link"
-          title="Copy poll link"
-          onClick={() => {
-            setCopiedId(null);
-            void navigator.clipboard
-              .writeText(window.location.href)
-              .then(() => setCopiedId(params.id ?? null))
-              .catch(() =>
-                window.prompt("Copy this poll link", window.location.href),
-              );
-          }}
-        >
-          {copiedId === params.id ? <CheckIcon /> : <CopyIcon />}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RefreshCwIcon data-icon="inline-start" />
-          Refresh
-        </Button>
-        {isAdmin && poll.status === 0n ? (
+      <PageHeader
+        title={<span className="break-words">{poll.definition.title}</span>}
+        description={
+          poll.definition.description ? (
+            <span className="break-words whitespace-pre-wrap">
+              {poll.definition.description}
+            </span>
+          ) : undefined
+        }
+        actions={
           <>
             <Button
               variant="outline"
-              disabled={tx.blocked}
-              onClick={() => setEdit(!edit)}
-            >
-              {edit ? "View draft" : "Edit draft"}
-            </Button>
-            <Button
-              disabled={!canWrite || !poll.definition.questions.length || edit}
+              size="icon"
+              aria-label="Copy poll link"
+              title="Copy poll link"
               onClick={() => {
-                if (
-                  window.confirm(
-                    "Open this poll? Its questions and options will become final.",
-                  )
-                )
-                  tx.send(
-                    "Open poll",
-                    methods.openPoll.invocation(config.address, GAS, { id }),
+                setCopiedId(null);
+                void navigator.clipboard
+                  .writeText(window.location.href)
+                  .then(() => setCopiedId(params.id ?? null))
+                  .catch(() =>
+                    window.prompt("Copy this poll link", window.location.href),
                   );
               }}
             >
-              Open poll
+              {copiedId === params.id ? <CheckIcon /> : <CopyIcon />}
             </Button>
+            <Button
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              <RefreshCwIcon data-icon="inline-start" />
+              Refresh
+            </Button>
+            {isAdmin && poll.status === 0n ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={tx.blocked}
+                  onClick={() => setEdit(!edit)}
+                >
+                  {edit ? "View draft" : "Edit draft"}
+                </Button>
+                <Button
+                  disabled={
+                    !canWrite || !poll.definition.questions.length || edit
+                  }
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Open this poll? Its questions and options will become final.",
+                      )
+                    )
+                      tx.send(
+                        "Open poll",
+                        methods.openPoll.invocation(config.address, GAS, {
+                          id,
+                        }),
+                      );
+                  }}
+                >
+                  Open poll
+                </Button>
+              </>
+            ) : null}
+            {isAdmin && poll.status === 1n ? (
+              <Button
+                variant="destructive"
+                disabled={!canWrite}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Close this poll permanently? No more answers will be accepted.",
+                    )
+                  )
+                    tx.send(
+                      "Close poll",
+                      methods.closePoll.invocation(config.address, GAS, { id }),
+                    );
+                }}
+              >
+                Close poll
+              </Button>
+            ) : null}
           </>
-        ) : null}
-        {isAdmin && poll.status === 1n ? (
-          <Button
-            variant="destructive"
-            disabled={!canWrite}
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Close this poll permanently? No more answers will be accepted.",
-                )
-              )
-                tx.send(
-                  "Close poll",
-                  methods.closePoll.invocation(config.address, GAS, { id }),
-                );
-            }}
-          >
-            Close poll
-          </Button>
-        ) : null}
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <StatusBadge status={poll.status} />
+        <span className="font-mono">Poll #{id.toString()}</span>
+        <span aria-hidden="true">·</span>
+        <p>{participants.toString()} participants</p>
       </div>
       {query.error ? (
         <Alert variant="destructive">

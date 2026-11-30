@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WalletProvider } from "@thruputchain/react";
 import { AlertCircleIcon } from "lucide-react";
-import { AppHeader } from "@/components/app-header";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CounterDisplay } from "@/components/counter-display";
@@ -61,22 +61,23 @@ export function App() {
   }, []);
   if (!runtime)
     return (
-      <>
-        <AppHeader product="Counter" homeHref={import.meta.env.BASE_URL} />
-        <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14">
-          {message ? (
-            <Alert>
-              <AlertCircleIcon />
-              <AlertTitle>{message}</AlertTitle>
-              <AlertDescription>
-                Node connections retry automatically.
-              </AlertDescription>
-            </Alert>
-          ) : (
-            <Skeleton className="h-64 w-full rounded-xl" />
-          )}
-        </main>
-      </>
+      <AppShell product="Counter">
+        <PageHeader
+          title="Every key counts"
+          description="A shared counter. One key. One transaction. No wallet prompts."
+        />
+        {message ? (
+          <Alert>
+            <AlertCircleIcon />
+            <AlertTitle>{message}</AlertTitle>
+            <AlertDescription>
+              Node connections retry automatically.
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Skeleton className="h-64 w-full rounded-xl" />
+        )}
+      </AppShell>
     );
   return (
     <QueryClientProvider client={runtime.queries}>
@@ -128,52 +129,45 @@ export function CounterPage({
 }) {
   const disabled = !snapshot.ready || snapshot.atCapacity;
   return (
-    <>
-      <AppHeader
-        product="Counter"
-        homeHref={import.meta.env.BASE_URL}
-        actions={
-          config?.signerAddress ? (
-            <TopupSigner disabled={false} balance={snapshot.signerBalance} />
-          ) : null
-        }
+    <AppShell
+      product="Counter"
+      actions={
+        config?.signerAddress ? (
+          <TopupSigner disabled={false} balance={snapshot.signerBalance} />
+        ) : null
+      }
+    >
+      <PageHeader
+        title="Every key counts"
+        description="A shared counter. One key. One transaction. No wallet prompts."
       />
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14">
-        <div className="flex flex-col gap-2">
-          <h1 className="app-page-title">Every key counts</h1>
-          <p className="text-muted-foreground">
-            A shared counter. One key. One transaction. No wallet prompts.
-          </p>
-        </div>
-        {!snapshot.ready && snapshot.message ? (
-          <Alert>
-            <AlertCircleIcon />
-            <AlertDescription>{snapshot.message}</AlertDescription>
-          </Alert>
-        ) : null}
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section aria-label="Counter controls">
-            <CounterDisplay value={snapshot.value} stale={readStale}>
-              <CounterControls
-                disabled={disabled}
-                value={snapshot.value}
-                send={send}
-              />
-              {snapshot.atCapacity ? (
-                <p role="status" className="text-warning">
-                  At capacity. Wait for pending transactions before sending
-                  more.
-                </p>
-              ) : null}
-            </CounterDisplay>
-          </section>
-          <KeyboardPad disabled={disabled} onInput={send} />
-        </div>
-        <SessionActivity
-          snapshot={snapshot}
-          explorerUrl={config?.explorerUrl ?? null}
-        />
-      </main>
-    </>
+      {!snapshot.ready && snapshot.message ? (
+        <Alert>
+          <AlertCircleIcon />
+          <AlertDescription>{snapshot.message}</AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section aria-label="Counter controls">
+          <CounterDisplay value={snapshot.value} stale={readStale}>
+            <CounterControls
+              disabled={disabled}
+              value={snapshot.value}
+              send={send}
+            />
+            {snapshot.atCapacity ? (
+              <p role="status" className="text-warning">
+                At capacity. Wait for pending transactions before sending more.
+              </p>
+            ) : null}
+          </CounterDisplay>
+        </section>
+        <KeyboardPad disabled={disabled} onInput={send} />
+      </div>
+      <SessionActivity
+        snapshot={snapshot}
+        explorerUrl={config?.explorerUrl ?? null}
+      />
+    </AppShell>
   );
 }

@@ -9,7 +9,7 @@ import {
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
 import { App } from "./app";
-import { Toaster } from "@/components/ui/sonner";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import {
   address,
   hash,
@@ -47,7 +47,6 @@ async function main() {
       <QueryClientProvider client={queries}>
         <WalletProvider client={client}>
           <App config={config} />
-          <Toaster />
         </WalletProvider>
       </QueryClientProvider>
     </StrictMode>,
@@ -55,11 +54,11 @@ async function main() {
 }
 main().catch((error) =>
   root.render(
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-10 sm:px-6">
-      <h1 className="app-page-title">Airdrop setup</h1>
+    <AppShell product="Airdrop">
+      <PageHeader title="Airdrop setup" />
       <p role="alert" className="text-destructive">
         {error instanceof Error ? error.message : "Could not load Airdrop."}
       </p>
-    </main>,
+    </AppShell>,
   ),
 );
