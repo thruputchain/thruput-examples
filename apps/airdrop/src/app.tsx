@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useClient, useWallet } from "@thruputchain/react";
+import { useBalance, useClient, useWallet } from "@thruputchain/react";
 import { addressFromBase58, formatUnits, toBase58 } from "@thruputchain/client";
 import { ERC20 } from "@thruputchain/client/contracts";
-import { ArrowRight, Copy, Droplets } from "lucide-react";
+import { ArrowRight, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Airdrop } from "./contracts/generated/airdrop";
-import { useClaim } from "./claim";
+import { useClaim, type Status } from "./claim";
 import { WalletControls } from "./wallet-controls";
 import type { PublicConfig } from "../shared/config";
 
@@ -50,7 +50,6 @@ export function App({ config }: { config: PublicConfig }) {
       );
       if (!wallet.address)
         return {
-          restricted: definition.restricted,
           eligible: false,
           claimed: false,
           funded,
@@ -61,14 +60,47 @@ export function App({ config }: { config: PublicConfig }) {
         Airdrop.v0_1.hasClaimed.view({ ...options, args }),
       ]);
       return {
-        restricted: definition.restricted,
         eligible: eligible.value,
         claimed: claimed.value,
         funded,
       };
     },
   });
+  // A claim needs native tokens for gas capacity. Poll, so the button turns
+  // on soon after the user requests tokens in the wallet.
+  const native = useBalance({ query: { refetchInterval: 5_000 } });
   const connected = wallet.status === "connected";
+  const noNativeTokens = connected && native.data?.rawBalance === 0n;
+  const status = claimStatus();
+
+  /** The one message under the claim button, most important first. */
+  function claimStatus(): Status | null {
+    if (state.error) return { tone: "error", text: state.error.message };
+    if (claim.error) return { tone: "error", text: claim.error };
+    if (claim.message) return claim.message;
+    // A pending claim shows its own block; the hints below do not apply.
+    if (claim.pending) return null;
+    if (state.data?.claimed)
+      return { tone: "success", text: "Airdrop claimed." };
+    if (!wallet.provider)
+      return { tone: "info", text: "Install Thruput Freighter to claim." };
+    if (!connected)
+      return { tone: "info", text: "Connect your wallet to claim." };
+    if (state.data && !state.data.eligible)
+      return {
+        tone: "warning",
+        text: "This airdrop is limited to an allowlist, and this address is not on it.",
+      };
+    if (state.data && !state.data.funded)
+      return { tone: "warning", text: "This airdrop has run out of tokens." };
+    if (noNativeTokens)
+      return {
+        tone: "warning",
+        text: "Your wallet needs native tokens to claim. Request test tokens in your wallet.",
+      };
+    return null;
+  }
+
   return (
     <div className="app">
       <header>
@@ -94,82 +126,73 @@ export function App({ config }: { config: PublicConfig }) {
         <WalletControls />
       </header>
       <main>
-        <div className="layout">
-          <section className="panel">
-            <div className="section-title">
-              <Droplets size={22} aria-hidden="true" />
-              <h1>Claim your airdrop</h1>
-            </div>
-            <p className="muted">
-              One claim per wallet. All tokens are transferred together by the
-              airdrop contract.
-            </p>
-            <p className="hint">
-              These test tokens have no monetary value. Your wallet needs native
-              tokens to submit the claim.
-            </p>
-            {!wallet.provider ? (
-              <p className="hint">
-                Install Thruput Freighter to connect your wallet.
-              </p>
-            ) : !connected ? (
-              <p className="hint">Connect your wallet to claim.</p>
-            ) : null}
-            {state.data && (
-              <p className="hint">
-                {state.data.restricted
-                  ? "Only addresses on this airdrop's allowlist can claim."
-                  : "Open to any wallet address."}
-              </p>
-            )}
-            {state.error && (
-              <p role="alert" className="error">
-                {state.error.message}
-              </p>
-            )}
-            <button
-              disabled={
-                !connected ||
-                claim.blocked ||
-                !state.data?.eligible ||
-                state.data.claimed ||
-                !state.data.funded ||
-                state.isError
-              }
-              onClick={() => void claim.send()}
-            >
-              {claim.busy
-                ? "Confirm in your wallet…"
-                : state.data?.claimed
-                  ? "Already claimed"
-                  : connected && state.data && !state.data.eligible
-                    ? "Address is not eligible"
-                    : state.data && !state.data.funded
-                      ? "Airdrop is out of tokens"
-                      : "Claim airdrop"}
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
-            {claim.error && (
-              <p role="alert" className="error">
-                {claim.error}
-              </p>
-            )}
-            {claim.message && <p role="status">{claim.message}</p>}
-            {state.data?.claimed && (
-              <div className="result">
-                <h2>Airdrop claimed</h2>
-                <p className="hint">This wallet has received its tokens.</p>
+        <h1>Token Airdrop</h1>
+        <p className="lede">
+          Claim one of each test token below. Each wallet can claim once, and
+          the tokens have no monetary value.
+        </p>
+        <ul className="tokens" role="list">
+          {config.tokens.map((token) => (
+            <li key={token.address}>
+              <div className="token-heading">
+                <div className="token-mark" aria-hidden="true">
+                  {token.symbol.replace(/^t/, "").slice(0, 1)}
+                </div>
+                <div>
+                  <h2>{token.symbol}</h2>
+                  <p>{token.name}</p>
+                </div>
               </div>
-            )}
-            {claim.pending && (
-              <div className="result">
-                <h2>Checking your claim</h2>
-                <p className="hash">Transaction: {claim.pending.hash}</p>
-                <p className="hint">
-                  {claim.waitTimedOut
-                    ? "No receipt yet. The claim can still commit, so do not sign a new one."
-                    : "Saved in this browser, so a reload keeps watching this transaction."}
-                </p>
+              <p className="amount">
+                {formatUnits(BigInt(token.claimAmount), token.decimals)}
+              </p>
+              <p className="token-address">
+                <span className="hash" title={token.address}>
+                  {token.address.slice(0, 6)}...{token.address.slice(-4)}
+                </span>
+                <button
+                  type="button"
+                  className="secondary icon-button"
+                  aria-label={`Copy ${token.symbol} address`}
+                  title="Copy address"
+                  onClick={() => void copyAddress(token)}
+                >
+                  <Copy size={14} aria-hidden="true" />
+                </button>
+              </p>
+            </li>
+          ))}
+        </ul>
+        <button
+          className="claim"
+          disabled={
+            !connected ||
+            claim.blocked ||
+            noNativeTokens ||
+            !state.data?.eligible ||
+            state.data.claimed ||
+            !state.data.funded ||
+            state.isError
+          }
+          onClick={() => void claim.send()}
+        >
+          {claim.busy
+            ? "Confirm in your wallet…"
+            : state.data?.claimed
+              ? "Already claimed"
+              : "Claim airdrop"}
+          <ArrowRight size={18} aria-hidden="true" />
+        </button>
+        <div className="status">
+          {claim.pending ? (
+            <div role="status">
+              <p>
+                {claim.waitTimedOut
+                  ? "No receipt yet. The claim can still commit, so do not sign a new one."
+                  : "Waiting for your claim. A reload keeps watching it."}
+              </p>
+              <p className="hash">Transaction: {claim.pending.hash}</p>
+              <div className="status-actions">
                 <button
                   className="secondary"
                   onClick={() => void claim.checkAgain()}
@@ -182,44 +205,31 @@ export function App({ config }: { config: PublicConfig }) {
                   </button>
                 )}
               </div>
-            )}
-          </section>
-          <section className="pack">
-            <h2>Tokens in this airdrop</h2>
-            <ul role="list">
-              {config.tokens.map((token) => (
-                <li key={token.address}>
-                  <div className="token-mark" aria-hidden="true">
-                    {token.symbol.replace(/^t/, "").slice(0, 1)}
-                  </div>
-                  <div className="token-name">
-                    <h3>{token.symbol}</h3>
-                    <p>{token.name}</p>
-                    <p className="token-address">
-                      <span className="hash" title={token.address}>
-                        {token.address.slice(0, 6)}...{token.address.slice(-4)}
-                      </span>
-                      <button
-                        type="button"
-                        className="secondary icon-button"
-                        aria-label={`Copy ${token.symbol} address`}
-                        title="Copy address"
-                        onClick={() => void copyAddress(token)}
-                      >
-                        <Copy size={14} aria-hidden="true" />
-                      </button>
-                    </p>
-                  </div>
-                  <p className="amount">
-                    {formatUnits(BigInt(token.claimAmount), token.decimals)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <a className="swap-link" href={config.swapUrl}>
-              Open Swap <ArrowRight size={18} aria-hidden="true" />
-            </a>
-          </section>
+              {status && (
+                <p
+                  role={status.tone === "error" ? "alert" : undefined}
+                  className={status.tone}
+                >
+                  {status.text}
+                </p>
+              )}
+            </div>
+          ) : (
+            status && (
+              <p
+                role={status.tone === "error" ? "alert" : "status"}
+                className={status.tone}
+              >
+                {status.text}
+                {status.tone === "success" && (
+                  <>
+                    {" "}
+                    <a href={config.swapUrl}>Trade them in Swap</a>
+                  </>
+                )}
+              </p>
+            )
+          )}
         </div>
       </main>
       <footer>

@@ -292,7 +292,7 @@ async function checkBrowser({ client, output }: Deployment) {
   })();`,
     });
     await page.goto(`http://127.0.0.1:${socket.port}`);
-    await page.getByRole("heading", { name: "Claim your airdrop" }).waitFor();
+    await page.getByRole("heading", { name: "Token Airdrop" }).waitFor();
     await page
       .getByRole("button", { name: "Connect wallet", exact: true })
       .click();
@@ -325,7 +325,8 @@ async function checkBrowser({ client, output }: Deployment) {
       ),
     });
     await page
-      .getByRole("heading", { name: "Airdrop claimed", exact: true })
+      .getByRole("status")
+      .filter({ hasText: "Airdrop claimed." })
       .waitFor({ timeout: 60000 })
       .catch(async (error) => {
         console.error(await page.locator("main").innerText());
@@ -338,7 +339,8 @@ async function checkBrowser({ client, output }: Deployment) {
       .getByRole("button", { name: "Connect wallet", exact: true })
       .click();
     await page
-      .getByRole("heading", { name: "Airdrop claimed", exact: true })
+      .getByRole("status")
+      .filter({ hasText: "Airdrop claimed." })
       .waitFor({ timeout: 60000 });
     assert.equal(signatures, 1, "Reload must not sign another claim");
     for (const colorScheme of ["light", "dark"] as const) {

@@ -18,6 +18,7 @@
   --border: #2c2c2c;
   --ring: #fdda24;
   --local: #30a46c;
+  --warning: #fdda24;
   font-family: "Inter Variable", sans-serif;
   color: var(--foreground);
   background: var(--background);
@@ -38,6 +39,7 @@
     --border: #d6d6d0;
     --ring: #705c00;
     --local: #18794e;
+    --warning: #705c00;
   }
 }
 * {
@@ -97,6 +99,8 @@ header {
   }
 }
 main {
+  max-width: 760px;
+  margin: auto;
   padding: 64px 0 80px;
 }
 h1 {
@@ -104,43 +108,24 @@ h1 {
   line-height: 1.12;
   letter-spacing: -0.045em;
   font-weight: 500;
-  margin: 20px 0;
+  margin: 0 0 12px;
 }
-.layout {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 64px;
-  align-items: start;
-}
-.panel {
-  background: var(--card);
-  border: 1px solid var(--border);
-  padding: 30px;
-  border-radius: 12px;
-}
-.section-title {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-h2,
-.section-title h1 {
+h2 {
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.02em;
   margin: 0;
 }
-h3 {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0;
-}
-.muted,
-.hint,
-.result > p {
+.muted {
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.7;
+}
+.lede {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 0 0 32px;
 }
 form {
   margin-top: 28px;
@@ -171,10 +156,6 @@ a:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
-.hint {
-  font-size: 12px;
-  margin: 12px 0 24px;
-}
 button {
   display: flex;
   align-items: center;
@@ -203,9 +184,6 @@ button:disabled {
 }
 .secondary:hover {
   background: var(--accent);
-}
-.pack {
-  padding-top: 6px;
 }
 .wallet {
   display: flex;
@@ -259,24 +237,40 @@ button:disabled {
   gap: 8px;
   margin: 0;
 }
-.wallet-dialog li {
-  padding: 0;
-  border: 0;
-}
 .wallet-dialog li button {
   justify-content: space-between;
 }
 ul {
   list-style: none;
   padding: 0;
-  margin: 18px 0 0;
+  margin: 0;
 }
-li {
+.tokens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.tokens li {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.token-heading {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 15px 0;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+}
+.token-heading h2 {
+  font-size: 14px;
+}
+.token-heading p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: 2px 0 0;
 }
 .token-mark {
   display: grid;
@@ -290,42 +284,57 @@ li {
   font-weight: 600;
   flex-shrink: 0;
 }
-.token-name {
-  flex: 1;
-}
-.token-name p {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  margin: 4px 0 0;
-}
 .token-address {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
 }
 .amount {
+  margin: 0;
   font:
-    16px "Inconsolata Variable",
+    20px "Inconsolata Variable",
     monospace;
 }
-.swap-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* One place under the claim button for every message. Its height is kept so
+   the page does not jump when a message appears. */
+.status {
+  min-height: 48px;
+  margin-top: 16px;
   font-size: 13px;
-  font-weight: 500;
-  padding-top: 24px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
 }
-.error,
-.result > .error {
+.status p {
+  margin: 0 0 8px;
+}
+.status a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.status-actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.status-actions button {
+  width: auto;
+  padding: 10px 16px;
+}
+.error {
   font-size: 13px;
   line-height: 1.6;
   color: var(--destructive);
 }
-.result {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
+.warning {
+  color: var(--warning);
+}
+.success {
+  color: var(--local);
 }
 .hash {
   overflow-wrap: anywhere;
@@ -351,18 +360,8 @@ footer {
   .wallet-button {
     padding: 8px 12px;
   }
-  .layout {
-    grid-template-columns: 1fr;
-    gap: 40px;
-  }
   main {
     padding: 40px 0;
-  }
-  .panel {
-    padding: 24px;
-  }
-  .source {
-    font-size: 11px;
   }
   .brand {
     gap: 8px;
