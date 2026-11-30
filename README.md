@@ -60,7 +60,7 @@ order, in three tiers:
 
 - **Basics:** Counter, Fibonacci, Events, Cross-call, error handling, and
   interfaces.
-- **Intermediate:** ERC20, Voting, Airdrop, and an oracle consumer.
+- **Intermediate:** ERC20, Voting, Airdrop, Vouch, and an oracle consumer.
 - **Advanced projects:** groups of crates that work together: Token factory,
   Swap, Permit, Stellar account, Waitlist, and Speedex. Swap and Speedex include
   benchmarks.
