@@ -58,10 +58,13 @@ pub struct Community {
 }
 
 /// A tally: the epoch it was in, and how many members it admitted.
+///
+/// Epochs are counted in a `u64`, like the nanoseconds of a [`TimeSpan`], so that however short
+/// an epoch is, the count cannot run out: there are never more epochs than nanoseconds.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tally {
-    pub epoch: u32,
+    pub epoch: u64,
     pub members: u32,
 }
 
@@ -70,7 +73,7 @@ pub struct Tally {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Membership {
     /// The epoch of the tally.
-    pub epoch: u32,
+    pub epoch: u64,
     /// How many vouches separate the member from the seed.
     pub level: u32,
 }
@@ -109,7 +112,7 @@ pub struct Tallied {
 pub struct Claimed {
     #[topic]
     pub member: ContractAddress,
-    pub epoch: u32,
+    pub epoch: u64,
     pub amount: i128,
 }
 
@@ -148,7 +151,7 @@ pub struct Vouch {
     latest: Value<Tally>,
 
     // The epoch of the tally each member last claimed a stipend for.
-    claimed: Map<ContractAddress, Value<u32>>,
+    claimed: Map<ContractAddress, Value<u64>>,
 }
 
 impl Vouch {
@@ -170,13 +173,13 @@ impl Vouch {
             && terms.stipend.token != ADDRESS_NATIVE_TOKEN
     }
 
-    fn epoch_now(community: &Community) -> u32 {
+    fn epoch_now(community: &Community) -> u64 {
         period_at(
             community.start,
             community.terms.epoch,
             get_block_timepoint(),
         )
-        .map_or(0, |period| u32::try_from(period.index).unwrap_or(u32::MAX))
+        .map_or(0, |period| period.index)
     }
 
     fn current(&self, member: &ContractAddress) -> Option<Membership> {
@@ -340,7 +343,7 @@ impl Vouch {
     }
 
     /// The epoch this block is in.
-    pub fn epoch(&self) -> u32 {
+    pub fn epoch(&self) -> u64 {
         Self::epoch_now(&self.load())
     }
 }

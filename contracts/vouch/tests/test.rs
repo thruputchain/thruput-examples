@@ -49,11 +49,26 @@ impl Fixture {
         Self::with_storage(capacities, &[], Storage::Free, POOL)
     }
 
-    // A community started by "seed" at `start()`, with a stipend pool of `pool`. Under priced
-    // storage, `people` are given native tokens and grant the community an allowance for their
-    // vouch fees. Returns in the next block, in epoch 0.
     fn with_storage(
         capacities: Capacities,
+        people: &[String],
+        storage: Storage,
+        pool: i128,
+    ) -> Self {
+        Self::build(capacities, EPOCH, people, storage, pool)
+    }
+
+    fn with_epoch(capacities: Capacities, epoch: TimeSpan) -> Self {
+        Self::build(capacities, epoch, &[], Storage::Free, POOL)
+    }
+
+    // A community started by "seed" at `start()`, with epochs of `epoch` and a stipend pool of
+    // `pool`. Under priced storage, `people` are given native tokens and grant the community an
+    // allowance for their vouch fees. Returns in the next block, in epoch 0 if epochs are longer
+    // than a second.
+    fn build(
+        capacities: Capacities,
+        epoch: TimeSpan,
         people: &[String],
         storage: Storage,
         pool: i128,
@@ -80,7 +95,7 @@ impl Fixture {
         let native = ERC20Client::new(&ADDRESS_NATIVE_TOKEN);
         let mut terms = Terms {
             capacities,
-            epoch: EPOCH,
+            epoch,
             vouch_fee,
             stipend: Stipend {
                 token: Address::new(ContractAddress::default()),
@@ -210,9 +225,9 @@ impl Fixture {
 
     // Move to the first block of the next epoch.
     fn next_epoch(&self) {
-        let epoch = self.call("viewer", |c| c.epoch()).assert_return_as::<u32>();
+        let epoch = self.call("viewer", |c| c.epoch()).assert_return_as::<u64>();
         self.env
-            .advance_block_at(start() + EPOCH * u64::from(epoch + 1));
+            .advance_block_at(start() + self.terms.epoch * (epoch + 1));
     }
 
     fn balance(&self, token: &ContractAddress, holder: &ContractAddress) -> i128 {
@@ -367,6 +382,29 @@ fn one_tally_an_epoch() {
             members: 2
         }
     );
+}
+
+// However short an epoch is, the count of epochs cannot run out. A time span is in nanoseconds, so
+// with epochs of one, a block a second later is a billion epochs later, and a count of epochs in
+// 32 bits would stop at its largest value within five blocks, refusing every tally after. The
+// count is 64 bits, as a time span is, and every tally lands.
+#[test]
+fn a_short_epoch_never_stops_the_tallies() {
+    let nanosecond = TimeSpan::from_duration(std::time::Duration::from_nanos(1)).unwrap();
+    let f = Fixture::with_epoch([10, 4, 2, 1], nanosecond);
+    f.vouch("seed", &["alice"]);
+    f.env.advance_block();
+    let mut last = None;
+    for _ in 0..10 {
+        let tally = f.tally();
+        assert!(Some(tally.epoch) > last, "{tally:?}");
+        assert_eq!(tally.members, 2);
+        last = Some(tally.epoch);
+        f.env.advance_block();
+        assert_eq!(f.claim("alice"), STIPEND);
+        f.env.advance_block();
+    }
+    assert!(last > Some(u64::from(u32::MAX)));
 }
 
 // Vouches name up to six other people, each once.

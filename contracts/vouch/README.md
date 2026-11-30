@@ -48,18 +48,19 @@ a node or npm:
 cargo test -p vouch --locked
 ```
 
-Expected: **18 tests pass**, in two files, and two RV32 tests are ignored.
+Expected: **20 tests pass**, in two files, and two RV32 tests are ignored.
 [`tests/web.rs`](tests/web.rs) runs the metric on its own, mostly against
 simple, independent versions over thousands of random webs. The web it finds is
 what a plain breadth-first search finds, and it never holds more than 259
 members. The flow it finds is as large as a plain augmenting-path search finds,
 and the members it admits can all be sent trust at once. Another vouch never
 admits fewer. Over 3,000 random attacks, fakes are never admitted past what
-their real vouchers can pass on, and a swarm behind one member takes exactly
-that. [`tests/test.rs`](tests/test.rs) runs the contract. A tally admits
+their real vouchers can pass on, and never cost real members more places than
+they take; a swarm behind one member takes exactly what that member can pass
+on, and a fake can take a real member's place. [`tests/test.rs`](tests/test.rs) runs the contract. A tally admits
 everyone trust reaches. A vouch counts from the next tally, and a tally lands
-beside a vouch in its block. There is one tally an epoch, and one claim a
-tally. A swarm of 1,203 fakes behind one member at level 1 gets five in. A claim
+beside a vouch in its block. There is one tally an epoch, and epochs never run
+out, however short they are. There is one claim a tally. A swarm of 1,203 fakes behind one member at level 1 gets five in. A claim
 waits for funds. The largest web vouches in one block and claims in one block,
 in either order, under the network's storage prices, and the vouch fees pay
 for what it stores. The terms are checked once. Expected exceptions can appear
@@ -78,7 +79,7 @@ They tally, in the RV32 guest:
 
 | Web | Capacities | Members admitted | Gas |
 | --- | --- | ---: | ---: |
-| The largest: everyone above the last level vouches for six new members | `[259, 43, 7, 1]` | 259 | 5.76M |
+| The largest: everyone above the last level vouches for six new members | `[259, 43, 7, 1]` | 259 | 5.78M |
 | Tangled: vouches reach back up and across levels too | `[259, 43, 7, 1]` | 85 | 2.29M |
 | Tangled | `[120, 12, 3, 1]` | 49 | 1.39M |
 | Tangled | `[60, 4, 2, 1]` | 17 | 1.07M |
@@ -146,10 +147,17 @@ every real member.
   bad brings in at most `capacities[1] - 1` fakes, each drawing a stipend once
   a tally. Smaller capacities let in fewer fakes, and fewer real members too
   when vouches are sparse. Pick them by what a membership is worth.
-- **No swarm can push real members out.** The web's size is bounded by
-  construction, not by a cap that fills up, so everyone within reach of the
-  seed is in it, however many fakes there are. Fakes can only take trust that
-  their real vouchers pass on.
+- **No swarm can crowd real members out of the web.** The web's size is
+  bounded by construction, not by a cap that fills up, so everyone within
+  reach of the seed is in it and considered, however many fakes there are.
+- **Fakes cost real members no more places than they take.** Fakes do compete
+  for trust. When it runs short, a unit that reaches a fake might have reached
+  a real member, so a fake can take a real member's place:
+  `a_fake_can_take_a_real_members_place` shows one. But against the same web
+  with the fakes and the vouches for them taken out, the real members
+  admitted are fewer by at most the number of fakes admitted, and that number
+  is held to the bound above. Of the 3,000 random attacks, 553 cost real
+  members places, and none cost more than the fakes took.
 - **A tally is bounded.** At most 43 reads, 259 searches and 259 writes, in
   fixed memory. `TALLY_GAS` is twice the most it measures in the guest.
 - **Vouches and claims do not conflict.** Vouching writes only the voucher's

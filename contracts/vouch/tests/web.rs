@@ -292,11 +292,13 @@ fn another_vouch_never_admits_fewer() {
 // Real people vouch among themselves; some of them, the confused, also vouch for fakes; and the
 // fakes vouch for whomever they like, each other and real people both. However many fakes there
 // are, the web admits no more of them than the confused can pass on: the sum of their capacities
-// less one. Thousands of random attacks, on random webs, at random capacities.
+// less one. And the fakes cost real members no more places than they take: against the same web
+// with the fakes and every vouch for them taken out, the real members admitted are fewer by at
+// most the fakes admitted. Thousands of random attacks, on random webs, at random capacities.
 #[test]
 fn fakes_get_no_more_than_their_vouchers_can_pass_on() {
     let mut rng = Rng(0xbad);
-    let mut attacks_that_got_fakes_in = 0;
+    let (mut attacks_that_got_fakes_in, mut attacks_that_cost_real_places) = (0, 0);
     for _ in 0..3_000 {
         let real = 1 + rng.below(40);
         let fakes = rng.below(120);
@@ -345,13 +347,60 @@ fn fakes_get_no_more_than_their_vouchers_can_pass_on() {
             fakes_admitted as u32 <= bound,
             "{fakes_admitted} fakes admitted, past {bound}"
         );
+
+        let without_fakes: Vouching = (0..real)
+            .map(|voucher| {
+                let named = vouching[&voucher].iter().copied().filter(|&n| n < real);
+                (voucher, named.collect())
+            })
+            .collect();
+        let real_without_fakes = admitted_count(&discover(&without_fakes).admit(&capacities));
+        let real_admitted = admitted_count(&admitted) - fakes_admitted;
+        assert!(
+            real_admitted + fakes_admitted >= real_without_fakes,
+            "{real_admitted} real members admitted, {real_without_fakes} without the fakes"
+        );
         if fakes_admitted > 0 {
             attacks_that_got_fakes_in += 1;
         }
+        if real_admitted < real_without_fakes {
+            attacks_that_cost_real_places += 1;
+        }
     }
-    // Plenty of the attacks got some fakes in, so the bound was tested, not just met by default.
-    println!("{attacks_that_got_fakes_in} attacks got fakes in");
+    // Plenty of the attacks got some fakes in, and plenty cost real members places, so both
+    // bounds were tested, not just met by default.
+    println!(
+        "{attacks_that_got_fakes_in} attacks got fakes in, {attacks_that_cost_real_places} cost \
+         real members places"
+    );
     assert!(attacks_that_got_fakes_in > 300);
+    assert!(attacks_that_cost_real_places > 100);
+}
+
+// A fake can take a real member's place. The seed can pass on three units of trust: to Mallory,
+// Alice, and through Alice to Carol. Once Mallory vouches for a fake, the search reaches the fake
+// first, since the seed names Mallory first, and the fake takes the unit Carol had. The fakes
+// still take no more than Mallory can pass on, and cost real members no more places than that.
+#[test]
+fn a_fake_can_take_a_real_members_place() {
+    let (mallory, alice, carol, fake) = (1, 2, 3, 4);
+    let mut vouching = Vouching::from([(0, vec![mallory, alice]), (alice, vec![carol])]);
+    let capacities = [4, 3, 2, 1];
+    let admitted_of = |vouching: &Vouching| {
+        let web = discover(vouching);
+        let numbers = numbers(&web, 5);
+        let admitted = web.admit(&capacities);
+        let mut who: Vec<usize> = (0..web.len())
+            .filter(|&i| admitted[i])
+            .map(|i| numbers[i])
+            .collect();
+        who.sort();
+        who
+    };
+    assert_eq!(admitted_of(&vouching), [0, mallory, alice, carol]);
+
+    vouching.insert(mallory, vec![fake]);
+    assert_eq!(admitted_of(&vouching), [0, mallory, alice, fake]);
 }
 
 // The bound is tight: a swarm of fakes behind one confused member at level 1 takes everything
