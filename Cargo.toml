@@ -8,6 +8,7 @@ resolver = "3"
 # `Cargo.toml`, so list the examples by name and glob each project folder.
 members = [
     "contracts/airdrop",
+    "contracts/commitment-merge",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -58,11 +59,11 @@ thruput-signed-op-if = { version = "=0.1.79" }
 thruput-signed-op = { version = "=0.1.79" }
 
 # from thruput-tools:
-thruput-json-rpc-client = { version = "=0.48.0" }
-thruput-json-rpc-types = { version = "=0.48.0" }
-thruput-cli = { package = "thruput", version = "=0.48.0" }
-thruput-signing = { version = "=0.48.0" }
-thruput-testkit = { version = "=0.48.0" }
+thruput-json-rpc-client = { version = "=0.48.1" }
+thruput-json-rpc-types = { version = "=0.48.1" }
+thruput-cli = { package = "thruput", version = "=0.48.1" }
+thruput-signing = { version = "=0.48.1" }
+thruput-testkit = { version = "=0.48.1" }
 
 # from thruput-protocol-rs (now on crates.io)
 thruput-xdr = { version = "=0.69.0", features = ["serde", "xdrs"] }
