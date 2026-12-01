@@ -5,7 +5,7 @@ use thruput_sdk::{storage::Value, *};
 
 thruput_sdk::declare_mock_contract!();
 
-// Two pre-issued teaching notes. The test derives these from their bounded openings.
+// Fixed input commitments. The test recreates them from the amounts 3 and 4 and their blindings.
 pub const LEFT: SHA256Hash = SHA256Hash::new(hex_literal::hex!(
     "586b4980f02fd06e35581233423b7f68642ebdbeb63ac3d2fd9beb4bd27db234"
 ));
