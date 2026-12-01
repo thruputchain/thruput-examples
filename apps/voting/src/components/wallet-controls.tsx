@@ -3,7 +3,7 @@
  * identical copy of this file (scripts/shared-files.test.mjs checks it).
  */
 import { useEffect, useState } from "react";
-import { ChevronRightIcon, LogOutIcon } from "lucide-react";
+import { ChevronRightIcon, LogOutIcon, WalletIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useWallet } from "@thruputchain/react";
 import { WalletProviderError } from "@thruputchain/client/provider";
@@ -31,7 +31,7 @@ export function WalletInstallBanner() {
   return (
     <div
       role="status"
-      className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground"
+      className="bg-signal px-4 py-2 text-center text-sm text-primary-foreground"
     >
       <a
         href="https://www.thruput.network/docs/tools/wallet-extension/"
@@ -110,22 +110,26 @@ export function WalletControls() {
       ) : null}
       {address ? (
         <Button
+          variant="outline"
           aria-label="Disconnect"
           title={`Disconnect ${address}`}
           disabled={busy}
           onClick={() => void wallet.disconnect()}
         >
+          <WalletIcon aria-hidden="true" data-icon="inline-start" />
           {address.slice(0, 6)}...{address.slice(-4)}
           <LogOutIcon aria-hidden="true" data-icon="inline-end" />
         </Button>
       ) : (
         <Button
+          variant="outline"
           disabled={!wallet.provider || busy}
           // With several wallets installed, ask which one to use.
           onClick={() =>
             wallet.providers.length > 1 ? setChoosing(true) : connect()
           }
         >
+          <WalletIcon aria-hidden="true" data-icon="inline-start" />
           {busy ? "Connecting..." : "Connect wallet"}
         </Button>
       )}

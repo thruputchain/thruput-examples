@@ -18,12 +18,15 @@ production services: do not add hardening that hides the Thruput calls.
   reference for the wallet transaction pattern; Launchpad and Swap copy it in
   `src/transactions/use-wallet-transaction.ts` and `saved-record.ts`. All four
   wallet apps copy `saved-outcome.ts`. Keep those copies identical.
-- App UI is stock shadcn/ui (`radix-nova`) on Tailwind. Every app keeps
-  identical copies of `components.json`, `src/theme.css` (the theme),
+- App UI is shadcn/ui (`radix-nova`) on Tailwind, with thruput-explorer's
+  theme and component styles. Every app keeps identical copies of
+  `components.json`, `src/theme.css` (the theme),
   `src/components/app-shell.tsx` and each `src/components/ui/*` file; the
   wallet apps also copy `src/components/wallet-controls.tsx`. Add components
-  with `npx shadcn@latest add`, keep them stock, and style through the theme.
-  `scripts/shared-files.test.mjs` (part of `npm test`) checks every copy.
+  with `npx shadcn@latest add`, then match thruput-explorer's styles: 6px
+  radius, `bg-signal` for yellow fills, outline focus rings, and 36px buttons
+  and 44px inputs. `scripts/shared-files.test.mjs` (part of `npm test`)
+  checks every copy.
 - Every page renders inside `AppShell` and starts with `PageHeader`. Pages do
   not set their own width or padding. Navigation uses sentence case, and a
   "Create ..." link goes last; the header actions hold only the wallet button.
