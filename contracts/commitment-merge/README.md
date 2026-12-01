@@ -1,14 +1,22 @@
 # Merge two committed notes
 
-Can a contract check that two notes worth 3 and 4 become one note worth 7 without receiving their amounts? A *commitment* hides a value using a random number called a blinding. Once published, the commitment fixes the value. The holder can prove that committed values add up. Moving that check into the contract lets validators enforce conservation at the point of spend.
+A holder has two notes worth 3 and 4 and wants one note worth 7. Each note is represented by a *commitment*, which fixes its amount and hides it with a random number called a blinding. The holder knows both amounts and blindings. What can the contract do with just the two public commitments?
 
-- **Off chain**, the holder uses the amounts and blindings to make a new commitment and a 64-byte Schnorr proof. Only the output commitment and proof enter the merge call.
-- **In the contract**, Rust code checks the caller and the unspent pair, reconstructs the proof statement, and verifies it. One exclusive write consumes both inputs and records the output.
-- **In the node runtime**, one Ristretto255 multi-scalar multiplication (MSM) computes a weighted sum of public points. The contract chooses the terms and checks the result. The host operation has no knowledge of notes or spending rules.
+## Let the contract add the notes
+
+The holder calls `merge_direct()` with no arguments. The contract adds the two commitment points and records the result. The amounts add, and so do the blindings. In this test, the first note has a blinding of 11 and the second has a blinding of 17. The holder can recreate the result off chain as a commitment to 7 with blinding 28. The test compares that commitment with the stored output.
+
+## Let the holder choose a fresh blinding
+
+Suppose the holder wants a different blinding for the output. Adding the input commitments always gives the same point, so the holder now has to show why a different point represents the same total.
+
+- **Off chain**, the holder picks a fresh blinding, commits to 7, and makes a 64-byte Schnorr proof that the amount is conserved.
+- **In the contract**, `merge(output, proof)` checks the proof against the two input commitments. Both merge methods check the caller and consume the pair with one exclusive write.
+- **In the node runtime**, the same Ristretto255 multi-scalar multiplication (MSM) syscall computes a weighted sum of points for either method. For the direct merge the contract adds two points with weight 1. For the proof it checks whether five terms cancel.
 
 Ristretto255 was a practical starting point. These commitments add naturally in its prime-order group, and the node already used the Dalek curve library through its Ed25519 dependency. The [runtime change](https://github.com/thruputchain/hogd/pull/4772) exposed that arithmetic to contracts through one experimental syscall.
 
-Every copy of this example starts with the same two notes. The test uses a value of 3 and a blinding of 11 for the first note, and 4 and 17 for the second. You can use those numbers to recreate both commitments. Anyone reading the test knows the total is 7. The contract still has to verify that the submitted output commits to that total. The test account deploys the contract and calls `initialize` in the same transaction. Only that account can merge the pair.
+The test deploys and initializes two copies, one per method. Each starts with the same two public test notes. Only the account that initializes a copy can spend its pair.
 
 ## Run it
 
@@ -19,13 +27,14 @@ cargo test -p commitment-merge --locked --test test
 thruput test -p commitment-merge --show-output
 ```
 
-The first command runs the native test. The second builds the RV32 contract and runs the same test in the SDK executor. With SDK 0.64.0 and CLI 0.48.1, the second command printed this line for the successful merge.
+The first command runs the native test. The second builds the RV32 contract and runs the same test in the SDK executor. With SDK 0.64.0 and CLI 0.48.1, the second command printed these lines for the two successful calls.
 
 ```text
-RV32 merge call: 184823 gas, one Ristretto255 MSM
+RV32 direct merge: 134107 gas, one two-term MSM
+RV32 merge with proof: 184848 gas, one five-term MSM
 ```
 
-The gas covers the whole merge call, including the contract checks and storage write. The test also checks what happens when two calls try to spend the pair in one block. Both see the same unspent pair, but only one can commit its write. After the block advances, another merge returns `AlreadySpent`.
+Each gas figure covers the whole merge call, including the contract checks and storage write. The test also checks what happens when two calls try to spend the pair in one block. Both see the same unspent pair, but only one can commit its write. After the block advances, another merge returns `AlreadySpent`.
 
 ## Read the proof
 

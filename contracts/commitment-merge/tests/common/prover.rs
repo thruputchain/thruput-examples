@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256, Sha512};
 use thruput_sdk::*;
 
 // The caller builds commitments and the proof off chain.
-fn commitment(value: u64, blind: Scalar) -> SHA256Hash {
+pub(super) fn commitment(value: u64, blind: Scalar) -> SHA256Hash {
     let h = RistrettoPoint::from_uniform_bytes(
         &Sha512::digest(b"thruput.example.merge.value-generator.v1").into(),
     );

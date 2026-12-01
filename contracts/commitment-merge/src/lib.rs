@@ -105,7 +105,32 @@ impl CommitmentMerge {
         self.merged.try_get().none_if_missing().unwrap_or_default()
     }
 
+    /// Add the two input commitments. The owner supplies no arguments.
+    pub fn merge_direct(&mut self) {
+        self.require_unspent_pair();
+        let mut terms = [[0u8; 64]; 2];
+        for (term, point) in terms.iter_mut().zip([LEFT, RIGHT]) {
+            term[..32].copy_from_slice(Scalar::ONE.as_bytes());
+            term[32..].copy_from_slice(&point.into_inner());
+        }
+        let sum = crypto::ristretto255_msm(terms.as_flattened())
+            .or_syscall_throw(sys::SyscallNo::kRistretto255Msm);
+        self.merged
+            .set_exclusive(&SHA256Hash::new(sum.into_inner()));
+    }
+
     pub fn merge(&mut self, output: SHA256Hash, proof: Proof) {
+        self.require_unspent_pair();
+        ensure(
+            output != LEFT && output != RIGHT && conserved(output, &proof),
+            MergeError::InvalidProof,
+        );
+        self.merged.set_exclusive(&output);
+    }
+}
+
+impl CommitmentMerge {
+    fn require_unspent_pair(&self) {
         ensure(
             self.owner.try_get().none_if_missing() == Some(get_caller()),
             MergeError::WrongOwner,
@@ -114,10 +139,5 @@ impl CommitmentMerge {
             self.output() == SHA256Hash::default(),
             MergeError::AlreadySpent,
         );
-        ensure(
-            output != LEFT && output != RIGHT && conserved(output, &proof),
-            MergeError::InvalidProof,
-        );
-        self.merged.set_exclusive(&output);
     }
 }
