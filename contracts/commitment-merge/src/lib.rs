@@ -72,7 +72,15 @@ fn conserved(output: SHA256Hash, proof: &Proof) -> bool {
         term[..32].copy_from_slice(&scalar);
         term[32..].copy_from_slice(&point);
     }
-    crypto::ristretto255_msm(packed.as_flattened()).is_ok_and(|sum| sum.into_inner() == [0; 32])
+    match crypto::ristretto255_msm(packed.as_flattened()) {
+        Err(error) if error.is_invalid_input() => false,
+        result => {
+            result
+                .or_syscall_throw(sys::SyscallNo::kRistretto255Msm)
+                .into_inner()
+                == [0; 32]
+        }
+    }
 }
 
 #[contract_exception]
@@ -119,6 +127,7 @@ impl CommitmentMerge {
             .set_exclusive(&SHA256Hash::new(sum.into_inner()));
     }
 
+    /// Spend the pair with a holder-chosen output and its conservation proof.
     pub fn merge(&mut self, output: SHA256Hash, proof: Proof) {
         self.require_unspent_pair();
         ensure(

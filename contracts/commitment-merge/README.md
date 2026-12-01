@@ -1,14 +1,14 @@
 # Merge two committed notes
 
-A holder has two notes worth 3 and 4 and wants one note worth 7. Each note is represented by a *commitment*, which fixes its amount and hides it with a random number called a blinding. The holder knows both amounts and blindings. What can the contract do with just the two public commitments?
+A holder has two notes worth 3 and 4 and wants one note worth 7. Each note is represented by a *Pedersen commitment*, which fixes its amount and hides it with a random number called a blinding. The holder knows both amounts and blindings. What can the contract do with just the two public commitments?
 
 ## Let the contract add the notes
 
-The holder calls `merge_direct()` with no arguments. The contract adds the two commitment points and records the result. The amounts add, and so do the blindings. In this test, the first note has a blinding of 11 and the second has a blinding of 17. The holder can recreate the result off chain as a commitment to 7 with blinding 28. The test compares that commitment with the stored output.
+The holder calls `merge_direct()` with no arguments. The contract adds the two commitment points and records the result. The amounts add, and so do the blindings. The test publishes the amounts and blindings so anyone can reproduce the calculation. The first note has a blinding of 11 and the second has a blinding of 17. The holder can recreate the result off chain as a commitment to 7 with blinding 28. The test compares that commitment with the stored output.
 
 ## Let the holder choose a fresh blinding
 
-Suppose the holder wants a different blinding for the output. Adding the input commitments always gives the same point, so the holder now has to show why a different point represents the same total.
+Anyone who knows both input openings (the amounts and blindings) can also open the direct output. Suppose the holder wants to keep the new blinding private even from someone who knows those inputs. They choose a fresh blinding off chain. The resulting commitment is a different point, so the holder supplies a proof that it still represents 7. The merge and its inputs remain visible.
 
 - **Off chain**, the holder picks a fresh blinding, commits to 7, and makes a 64-byte Schnorr proof that the amount is conserved.
 - **In the contract**, `merge(output, proof)` checks the proof against the two input commitments. Both merge methods check the caller and consume the pair with one exclusive write.
@@ -31,19 +31,19 @@ The first command runs the native test. The second builds the RV32 contract and 
 
 ```text
 RV32 direct merge: 134107 gas, one two-term MSM
-RV32 merge with proof: 184848 gas, one five-term MSM
+RV32 merge with proof: 184887 gas, one five-term MSM
 ```
 
-Each gas figure covers the whole merge call, including the contract checks and storage write. The test also checks what happens when two calls try to spend the pair in one block. Both see the same unspent pair, but only one can commit its write. After the block advances, another merge returns `AlreadySpent`.
+These sample gas figures cover each whole call, including the contract checks and storage write, with storage fees disabled in the SDK executor. The test also checks what happens when two calls try to spend the pair in one block. Both see the same unspent pair. The first write commits and the competing write fails at commit. After the block advances, another merge returns `AlreadySpent`.
 
 ## Read the proof
 
 1. Start in [the caller](tests/common/prover.rs). A commitment is `value × H + blinding × B`. Here `B` is the Ristretto255 basepoint and `H` is a second generator derived by hashing a public label to the group. The holder recreates the two input commitments and chooses a fresh blinding for the output. To use the output later, the holder must keep its amount and blinding.
-2. Let `D = left + right − output`. When the amounts add up, the value terms cancel. The holder knows the remaining blinding `r = left_blind + right_blind − output_blind`, so `D = rB`. To prove this, the holder picks a fresh random number `k` and computes the point `R = kB`. The holder and contract compute the same challenge `c` from a hash of the proof label, the network, contract, owner, ordered inputs, output, and `R`. The proof contains `R` and the response `s = k + c × r`.
-3. In [the contract](src/lib.rs), `conserved` sends five scalar/point pairs to `crypto::ristretto255_msm` to compute `sB − R − c × left − c × right + c × output`. For a valid proof the terms cancel. The contract checks that the runtime returned the identity point, the group's zero.
+2. Let `D = left + right − output`. When the amounts add up, the value terms cancel. The holder knows the remaining blinding `r = left_blind + right_blind − output_blind`, so `D = rB`. To prove this, the holder picks a fresh random number `k` and computes the point `R = kB`. The holder and contract compute the same challenge `c` from a hash of the proof label, the network, contract, owner, ordered inputs, output, and `R`. The proof contains `R` and the response `s = k + c × r`. Keep `k` secret and choose a new one for each proof.
+3. In [the contract](src/lib.rs), `conserved` sends five scalar/point pairs to `crypto::ristretto255_msm` to compute `sB − R − c × left − c × right + c × output`. For a valid proof the terms cancel. The contract checks that the runtime returned the identity point, the group's zero. If the amounts differ, `D` still contains a multiple of `H`. The proof relies on nobody knowing a scalar that expresses `H` as a multiple of `B`.
 
-The contract accepts only the two input commitments to 3 and 4. With one output, conservation fixes its value at 7. With two outputs, 8 and −1 would also add up to 7. To allow a split into unsigned amounts, the contract would need to check the range of each output.
+The contract accepts only the two input commitments to 3 and 4. With one output, conservation fixes its value at 7. With two outputs, 8 and −1 would also add up to 7. To allow a split into unsigned amounts, the contract would need to verify that each hidden output is in range, for example with a range proof.
 
 The same division of work is possible on other chains. [Solana](https://solana.com/docs/core/programs/syscall-reference) exposes Ristretto MSM. [Soroban](https://docs.rs/soroban-sdk/latest/soroban_sdk/crypto/bls12_381/struct.Bls12_381.html#method.g1_msm) and [Ethereum](https://eips.ethereum.org/EIPS/eip-2537) expose MSM on BLS12-381. Using that group would require new commitments and proofs.
 
-**Exercise.** In [the test](tests/common/mod.rs), find `prove(8, network, addr, owner)` in `invalid_cases`. Change 8 to 7. Predict what will happen, then rerun the native test above. It expects `InvalidProof`, but the merge now succeeds because 3 + 4 equals 7. Change the value back to 8 and rerun the test. It should pass.
+**Exercise.** In [the test](tests/common/mod.rs), find `prove(8, network, addr, owner)` in `invalid_cases`. Change 8 to 7. Predict what will happen, then rerun the native test above. Look for `unwrap_err()` on an `Ok` value. The test expected `InvalidProof`, and the merge succeeded because 3 + 4 equals 7. Change the value back to 8 and rerun the test. It should pass.

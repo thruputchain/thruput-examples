@@ -1,6 +1,7 @@
 mod prover;
 
-use commitment_merge::{CommitmentMergeClient, MergeError};
+use commitment_merge::{CommitmentMergeClient, MergeError, Proof};
+use curve25519_dalek::scalar::Scalar;
 use prover::prove;
 use thruput_sdk::*;
 use thruput_trace::transaction_trace::SyscallTraceBody;
@@ -38,7 +39,7 @@ pub fn exercise(rv32: bool) {
     let client = CommitmentMergeClient::new(&addr);
     let other = ContractAddress::named("other");
     let direct = CommitmentMergeClient::new(&direct_addr);
-    let expected = prover::commitment(3 + 4, curve25519_dalek::scalar::Scalar::from(11u64 + 17));
+    let expected = prover::commitment(3 + 4, Scalar::from(11u64 + 17));
     env.transact(|tx| {
         tx.call(&other).run(|| {
             assert_eq!(
@@ -69,6 +70,30 @@ pub fn exercise(rv32: bool) {
         prove(7, NetworkHash::new(SHA256Hash::default()), addr, owner),
         prove(7, network, other, owner),
         prove(7, network, addr, other),
+        (
+            output,
+            Proof {
+                nonce_point: SHA256Hash::new([0xff; 32]),
+                ..proof.clone()
+            },
+        ),
+        (
+            output,
+            Proof {
+                response: SHA256Hash::new([0xff; 32]),
+                ..proof.clone()
+            },
+        ),
+        (
+            output,
+            Proof {
+                response: SHA256Hash::new(
+                    (Scalar::from_bytes_mod_order(proof.response.into_inner()) + Scalar::ONE)
+                        .to_bytes(),
+                ),
+                ..proof.clone()
+            },
+        ),
     ];
     env.transact(|tx| {
         tx.call(&other).run(|| {

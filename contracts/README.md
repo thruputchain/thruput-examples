@@ -35,7 +35,7 @@ These combine several concepts. Read a basic example first.
 | [Oracle consumer](oracle-consumer/README.md) | Read a published price and check its freshness |
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
-| [Commitment merge](commitment-merge/README.md) | Prove that two committed values add up to a third |
+| [Commitment merge](commitment-merge/README.md) | Add two commitments in the contract, then prove the sum with a fresh blinding |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
