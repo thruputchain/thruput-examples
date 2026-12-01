@@ -41,7 +41,7 @@ export function AppShell({
         actions={actions}
         navigationKey={navigationKey}
       />
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-10 sm:px-6 sm:py-14">
+      <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 sm:py-14">
         {children}
       </main>
       <Toaster />
@@ -100,7 +100,7 @@ function AppHeader({
 
   return (
     <header className="border-b bg-background">
-      <div className="mx-auto flex min-h-20 max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6 lg:min-h-22 lg:flex-nowrap">
+      <div className="mx-auto flex min-h-20 max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6 lg:min-h-22 lg:flex-nowrap">
         <a
           href={homeHref}
           aria-label={`Thruput ${product} homepage`}
