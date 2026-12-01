@@ -1,6 +1,8 @@
 # Merge two committed notes
 
-A holder has two notes worth 3 and 4 and wants one note worth 7. Each note is represented by a *Pedersen commitment*, which fixes its amount and hides it with a random number called a blinding. The holder knows both amounts and blindings. What can the contract do with just the two public commitments?
+A holder has two notes worth 3 and 4 and wants one note worth 7. A merge consumes both input notes so neither can be spent again. It records one output note for their combined value.
+
+Each note is represented by a *Pedersen commitment*, which fixes its amount and hides it with a random number called a blinding. The holder knows both amounts and blindings. What can the contract do with just the two public commitments?
 
 ## Let the contract add the notes
 
@@ -8,7 +10,7 @@ The holder calls `merge_direct()` with no arguments. The contract adds the two c
 
 ## Let the holder choose a fresh blinding
 
-Anyone who knows both input openings (the amounts and blindings) can also open the direct output. Suppose the holder wants to keep the new blinding private even from someone who knows those inputs. They choose a fresh blinding off chain. The resulting commitment is a different point, so the holder supplies a proof that it still represents 7. The merge and its inputs remain visible.
+An observer who knows both input amounts and blindings can calculate the total, 7, and the direct output’s blinding, 28. If the holder chooses a fresh blinding and keeps it private, the observer still knows the total is 7. Only the holder knows the new blinding. The proof lets the contract check that the new commitment still represents the same total. The merge and its inputs remain visible.
 
 - **Off chain**, the holder picks a fresh blinding, commits to 7, and makes a 64-byte Schnorr proof that the amount is conserved.
 - **In the contract**, `merge(output, proof)` checks the proof against the two input commitments. Both merge methods check the caller and consume the pair with one exclusive write.
@@ -40,7 +42,7 @@ These sample gas figures cover each whole call, including the contract checks an
 
 1. Start in [the caller](tests/common/prover.rs). A commitment is `value × H + blinding × B`. Here `B` is the Ristretto255 basepoint and `H` is a second generator derived by hashing a public label to the group. The holder recreates the two input commitments and chooses a fresh blinding for the output. To use the output later, the holder must keep its amount and blinding.
 2. Let `D = left + right − output`. When the amounts add up, the value terms cancel. The holder knows the remaining blinding `r = left_blind + right_blind − output_blind`, so `D = rB`. To prove this, the holder picks a fresh random number `k` and computes the point `R = kB`. The holder and contract compute the same challenge `c` from a hash of the proof label, the network, contract, owner, ordered inputs, output, and `R`. The proof contains `R` and the response `s = k + c × r`. Keep `k` secret and choose a new one for each proof.
-3. In [the contract](src/lib.rs), `conserved` sends five scalar/point pairs to `crypto::ristretto255_msm` to compute `sB − R − c × left − c × right + c × output`. For a valid proof the terms cancel. The contract checks that the runtime returned the identity point, the group's zero. If the amounts differ, `D` still contains a multiple of `H`. The proof relies on nobody knowing a scalar that expresses `H` as a multiple of `B`.
+3. The contract checks `sB = R + cD`. Substitute `left + right − output` for `D` and move all terms to the left. This gives `sB − R − c × left − c × right + c × output = 0`. In [the contract](src/lib.rs), `conserved` sends those five terms to `crypto::ristretto255_msm` and checks that the result is the identity point, the group's zero. If the amounts differ, `D` still contains a multiple of `H`. The proof relies on nobody knowing a scalar that expresses `H` as a multiple of `B`.
 
 The contract accepts only the two input commitments to 3 and 4. With one output, conservation fixes its value at 7. With two outputs, 8 and −1 would also add up to 7. To allow a split into unsigned amounts, the contract would need to verify that each hidden output is in range, for example with a range proof.
 
