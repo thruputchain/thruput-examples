@@ -39,7 +39,7 @@ it("preserves public filters and disconnected launch drafts while isolating acco
   await user.type(screen.getByLabelText("Directory search"), "acorn");
   await user.click(screen.getByRole("button", { name: "Connect wallet" }));
   expect(screen.getByLabelText("Directory search")).toHaveValue("acorn");
-  await user.click(screen.getByRole("link", { name: "Create Token" }));
+  await user.click(screen.getByRole("link", { name: "Create token" }));
   await user.type(screen.getByLabelText("Token name"), "Acorn");
   await user.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(screen.getByLabelText("Token name")).toHaveValue("Acorn");
@@ -61,7 +61,7 @@ it("handles popup cancellation quietly and makes wrong-network sessions read-onl
     Object.assign(new Error("Page closed"), { code: 4001 }),
   );
   await user.click(screen.getByRole("button", { name: "Connect wallet" }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("Page closed")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Connect wallet" }));
   await act(async () =>
     wallet.change({
@@ -69,6 +69,34 @@ it("handles popup cancellation quietly and makes wrong-network sessions read-onl
       accounts: [testAccount()],
     }),
   );
-  expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
-  expect(screen.getByRole("alert")).toHaveTextContent("network");
+  // The wallet stays connected on its network, so the user can disconnect it.
+  expect(
+    screen.getByRole("button", { name: "Disconnect" }),
+  ).toBeInTheDocument();
+  // One warning toast, not a second one for the wallet's mismatch error.
+  expect(
+    await screen.findByText("Select this app's network in your wallet."),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/does not match/)).toBeNull();
+});
+
+it("asks which wallet to connect when several are installed", async () => {
+  const { user, wallet } = await setup();
+  const other = testWallet(config.networkId, {
+    id: "other",
+    name: "Other Wallet",
+  });
+  cleanups.push(other.unregister);
+  await user.click(screen.getByRole("button", { name: "Connect wallet" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Connect a wallet",
+  });
+  expect(dialog).toHaveTextContent("Test Wallet");
+  await user.click(screen.getByRole("button", { name: "Other Wallet" }));
+  expect(
+    await screen.findByRole("button", { name: "Disconnect" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(other.request).toHaveBeenCalled();
+  expect(wallet.request).not.toHaveBeenCalled();
 });
