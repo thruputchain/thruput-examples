@@ -9,6 +9,7 @@ resolver = "3"
 members = [
     "contracts/airdrop",
     "contracts/commitment-merge",
+    "contracts/payment-change",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -88,3 +89,6 @@ trim-paths = "all" # unstable
 # and well under it optimized for size.
 [profile.release.package.speedex]
 opt-level = "s"
+
+[profile.release.package.payment-change]
+opt-level = "z"

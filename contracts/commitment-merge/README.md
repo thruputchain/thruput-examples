@@ -62,3 +62,5 @@ The same division of work is possible on other chains. [Solana](https://solana.c
 Now give the shop a reason to choose the amounts. It owes a supplier 5, has one note worth 7, and wants to keep 2 as change. The supplier wants to check the invoice without publishing the price to everyone on the ledger.
 
 The merge had one output, so preserving the total fixed its value at 7. A payment has two outputs. Both 5 + 2 and 8 + (−1) add up to 7. The payment contract must check that each hidden amount is in range as well as checking the sum. The supplier separately checks that its note is worth the agreed 5.
+
+Continue with [Pay an invoice and keep the change](../payment-change/README.md) to run that transaction.
