@@ -1,18 +1,20 @@
 # Merge two committed notes
 
-A holder has two notes worth 3 and 4 and wants one note worth 7. A merge consumes both input notes so neither can be spent again. It records one output note for their combined value.
+Suppose a shop receives two payments from the same customer, one for 3 units and one for 4. Each payment leaves a note in the shop's wallet. The shop wants one note worth 7 to keep track of. This example starts after the payments. The shop owns both notes, and the contract must let it combine them without creating extra value or spending either note twice.
 
-Each note is represented by a *Pedersen commitment*, which fixes its amount and hides it with a random number called a blinding. The holder knows both amounts and blindings. What can the contract do with just the two public commitments?
+The ledger represents each amount with a *Pedersen commitment*. A commitment fixes the amount and hides it using a random number called a blinding. The shop knows the amounts and blindings. The merge call needs only public data.
 
-## Let the contract add the notes
+## Direct merge
 
-The holder calls `merge_direct()` with no arguments. The contract adds the two commitment points and records the result. The amounts add, and so do the blindings. The test publishes the amounts and blindings so anyone can reproduce the calculation. The first note has a blinding of 11 and the second has a blinding of 17. The holder can recreate the result off chain as a commitment to 7 with blinding 28. The test compares that commitment with the stored output.
+The shop calls `merge_direct()` with no arguments. The contract adds the two commitments, marks the input pair as spent, and records the sum as the output. The amounts add, and so do the blindings. The test uses blindings of 11 and 17 for reproducibility. The wallet independently computes a commitment to 7 with blinding 28 and compares it with the stored output.
 
-## Let the holder choose a fresh blinding
+## Merge with a fresh blinding
 
-An observer who knows both input amounts and blindings can calculate the total, 7, and the direct output’s blinding, 28. If the holder chooses a fresh blinding and keeps it private, the observer still knows the total is 7. Only the holder knows the new blinding. The proof lets the contract check that the new commitment still represents the same total. The merge and its inputs remain visible.
+Suppose the customer also knows the amounts and blindings for both payments. They can work out the direct output's blinding by adding 11 and 17 to get 28. The shop can instead choose a fresh blinding that it keeps in its own wallet. The customer still knows the total is 7 and can see which notes were merged. The new blinding stays with the shop.
 
-- **Off chain**, the holder picks a fresh blinding, commits to 7, and makes a 64-byte Schnorr proof that the amount is conserved.
+With a fresh blinding, the output commitment differs from the point the contract gets by adding the inputs. The shop supplies a proof so the contract can accept that output and still enforce the same total.
+
+- **Off chain**, the shop’s wallet picks a fresh blinding, commits to 7, and makes a 64-byte Schnorr proof that the amount is conserved.
 - **In the contract**, `merge(output, proof)` checks the proof against the two input commitments. Both merge methods check the caller and consume the pair with one exclusive write.
 - **In the node runtime**, the same Ristretto255 multi-scalar multiplication (MSM) syscall computes a weighted sum of points for either method. For the direct merge the contract adds two points with weight 1. For the proof it checks whether five terms cancel.
 
