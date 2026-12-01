@@ -1,0 +1,33 @@
+[package]
+name = "vouch"
+version = "0.1.0"
+description = "A community whose members are admitted by a max-flow trust metric over who vouches for whom, run on chain"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "vouch"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+heapless.workspace = true
+
+[dev-dependencies]
+vouch = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
