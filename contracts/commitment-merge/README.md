@@ -16,7 +16,9 @@ An observer who knows both input amounts and blindings can calculate the total, 
 - **In the contract**, `merge(output, proof)` checks the proof against the two input commitments. Both merge methods check the caller and consume the pair with one exclusive write.
 - **In the node runtime**, the same Ristretto255 multi-scalar multiplication (MSM) syscall computes a weighted sum of points for either method. For the direct merge the contract adds two points with weight 1. For the proof it checks whether five terms cancel.
 
-Ristretto255 was a practical starting point. These commitments add naturally in its prime-order group, and the node already used the Dalek curve library through its Ed25519 dependency. The [runtime change](https://github.com/thruputchain/hogd/pull/4772) exposed that arithmetic to contracts through one experimental syscall.
+> *Implementation detail — why Ristretto255?*
+>
+> *These commitments add in its prime-order group. The node already used the Dalek curve library through its Ed25519 dependency, so the runtime could expose that arithmetic to contracts through one experimental syscall. [Runtime change](https://github.com/thruputchain/hogd/pull/4772).*
 
 The test deploys and initializes two copies, one per method. Each starts with the same two public test notes. Only the account that initializes a copy can spend its pair.
 
