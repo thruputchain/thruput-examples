@@ -143,13 +143,16 @@ pub fn commitment(entry: &Entry) -> SHA256Hash {
     entry.hash()
 }
 
+/// How many bytes a commitment stores: the height of the block it was made in.
+pub const COMMITMENT_BYTES: u32 = 8;
+
 /// The commit fee that pays for a commitment's storage, at the network's prices: one data item
-/// holding a `true`, one byte.
+/// holding [`COMMITMENT_BYTES`].
 ///
 /// `base` is `baseDataItemCost`, and `per_byte` is `bytestringCostPerByte`, in the RPC's storage
 /// costs.
 pub fn commit_fee_needed(base: u64, per_byte: u32) -> i128 {
-    i128::from(base) + i128::from(per_byte)
+    i128::from(base) + i128::from(per_byte) * i128::from(COMMITMENT_BYTES)
 }
 
 /// A bounty on a neural network: a prize for each point anyone can make it get wrong.
@@ -172,9 +175,10 @@ pub struct Adversary {
     // it, so a claim overwrites an item that is already paid for.
     fooled_by: Array<Value<ContractAddress>, { MAX_POINTS as usize }>,
 
-    // The commitments made, each a `true`: one byte, whenever it was made, so that the commit
-    // fee can pay for it exactly.
-    commitments: Map<SHA256Hash, Value<bool>>,
+    // The block each commitment was made in: its height, as 8 big-endian bytes. A fixed size, so
+    // that the commit fee pays for it exactly. An integer would be stored as a varint, whose size
+    // grows with its value.
+    commitments: Map<SHA256Hash, Value<[u8; COMMITMENT_BYTES as usize]>>,
 }
 
 impl Adversary {
@@ -220,6 +224,16 @@ impl Adversary {
         bounty
     }
 
+    // Change the model: the publisher only, before the first point. Rewrites the bounty
+    // exclusively, as `add_point` does, so that a change and a point can't land in one block: the
+    // point would have been checked against the model before the change.
+    fn changing_model(&mut self) -> Bounty {
+        let bounty = self.drafting();
+        ensure(bounty.points == 0, AdversaryError::ModelSealed);
+        self.bounty.set_exclusive(&bounty);
+        bounty
+    }
+
     fn run(&self, model: &Model, input: &[u8]) -> u32 {
         model::classify(
             model,
@@ -256,8 +270,7 @@ impl Adversary {
     /// Store weights, starting at chunk `first`: whole chunks, except that the model's last chunk
     /// may be short. The publisher only, before the first point.
     pub fn upload(&mut self, first: u32, weights: Upload) {
-        let bounty = self.drafting();
-        ensure(bounty.points == 0, AdversaryError::ModelSealed);
+        let bounty = self.changing_model();
         // In 64 bits: on RV32, a `usize` is 32, and `first` chunks of weights can be more.
         let start = u64::from(first) * CHUNK as u64;
         let end = start + weights.len() as u64;
@@ -281,13 +294,14 @@ impl Adversary {
     /// Store a layer's biases, one for each of its outputs, each within ±`MAX_BIAS`. The
     /// publisher only, before the first point.
     pub fn set_biases(&mut self, layer: u32, biases: Biases) {
-        let bounty = self.drafting();
-        ensure(bounty.points == 0, AdversaryError::ModelSealed);
+        let bounty = self.changing_model();
         let layers = &bounty.terms.model.layers;
         ensure(
             (layer as usize) < layers.len()
                 && biases.len() == layers[layer as usize].outputs as usize
-                && biases.iter().all(|bias| bias.abs() <= MAX_BIAS),
+                && biases
+                    .iter()
+                    .all(|bias| (-MAX_BIAS..=MAX_BIAS).contains(bias)),
             AdversaryError::InvalidModel,
         );
         self.biases.at_mut(layer).set_exclusive(&biases);
@@ -355,7 +369,12 @@ impl Adversary {
                 fee,
             );
         }
-        self.commitments.at_mut(&commitment).set(&true);
+        // A commitment made again moves to the later block. That never stops a claim: any claim
+        // that sees the new block's commitment is in a later block still.
+        let height = get_block_height().into_inner();
+        self.commitments
+            .at_mut(&commitment)
+            .set(&height.to_be_bytes());
     }
 
     /// Claim point `point`'s prize with `input`, which the caller committed to in an earlier
@@ -378,10 +397,12 @@ impl Adversary {
             input,
             salt,
         };
-        // A transaction reads the state its block started with, so a commitment it can see was
-        // made in an earlier block: before anyone could have seen this input.
+        // The commitment must come from an earlier block: before anyone could have seen this
+        // input. Other transactions in this block can't see it until the next, but this one can:
+        // a commitment made earlier in the same transaction is there, so check the block.
         ensure(
-            self.committed(commitment(&entry)),
+            self.committed(commitment(&entry))
+                .is_some_and(|made| made < get_block_height().into_inner()),
             AdversaryError::NotCommitted,
         );
         let terms = &bounty.terms;
@@ -452,13 +473,13 @@ impl Adversary {
         Some(self.fooled_by.at(point).get()).filter(|who| *who != ContractAddress::default())
     }
 
-    /// Whether `commitment` has been made.
-    pub fn committed(&self, commitment: SHA256Hash) -> bool {
+    /// The height of the block `commitment` was made in, if it was.
+    pub fn committed(&self, commitment: SHA256Hash) -> Option<i64> {
         self.commitments
             .at(&commitment)
             .try_get()
             .none_if_missing()
-            .is_some()
+            .map(i64::from_be_bytes)
     }
 
     /// The class the model gives `input`. A view, so anyone can query the model by simulating it,

@@ -41,7 +41,7 @@ a node or npm:
 cargo test -p adversary --locked
 ```
 
-Expected: **23 tests pass**, in two files, and two RV32 tests are ignored.
+Expected: **24 tests pass**, in two files, and two RV32 tests are ignored.
 [`tests/model.rs`](tests/model.rs) runs the network on its own, against a plain
 version of the same arithmetic over hundreds of random models. Its sums can't
 overflow at their largest, a tie goes to the lowest class, and a hidden layer
@@ -49,8 +49,11 @@ clamps to a byte. [`tests/test.rs`](tests/test.rs) runs bounties on a model
 that says which half of an 8 × 8 image is brighter. An input that fools it near
 the boundary wins its point; the strongest attack the terms allow fails on a
 point far from it. A claim needs a commitment from an earlier block. A copied
-claim pays only its finder. A claim stays within reach of its point. A point
-pays once, and claims on different points land in one block. The deadline
+claim pays only its finder, even one that commits and claims in a single
+transaction. A claim stays within reach of its point. A point pays once, and
+claims on different points land in one block. A change to the model and a
+point conflict, so no point is checked against a model about to change. The
+deadline
 returns the rest to the publisher, who can take nothing back before it. Under
 the network's storage prices, commitments and claims leave the bounty's native
 tokens where they were. Expected exceptions can appear in the output; the
@@ -106,9 +109,10 @@ the call, without a transaction.
    first send its address native tokens for its own items: the terms, a chunk
    for every 1,000 weights, the biases, and two records for each point.
 2. They `upload` the weights, up to eight chunks a call, and `set_biases` for
-   each layer. Then they `add_point(input, label)` for up to 32 points. The
-   contract runs the model on each, and refuses a point it gets wrong. From
-   the first point on, the model can't change.
+   each layer. Each change takes the bounty's record exclusively, so changes
+   go in one transaction or a block apart. Then they `add_point(input, label)`
+   for up to 32 points. The contract runs the model on each, and refuses a
+   point it gets wrong. From the first point on, the model can't change.
 3. They grant the contract an allowance of the prize token, and `open`: the
    contract takes a prize for each point, and holds it until the deadline.
 4. **A claimant** downloads the model and the points, and searches for an
@@ -128,7 +132,9 @@ the call, without a transaction.
 
 - **Copied claims.** A claim reveals its input, and anyone watching could
   submit it as their own. But a claim must match a commitment from an earlier
-  block, and the commitment names the claimant. To claim a copied input,
+  block, and the commitment names the claimant. A commitment records the
+  block it was made in, because a transaction sees its own writes: one that
+  commits and claims at once would otherwise pass. To claim a copied input,
   someone would have to commit to it in their own name and wait a block, and
   by then the finder has been paid. (`a_copied_claim_pays_only_its_finder`)
 - **A publisher taking the prizes back.** The prizes are held from `open` to
@@ -136,16 +142,20 @@ the call, without a transaction.
   points can't change once the bounty opens.
   (`the_publisher_cannot_take_the_prizes_back_early`)
 - **Points the model gets wrong already.** `add_point` runs the model, so every
-  prize is for an input the model gets right.
-  (`a_point_is_one_the_model_gets_right`)
+  prize is for an input the model gets right. It runs the model as its block
+  began, so a change to the model in the same block would go unchecked: both
+  take the bounty's record exclusively, and one is left out.
+  (`a_point_is_one_the_model_gets_right`, `a_model_change_and_a_point_conflict`)
 - **Paying a point twice.** A claim writes its point's record exclusively. Two
   claims on one point in a block conflict, and one lands; a later one is
   refused. (`a_point_pays_once`)
 - **Storage spam.** Anyone can commit, and each commitment is stored. The
-  commit fee pays for exactly that: a one-byte item. A claim stores nothing
-  new: it overwrites the record `add_point` paid for. So nothing done after
-  the bounty opens spends its native tokens, and a committed claim can always
-  be stored. (`commitments_pay_for_their_storage`)
+  commit fee pays for exactly that: an 8-byte item, the height of the block
+  it was made in. It is stored as bytes, not an integer, because an integer
+  is stored as a varint, whose size grows with its value. A claim stores
+  nothing new: it overwrites the record `add_point` paid for. So nothing done
+  after the bounty opens spends its native tokens, and a committed claim can
+  always be stored. (`commitments_pay_for_their_storage`)
 - **Unbounded work.** The limits on a model's size bound what a claim reads and
   computes, and the RV32 tests measure the largest. A claim writes one record.
 
@@ -198,5 +208,5 @@ off chain.
    lands.
 2. In `commit`, stop collecting the fee. Rerun:
    `commitments_pay_for_their_storage` fails. Each commitment now costs the
-   bounty's reserve the price of a one-byte item, 12,010 at the stock prices
-   the tests use, and 24 of them cost 288,240.
+   bounty's reserve the price of an 8-byte item, 12,080 at the stock prices
+   the tests use, and 24 of them cost 289,920.

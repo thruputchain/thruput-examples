@@ -212,9 +212,13 @@ impl Fixture {
             token,
             terms,
         };
-        f.call("publisher", |c| c.upload(0, BytesM(halves_weights())));
-        f.call("publisher", |c| c.set_biases(0, VecM(vec![0, 0])));
-        f.call("publisher", |c| c.set_biases(1, VecM(vec![0, 0])));
+        // The whole model in one transaction: each change rewrites the bounty exclusively, so
+        // changes in separate transactions would each need a block.
+        f.call("publisher", |c| {
+            c.upload(0, BytesM(halves_weights()));
+            c.set_biases(0, VecM(vec![0, 0]));
+            c.set_biases(1, VecM(vec![0, 0]));
+        });
         f.call("publisher", |_| {
             ERC20Client::new(&token).adjust_allowance(&bounty, 1_000 * PRIZE)
         });
@@ -451,17 +455,28 @@ fn a_copied_claim_pays_only_its_finder() {
             Some(AdversaryError::NotCommitted)
         );
     });
-    let (claim, salt) = (BytesM(input.clone()), salt("alice"));
+    let (claim, alices_salt) = (BytesM(input.clone()), salt("alice"));
     let mut claiming = f.pending("alice", move |c| {
-        c.claim(HAZE, claim, salt);
+        c.claim(HAZE, claim, alices_salt);
+    });
+    // In one transaction, she commits to it in her own name and claims it. The transaction sees
+    // its own commitment, but the commitment is from this block, not an earlier one.
+    let hers = committed_to(&f.entry("mallory", HAZE, &input, salt("mallory")));
+    let (copy, mallory_salt) = (BytesM(input.clone()), salt("mallory"));
+    let mut racing = f.pending("mallory", move |c| {
+        c.commit(hers);
+        let error = c.try_claim(HAZE, copy, mallory_salt).unwrap_err();
+        assert_eq!(
+            error.try_as::<AdversaryError>(),
+            Some(AdversaryError::NotCommitted)
+        );
     });
     assert_eq!(copying.try_commit_transaction(), TryCommitResult::Ok);
+    assert_eq!(racing.try_commit_transaction(), TryCommitResult::Ok);
     assert_eq!(claiming.try_commit_transaction(), TryCommitResult::Ok);
-    drop((copying, claiming));
+    drop((copying, racing, claiming));
 
-    // Now that she has seen it, Mallory commits to the input in her own name, and claims it in
-    // the next block. Alice was paid first.
-    f.commit("mallory", HAZE, &input);
+    // With her commitment in place, Mallory claims in the next block. Alice was paid first.
     f.env.advance_block();
     f.claim_refused("mallory", HAZE, &input, AdversaryError::AlreadyFooled);
     assert_eq!(f.prizes_of("alice"), PRIZE);
@@ -637,6 +652,7 @@ fn the_model_is_sealed_by_its_first_point() {
     let f = Fixture::draft(Storage::Free, &[]);
     // Before a point, the publisher may store the weights again.
     f.call("publisher", |c| c.upload(0, BytesM(halves_weights())));
+    f.env.advance_block();
     f.call("publisher", |c| c.add_point(BytesM(image(200, 40)), TOP));
     f.env.advance_block();
     f.refused("publisher", AdversaryError::ModelSealed, |c| {
@@ -645,6 +661,29 @@ fn the_model_is_sealed_by_its_first_point() {
     f.refused("publisher", AdversaryError::ModelSealed, |c| {
         c.try_set_biases(1, VecM(vec![0, 1_000])).unwrap_err()
     });
+}
+
+// A point is checked against the model as its block began. A change to the model in the same
+// block would replace that model unchecked, so the two conflict: each rewrites the bounty
+// exclusively, and whichever lands first, the other is left out.
+#[test]
+fn a_model_change_and_a_point_conflict() {
+    for change_first in [true, false] {
+        let f = Fixture::draft(Storage::Free, &[]);
+        // A bias that makes the model call every image's bottom the brighter half.
+        let mut changing = f.pending("publisher", |c| c.set_biases(1, VecM(vec![0, 1_000])));
+        let mut adding = f.pending("publisher", |c| c.add_point(BytesM(image(200, 40)), TOP));
+        let (first, second) = if change_first {
+            (&mut changing, &mut adding)
+        } else {
+            (&mut adding, &mut changing)
+        };
+        assert_eq!(first.try_commit_transaction(), TryCommitResult::Ok);
+        assert!(
+            conflicts(second.try_commit_transaction())
+                .contains(&DbConflictCode::ExclusiveLockDenied)
+        );
+    }
 }
 
 // The contract runs the model on every point it adds: a point the model already gets wrong, or
@@ -707,6 +746,8 @@ fn uploads_fit_the_model() {
         (0, vec![0]),
         (0, vec![0, 0, 0]),
         (0, vec![0, (1 << 24) + 1]),
+        (0, vec![0, -(1 << 24) - 1]),
+        (0, vec![0, i32::MIN]),
     ] {
         f.refused("publisher", AdversaryError::InvalidModel, move |c| {
             c.try_set_biases(layer, VecM(biases)).unwrap_err()
