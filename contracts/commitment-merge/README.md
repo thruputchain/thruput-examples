@@ -1,5 +1,7 @@
 # Merge two committed notes
 
+This is the smallest example of checking a hidden amount in a contract. It shows why merging two notes must preserve their total. A payment adds a more practical privacy question. If the shop spends a 7-unit note to pay a supplier 5 and keeps 2 as change, how can validators check both outputs without seeing the invoice amount?
+
 Suppose a shop receives two payments from the same customer, one for 3 units and one for 4. Each payment leaves a note in the shop's wallet. The shop wants one note worth 7 to keep track of. This example starts after the payments. The shop owns both notes, and the contract must let it combine them without creating extra value or spending either note twice.
 
 The ledger represents each amount with a *Pedersen commitment*. A commitment fixes the amount and hides it using a random number called a blinding. The shop knows the amounts and blindings. The merge call needs only public data.
