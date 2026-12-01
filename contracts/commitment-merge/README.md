@@ -1,6 +1,6 @@
 # Merge two committed notes
 
-This is the smallest example of checking a hidden amount in a contract. It shows why merging two notes must preserve their total. A payment adds a more practical privacy question. If the shop spends a 7-unit note to pay a supplier 5 and keeps 2 as change, how can validators check both outputs without seeing the invoice amount?
+This is a teaching example. Can a contract combine two notes without seeing their amounts or letting their owner spend either note twice?
 
 Suppose a shop receives two payments from the same customer, one for 3 units and one for 4. Each payment leaves a note in the shop's wallet. The shop wants one note worth 7 to keep track of. This example starts after the payments. The shop owns both notes, and the contract must let it combine them without creating extra value or spending either note twice.
 
@@ -10,9 +10,26 @@ The ledger represents each amount with a *Pedersen commitment*. A commitment fix
 
 The shop calls `merge_direct()` with no arguments. The contract adds the two commitments, marks the input pair as spent, and records the sum as the output. The amounts add, and so do the blindings. The test uses blindings of 11 and 17 for reproducibility. The wallet independently computes a commitment to 7 with blinding 28 and compares it with the stored output.
 
+### Run the merge
+
+From the repository root:
+
+```sh
+cargo test -p commitment-merge --locked --test test
+thruput test -p commitment-merge --show-output
+```
+
+The first command runs the native test. The second runs the compiled RV32 contract in the SDK executor. Start with the direct merge line. Here is one run with SDK 0.64.0 and CLI 0.48.1:
+
+```text
+RV32 direct merge: 134107 gas, one two-term MSM
+```
+
+The two terms are the two input commitments. The gas covers the whole call with storage fees disabled. Only the account that initialized the contract can merge its pair. If two calls spend the same pair in one block, only one write commits. After the block advances, another merge returns `AlreadySpent`.
+
 ## Merge with a fresh blinding
 
-Suppose the customer also knows the amounts and blindings for both payments. They can work out the direct output's blinding by adding 11 and 17 to get 28. The shop can instead choose a fresh blinding that it keeps in its own wallet. The customer still knows the total is 7 and can see which notes were merged. The new blinding stays with the shop.
+The test starts again with a second copy of the same two notes. Suppose the customer also knows the amounts and blindings for both payments. They can work out the direct output's blinding by adding 11 and 17 to get 28. The shop can instead choose a fresh blinding that it keeps in its own wallet. The customer still knows the total is 7 and can see which notes were merged. The new blinding stays with the shop.
 
 With a fresh blinding, the output commitment differs from the point the contract gets by adding the inputs. The shop supplies a proof so the contract can accept that output and still enforce the same total.
 
@@ -24,25 +41,11 @@ With a fresh blinding, the output commitment differs from the point the contract
 >
 > *These commitments add in its prime-order group. The node already used the Dalek curve library through its Ed25519 dependency, so the runtime could expose that arithmetic to contracts through one experimental syscall. [Runtime change](https://github.com/thruputchain/hogd/pull/4772).*
 
-The test deploys and initializes two copies, one per method. Each starts with the same two public test notes. Only the account that initializes a copy can spend its pair.
-
-## Run it
-
-From the repo root, run the same scenario twice:
-
-```sh
-cargo test -p commitment-merge --locked --test test
-thruput test -p commitment-merge --show-output
-```
-
-The first command runs the native test. The second builds the RV32 contract and runs the same test in the SDK executor. With SDK 0.64.0 and CLI 0.48.1, the second command printed these lines for the two successful calls.
+The second line from the RV32 test is for the merge with a fresh blinding:
 
 ```text
-RV32 direct merge: 134107 gas, one two-term MSM
 RV32 merge with proof: 184887 gas, one five-term MSM
 ```
-
-These sample gas figures cover each whole call, including the contract checks and storage write, with storage fees disabled in the SDK executor. The test also checks what happens when two calls try to spend the pair in one block. Both see the same unspent pair. The first write commits and the competing write fails at commit. After the block advances, another merge returns `AlreadySpent`.
 
 ## Read the proof
 
@@ -50,8 +53,12 @@ These sample gas figures cover each whole call, including the contract checks an
 2. Let `D = left + right − output`. When the amounts add up, the value terms cancel. The holder knows the remaining blinding `r = left_blind + right_blind − output_blind`, so `D = rB`. To prove this, the holder picks a fresh random number `k` and computes the point `R = kB`. The holder and contract compute the same challenge `c` from a hash of the proof label, the network, contract, owner, ordered inputs, output, and `R`. The proof contains `R` and the response `s = k + c × r`. Keep `k` secret and choose a new one for each proof.
 3. The contract checks `sB = R + cD`. Substitute `left + right − output` for `D` and move all terms to the left. This gives `sB − R − c × left − c × right + c × output = 0`. In [the contract](src/lib.rs), `conserved` sends those five terms to `crypto::ristretto255_msm` and checks that the result is the identity point, the group's zero. If the amounts differ, `D` still contains a multiple of `H`. The proof relies on nobody knowing a scalar that expresses `H` as a multiple of `B`.
 
-The contract accepts only the two input commitments to 3 and 4. With one output, conservation fixes its value at 7. With two outputs, 8 and −1 would also add up to 7. To allow a split into unsigned amounts, the contract would need to verify that each hidden output is in range, for example with a range proof.
-
 The same division of work is possible on other chains. [Solana](https://solana.com/docs/core/programs/syscall-reference) exposes Ristretto MSM. [Soroban](https://docs.rs/soroban-sdk/latest/soroban_sdk/crypto/bls12_381/struct.Bls12_381.html#method.g1_msm) and [Ethereum](https://eips.ethereum.org/EIPS/eip-2537) expose MSM on BLS12-381. Using that group would require new commitments and proofs.
 
 **Exercise.** In [the test](tests/common/mod.rs), find `prove(8, network, addr, owner)` in `invalid_cases`. Change 8 to 7. Predict what will happen, then rerun the native test above. Look for `unwrap_err()` on an `Ok` value. The test expected `InvalidProof`, and the merge succeeded because 3 + 4 equals 7. Change the value back to 8 and rerun the test. It should pass.
+
+## From merging notes to paying an invoice
+
+Now give the shop a reason to choose the amounts. It owes a supplier 5, has one note worth 7, and wants to keep 2 as change. The supplier wants to check the invoice without publishing the price to everyone on the ledger.
+
+The merge had one output, so preserving the total fixed its value at 7. A payment has two outputs. Both 5 + 2 and 8 + (−1) add up to 7. The payment contract must check that each hidden amount is in range as well as checking the sum. The supplier separately checks that its note is worth the agreed 5.
