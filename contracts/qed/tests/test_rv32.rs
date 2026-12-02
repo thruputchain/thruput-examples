@@ -6,7 +6,7 @@
 //! contract's limits, and shows that the largest fits in the guest's memory. Run it with
 //! `thruput test -p qed`, after building `qed` and `erc20`.
 
-use qed::logic::{IMPLIES, MAX_CITES, MAX_FORMULA, MAX_PROOF, MAX_STEPS, variable};
+use qed::logic::{IMPLIES, MAX_CITES, MAX_COMPARED, MAX_FORMULA, MAX_PROOF, MAX_STEPS, variable};
 use qed::*;
 use std::sync::{Arc, Mutex};
 use thruput_erc20_if::ERC20Client;
@@ -260,6 +260,33 @@ fn the_most_steps_fit_the_guest_rv32() {
     assert!(proof.len() <= MAX_PROOF);
     let cost = library.prove(&[a1, a2], &proof);
     println!("the most steps: {cost:?} in {} bytes", proof.len());
+}
+
+/// The most comparing a proof can make. An `mp` compares its first step's formula with the start
+/// of its second's, so a long formula used again and again is compared again each time, up to
+/// `MAX_COMPARED` bytes in all. Here `A` is an instance of A1 of 1,533 symbols, and `CACqA`
+/// another, which together take most of the text, and 42 steps of `mp 1 2` each compare all of
+/// `A`: 64,386 bytes.
+#[test]
+#[ignore = "requires RV32 build — run via `thruput test`"]
+fn the_most_comparing_fits_the_guest_rv32() {
+    let library = Library::new();
+    let a1 = library.id(LUKASIEWICZ[0]);
+    let t = [&b"N".repeat(764)[..], b"p"].concat();
+    let a = instance(LUKASIEWICZ[0], &[&t, b"p"]);
+    let caqa = instance(LUKASIEWICZ[0], &[&a, b"q"]);
+    let mps = MAX_COMPARED / a.len();
+    assert_eq!((a.len(), mps), (1_533, 42));
+    let mut proof = format!("use 0 {}\nuse 0 {}\n", text(&a), text(&caqa));
+    proof += &"mp 1 2\n".repeat(mps);
+    proof += "use 0 CNpCqNp";
+    assert!(proof.len() <= MAX_PROOF);
+    let cost = library.prove(&[a1], &proof);
+    println!(
+        "the most comparing: {cost:?}, {} bytes compared, in {} bytes",
+        a.len() * mps,
+        proof.len()
+    );
 }
 
 /// Offering a bounty checks the formula's truth table. The longest takes the most: a tautology of

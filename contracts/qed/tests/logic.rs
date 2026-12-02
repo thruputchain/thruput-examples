@@ -270,6 +270,25 @@ fn a_proof_has_bounds() {
     assert_eq!(check(step.as_bytes(), &cites), Err(Flaw::TooLong));
 }
 
+// An `mp` compares its first step's formula, so one long formula used by many steps is compared
+// many times. Here `A` is an instance of A1 of 1,025 symbols, `CTCpT`. Sixty-three steps of
+// `mp 1 2` compare 64,575 bytes, within the bound; a sixty-fourth would take them past it.
+#[test]
+fn modus_ponens_compares_a_bounded_amount() {
+    let a1 = [LUKASIEWICZ[0]];
+    let t = format!("{}p", "N".repeat(510));
+    let a = format!("C{t}Cp{t}");
+    assert_eq!(a.len(), 1_025);
+    let start = format!("use 0 {a} use 0 C{a}Cq{a} ");
+    let within = start.clone() + &"mp 1 2 ".repeat(63);
+    let caqa = format!("Cq{a}");
+    assert_eq!(check(within.as_bytes(), &a1), Ok(caqa.as_bytes()));
+    assert!(63 * a.len() <= MAX_COMPARED && 64 * a.len() > MAX_COMPARED);
+    let past = start + &"mp 1 2 ".repeat(64);
+    assert!(past.len() <= MAX_PROOF);
+    assert_eq!(check(past.as_bytes(), &a1), Err(Flaw::TooLong));
+}
+
 // A random proof from Łukasiewicz's axioms, written step by step, and the formula of each step.
 // Instances substitute small random formulas, or earlier steps' formulas, which is what gives modus
 // ponens something to work with; an `mp` is one of the pairs of steps it applies to.

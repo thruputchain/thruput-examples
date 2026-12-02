@@ -26,11 +26,11 @@ mp 4 3                      5. from 4 and 3: p → p
 What makes it a Thruput example is what the library asks of the chain:
 
 - **Checking a proof in one transaction.** A proof may be 8 KiB of text and
-  512 steps, citing 16 theorems. The contract checks it in time proportional to
-  its length, without copying a formula, for at most 1.2 million gas in the RV32
-  guest. Memory is the limit, not gas: the proof, the cited theorems and the
-  stack all fit in the guest's 64 KiB. Bigger results come from proving lemmas
-  in transactions of their own and citing them.
+  512 steps, citing 16 theorems. The contract checks it without copying a
+  formula, in time proportional to its length, for at most 1.2 million gas in
+  the RV32 guest. Memory is the limit, not gas: the proof, the cited theorems
+  and the stack all fit in the guest's 64 KiB. Bigger results come from proving
+  lemmas in transactions of their own and citing them.
 - **A library a crowd adds to at once.** Proving writes only the new theorem,
   and adds one to the citation count of each theorem it cites. Additions merge,
   so thirty proofs that all cite identity land in one block. Two proofs of one
@@ -51,12 +51,13 @@ a node or npm:
 cargo test -p qed --locked
 ```
 
-Expected: **29 tests pass**, in two files.
+Expected: **30 tests pass**, in two files.
 [`tests/logic.rs`](tests/logic.rs) runs the logic on its own. Formulas are read
 operator first, instances replace each variable by one formula, and modus
 ponens compares bytes. Truth tables computed 32 rows at a time agree with ones
 computed row by row, over 3,000 random formulas. The identity proof proves
-identity, and each flaw in a proof has a name. Over hundreds of random proofs
+identity, each flaw in a proof has a name, and a proof's `mp` steps compare a
+bounded number of bytes. Over hundreds of random proofs
 from the axioms, and twenty random changes of a byte in each, whatever the
 checker accepts is a tautology. [`tests/test.rs`](tests/test.rs) runs the contract. A proof adds its
 theorem in canonical form, and the library builds on its own theorems up to
@@ -85,8 +86,9 @@ They run, in the RV32 guest:
 | Prove identity, in 5 steps | 63 bytes | 206k |
 | Prove a syllogism, in 7 steps | 140 bytes | 210k |
 | Prove double negation, in 13 steps citing 5 theorems | 244 bytes | 336k |
-| Prove in 512 steps, the most | 7,283 bytes | 584k |
+| Prove in 512 steps, the most | 7,283 bytes | 586k |
 | Prove in the longest text, citing 16 theorems of 255 symbols | 8,192 bytes | 1.17M |
+| Prove in 42 `mp` steps that each compare a 1,533-symbol formula, the most comparing | 4,923 bytes | 948k |
 | Offer a bounty on a tautology of 255 symbols and 11 variables | | 546k |
 
 ## How the library grows
@@ -143,8 +145,11 @@ none twice.
 - **The prover pays for the check.** The contract checks a proof inside
   `prove`, on its own gas, and checks the commitment before the proof. Every
   bound is fixed: 8 KiB of text, 512 steps, 16 cites, 256 symbols in a theorem.
-  The largest proof takes about 1.2 million gas, and `PROVE_GAS` is twice that.
-  A prover finds flaws for free first, by simulating `check`.
+  An `mp` compares its first step's formula, so one long formula used by many
+  steps would be compared by each; `mp` steps may compare 64 KiB in all, eight
+  times the text. The costliest proofs take 1.17 and 0.95 million gas, and
+  `PROVE_GAS` is about twice their sum. A prover finds flaws for free first, by
+  simulating `check`.
 - **Proofs do not conflict.** A proof writes only its own theorem, under its
   id, the hash of its canonical formula, so there is no counter of theorems to
   fight over. Citation counts are additions, which merge.

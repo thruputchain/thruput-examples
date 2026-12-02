@@ -55,6 +55,13 @@ pub const MAX_STEPS: usize = 512;
 /// The most theorems a proof may cite.
 pub const MAX_CITES: usize = 16;
 
+/// The most bytes a proof's `mp` steps may compare, in all: eight times the most text.
+///
+/// An `mp` compares its first step's formula with the start of its second's, so a long formula
+/// used by many steps is compared again by each. Without this bound, 509 steps of one 1,533-symbol
+/// formula would compare 780,000 bytes. A real proof compares a few thousand.
+pub const MAX_COMPARED: usize = 8 * MAX_PROOF;
+
 /// Why a proof does not prove anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flaw {
@@ -71,7 +78,8 @@ pub enum Flaw {
     NotAnInstance,
     /// An `mp`'s second step is not an implication from its first.
     NotModusPonens,
-    /// More than [`MAX_PROOF`] bytes, [`MAX_STEPS`] steps or [`MAX_CITES`] cites.
+    /// More than [`MAX_PROOF`] bytes, [`MAX_STEPS`] steps or [`MAX_CITES`] cites, or `mp` steps
+    /// that compare more than [`MAX_COMPARED`] bytes.
     TooLong,
     /// A cited theorem no step uses.
     UnusedCite,
@@ -223,8 +231,9 @@ pub fn tautology(formula: &[u8]) -> bool {
 /// `text`. See the [module documentation](self) for how a proof is written.
 ///
 /// Every step's formula is a slice of the text: a `use` gives its formula, and an `mp` concludes
-/// the end of an earlier step's. So the check copies nothing, and takes time in proportion to the
-/// text.
+/// the end of an earlier step's. So the check copies nothing. A `use` reads its formula and its
+/// theorem once, and an `mp` compares at most its first step's formula, up to [`MAX_COMPARED`]
+/// bytes for all of them, so the check takes time in proportion to the text.
 pub fn check<'a, C: AsRef<[u8]>>(text: &'a [u8], cites: &[C]) -> Result<&'a [u8], Flaw> {
     if text.len() > MAX_PROOF || cites.len() > MAX_CITES {
         return Err(Flaw::TooLong);
@@ -235,6 +244,7 @@ pub fn check<'a, C: AsRef<[u8]>>(text: &'a [u8], cites: &[C]) -> Result<&'a [u8]
     let mut steps = heapless::Vec::<&'a [u8], MAX_STEPS>::new();
     // Bit `k` is set once a step uses cite `k`.
     let mut used = 0u32;
+    let mut compared = 0;
     while let Some(word) = words.next() {
         let formula = match word {
             b"use" => {
@@ -258,6 +268,10 @@ pub fn check<'a, C: AsRef<[u8]>>(text: &'a [u8], cites: &[C]) -> Result<&'a [u8]
                 };
                 let minor = step(words.next())?;
                 let major = step(words.next())?;
+                compared += minor.len();
+                if compared > MAX_COMPARED {
+                    return Err(Flaw::TooLong);
+                }
                 modus_ponens(minor, major).ok_or(Flaw::NotModusPonens)?
             }
             _ => return Err(Flaw::Syntax),

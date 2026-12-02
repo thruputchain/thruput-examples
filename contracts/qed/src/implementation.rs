@@ -23,10 +23,11 @@ pub type Formula = BytesM<{ MAX_FORMULA as u32 }>;
 /// A theorem's id: the SHA-256 of its formula in canonical form. See [`logic::canonicalize`].
 pub type TheoremId = SHA256Hash;
 
-/// Gas to give `prove`: about twice what the largest proof the contract accepts takes, 1.2 million
-/// in the RV32 guest. That proof has the longest text, cites the most theorems, each of the
-/// longest formula, and proves one of the longest; see `tests/test_rv32.rs`.
-pub const PROVE_GAS: u64 = 2_500_000;
+/// Gas to give `prove`: about twice the sum of what the two costliest proofs take in the RV32
+/// guest. One has the longest text, cites the most theorems, each of the longest formula, and
+/// proves one of the longest: 1.17 million. The other compares the most in its `mp` steps: 0.95
+/// million. A proof that did both would take no more than the sum. See `tests/test_rv32.rs`.
+pub const PROVE_GAS: u64 = 4_500_000;
 
 /// Gas to give `offer`: about twice what the costliest offer takes, 0.55 million in the RV32
 /// guest. That offer's formula has the most symbols and all eleven variables, so its truth table
