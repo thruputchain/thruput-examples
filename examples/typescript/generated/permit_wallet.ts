@@ -21,9 +21,6 @@ const __gh_entrypoints = {
       prune: __gh_protocol.contractEntrypointID(
         __gh_protocol_utils.fromHex("501f951d8e947578"),
       ),
-      requestType: __gh_protocol.contractEntrypointID(
-        __gh_protocol_utils.fromHex("7cdac1ae74a9ed9e"),
-      ),
       rotateOwner: __gh_protocol.contractEntrypointID(
         __gh_protocol_utils.fromHex("165c805bf4ca9375"),
       ),
@@ -103,11 +100,6 @@ export namespace PermitWallet {
       nonce: bigint;
     }
     export type PruneResult = void;
-
-    export interface RequestTypeArgs {
-      _request: __gh_codegen.permit_wallet$v0_1$WalletRequest;
-    }
-    export type RequestTypeResult = void;
 
     export interface RotateOwnerArgs {
       newOwner: __gh_client_contract.FixedBytes<32>;
@@ -211,25 +203,6 @@ export const spec: __gh_client_contract.ContractSpec = {
           ],
           return_type: { v: __gh_contract_spec.ContractTypeKind.Void },
           effect: null,
-        },
-        {
-          name: __gh_s("request_type"),
-          args: [
-            {
-              name: __gh_s("_request"),
-              ty: {
-                v: __gh_contract_spec.ContractTypeKind.Named,
-                named: {
-                  crate_name: __gh_s("permit-wallet"),
-                  major: __gh_s("0.1"),
-                  module_path: __gh_s("permit_wallet"),
-                  declared: __gh_s("WalletRequest"),
-                },
-              },
-            },
-          ],
-          return_type: { v: __gh_contract_spec.ContractTypeKind.Void },
-          effect: __gh_client_contract.ContractMethodEffect.EffectReadOnly,
         },
         {
           name: __gh_s("rotate_owner"),
@@ -562,35 +535,6 @@ export const PermitWallet = {
       ],
       codecs: __gh_codecs,
     }),
-    /** Declared effect: readOnly. Author declaration; not compiler/runtime enforced. */
-    requestType: __gh_client_contract.defineContractMethod<
-      PermitWallet.v0_1.RequestTypeArgs,
-      PermitWallet.v0_1.RequestTypeResult,
-      PermitWallet.v0_1.DeclaredException
-    >({
-      interfaceName: "PermitWallet",
-      interfaceVersion: "0.1.0",
-      abiName: "request_type",
-      publicName: "requestType",
-      entrypoint: __gh_entrypoints.PermitWallet.v0_1.requestType,
-      effect: spec.interfaces[0]!.methods[3]!.effect,
-      args: [
-        {
-          abiName: "_request",
-          publicName: "_request",
-          type: spec.interfaces[0]!.methods[3]!.args[0]!.ty,
-        },
-      ],
-      returnType: spec.interfaces[0]!.methods[3]!.return_type,
-      throws: [
-        {
-          selector: 0x1d24059f5e40e29dn,
-          name: "WalletError",
-          type: spec.interfaces[0]!.throws[0]!.ty,
-        },
-      ],
-      codecs: __gh_codecs,
-    }),
     rotateOwner: __gh_client_contract.defineContractMethod<
       PermitWallet.v0_1.RotateOwnerArgs,
       PermitWallet.v0_1.RotateOwnerResult,
@@ -601,15 +545,15 @@ export const PermitWallet = {
       abiName: "rotate_owner",
       publicName: "rotateOwner",
       entrypoint: __gh_entrypoints.PermitWallet.v0_1.rotateOwner,
-      effect: spec.interfaces[0]!.methods[4]!.effect,
+      effect: spec.interfaces[0]!.methods[3]!.effect,
       args: [
         {
           abiName: "new_owner",
           publicName: "newOwner",
-          type: spec.interfaces[0]!.methods[4]!.args[0]!.ty,
+          type: spec.interfaces[0]!.methods[3]!.args[0]!.ty,
         },
       ],
-      returnType: spec.interfaces[0]!.methods[4]!.return_type,
+      returnType: spec.interfaces[0]!.methods[3]!.return_type,
       throws: [
         {
           selector: 0x1d24059f5e40e29dn,

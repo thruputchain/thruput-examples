@@ -41,8 +41,9 @@ use thruput_signed_op::{Operation, SignedOp, SignedOpReplayCache};
 type PermitGrantPreimage = <PermitGrant as MintableType>::Preimage;
 type DeleteAllowanceGrantPreimage = <DeleteAllowanceGrant as MintableType>::Preimage;
 
-/// The body the owner signs: which grant the wallet should mint.
-#[contract_type]
+/// The body the owner signs: which grant the wallet should mint. Exported, so
+/// it is in the contract spec, and a client can encode and sign it.
+#[contract_type(export)]
 pub enum WalletRequest {
     /// Mint a [`PermitGrant`]: a transfer or allowance of up to `amount`.
     Permit(PermitRequest) = 0,
@@ -120,12 +121,6 @@ impl PermitWallet {
     pub fn owner(&self) -> Ed25519PublicKey {
         self.owner.get()
     }
-
-    /// Does nothing. It puts [`WalletRequest`], the body an owner signs, in
-    /// this contract's spec, so a client in another language can encode and
-    /// sign one.
-    #[contract(effect = "readOnly")]
-    pub fn request_type(_request: WalletRequest) {}
 
     /// Drop a consumed uniquifier once its expiry has passed. Open to anyone:
     /// it can only remove entries for operations that could no longer execute.
