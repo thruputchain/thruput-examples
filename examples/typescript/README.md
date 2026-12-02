@@ -280,11 +280,17 @@ the spender, submits it in one native DefaultWallet transaction with two calls:
    `returnedToken(issue)` and records the allowance.
 
 The wallet passes the token from the first call to the second, so no relayer
-contract is needed. The script then draws on the allowance with `transferFrom`,
-and shows that the same permit fails a second time and rolls the whole
-transaction back.
+contract is needed. The script then:
 
-Expected: JSON with the token, Alice's wallet, the spender, and `"drawn": "250"`.
+- draws part of the allowance with `transferFrom`;
+- sends the same permit again: the wallet refuses it with `AlreadyConsumed`,
+  the whole transaction rolls back, and the allowance does not change;
+- revokes the rest of the allowance in the same shape: Alice signs a
+  `DeleteAllowance` request, and `deleteAllowanceSigned` on the token takes the
+  wallet's grant. A later draw fails.
+
+Expected: JSON with the token, Alice's wallet, the spender, `"drawn": "100"`,
+and `"revoked": true`.
 `returnedToken` refers to a call in the same batch; it is a description for the
 client, not a token you can keep. The
 [permit relayer](../../contracts/permit/relayer/README.md) does the same two

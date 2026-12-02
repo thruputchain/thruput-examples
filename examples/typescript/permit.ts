@@ -13,7 +13,12 @@ import {
   toBase58,
   type Invocation,
 } from "@thruputchain/client";
-import { ERC20, ERC20Permit, SignedOp } from "@thruputchain/client/contracts";
+import {
+  ERC20,
+  ERC20Permit,
+  SignedOp,
+  thruput_signed_op_if,
+} from "@thruputchain/client/contracts";
 import {
   gasAmount,
   networkHash,
@@ -22,6 +27,7 @@ import {
 } from "@thruputchain/protocol";
 import {
   PermitWallet,
+  permit_wallet,
   spec as permitWalletSpec,
 } from "./generated/permit_wallet.ts";
 import { createLocalClient } from "./local-client.ts";
@@ -39,6 +45,7 @@ const walletGas = gasAmount(10_000_000n);
 const wait = { timeoutMs: 60_000 };
 const minted = 1_000n;
 const granted = 250n;
+const drawn = 100n;
 
 const client = await createLocalClient();
 // Alice owns the tokens. Her key only signs off chain; she sends no transaction.
@@ -96,20 +103,46 @@ await admin.executeAndWait(
   wait,
 );
 
-// Alice signs a permit off chain: the spender may draw `granted` tokens.
-const tip = await client.getChainTip();
-const permit = await defineSignedOperation({
-  typeName: "WalletRequest",
-  typeDefs: permitWalletSpec.type_defs,
-}).sign(alice, {
-  network: networkHash(sha256Hash(client.network.networkHash)),
-  verifyingContract: aliceWallet,
-  blockExpiryHeight: tip.blockHeight + 100n,
-  nonce: randomNonce(),
-  body: {
-    case: "Permit",
-    value: [{ token, spender: spender.account.address, amount: granted }],
-  },
+// Alice signs requests off chain: each is one operation her wallet runs once.
+const signRequest = async (body: permit_wallet.v0_1.WalletRequest) => {
+  const tip = await client.getChainTip();
+  return defineSignedOperation({
+    typeName: "WalletRequest",
+    typeDefs: permitWalletSpec.type_defs,
+  }).sign(alice, {
+    network: networkHash(sha256Hash(client.network.networkHash)),
+    verifyingContract: aliceWallet,
+    blockExpiryHeight: tip.blockHeight + 100n,
+    nonce: randomNonce(),
+    body,
+  });
+};
+const allowance = async (minStateBlockHeight: bigint) =>
+  (
+    await ERC20.v0_1.allowance.view({
+      client,
+      address: token,
+      args: { owner: aliceWallet, spender: spender.account.address },
+      minStateBlockHeight,
+    })
+  ).value;
+const draw = (amount: bigint) =>
+  spender.executeAndWait(
+    {
+      invocation: ERC20.v0_1.transferFrom.invocation(token, callGas, {
+        owner: aliceWallet,
+        receiver: spender.account.address,
+        amount,
+      }),
+      gasLimit: walletGas,
+    },
+    wait,
+  );
+
+// The permit: the spender may draw `granted` tokens.
+const permit = await signRequest({
+  case: "Permit",
+  value: [{ token, spender: spender.account.address, amount: granted }],
 });
 
 // One transaction from the spender's wallet. The first call checks Alice's
@@ -131,18 +164,8 @@ const { transactionHash } = await spender.executeCallsAndWait(
 );
 console.error(`Permit transaction: ${toBase58(transactionHash)}`);
 
-// Draw on the allowance, as any spender would.
-const { receipt } = await spender.executeAndWait(
-  {
-    invocation: ERC20.v0_1.transferFrom.invocation(token, callGas, {
-      owner: aliceWallet,
-      receiver: spender.account.address,
-      amount: granted,
-    }),
-    gasLimit: walletGas,
-  },
-  wait,
-);
+// Draw part of the allowance, as any spender would.
+const { receipt } = await draw(drawn);
 const balance = await waitForView(() =>
   ERC20.v0_1.getBalanceOf.view({
     client,
@@ -151,16 +174,57 @@ const balance = await waitForView(() =>
     minStateBlockHeight: receipt.blockHeight,
   }),
 );
-assert.equal(balance.value, granted, "The spender drew the permitted amount");
+assert.equal(balance.value, drawn, "The spender drew part of the allowance");
 
-// The wallet consumed the permit's nonce, so the same permit fails, and the
-// whole transaction rolls back.
-await assert.rejects(
-  spender.executeCallsAndWait(
+// The wallet consumed the permit's nonce, so the same permit fails with
+// AlreadyConsumed, and the whole transaction rolls back: the allowance is
+// unchanged.
+let replay;
+try {
+  await spender.executeCallsAndWait(
     { calls: [issue, allow], gasLimit: walletGas },
     wait,
-  ),
-  (error) => isThruputError(error, "transactionFailed"),
+  );
+} catch (error) {
+  if (!isThruputError(error, "transactionFailed")) throw error;
+  replay = error.transaction?.receipt;
+}
+assert.ok(replay, "The replayed permit failed");
+const { execution } = replay;
+assert.ok("abortData" in execution, "The wallet refused the permit");
+const refusal = SignedOp.v0_1.executeSignedOp.decodeException(
+  execution.abortData,
+);
+assert.ok(
+  refusal.kind === "declared" &&
+    refusal.value ===
+      thruput_signed_op_if.v0_1.error.SignedOpError.AlreadyConsumed,
+  "The wallet refused the permit as already consumed",
+);
+assert.equal(await allowance(replay.blockHeight), granted - drawn);
+
+// Alice revokes the rest with a signed delete, in the same shape: the wallet
+// mints a delete grant, and the token consumes it.
+const revoke = SignedOp.v0_1.executeSignedOp.call({
+  address: aliceWallet,
+  gasLimit: callGas,
+  args: await signRequest({
+    case: "DeleteAllowance",
+    value: [{ token, spender: spender.account.address }],
+  }),
+});
+const remove = ERC20Permit.v0_1.deleteAllowanceSigned.call({
+  address: token,
+  gasLimit: callGas,
+  args: { grant: returnedToken(revoke) },
+});
+const revoked = await spender.executeCallsAndWait(
+  { calls: [revoke, remove], gasLimit: walletGas },
+  wait,
+);
+assert.equal(await allowance(revoked.receipt.blockHeight), 0n);
+await assert.rejects(draw(1n), (error) =>
+  isThruputError(error, "transactionFailed"),
 );
 
 console.log(
@@ -169,5 +233,6 @@ console.log(
     aliceWallet: toBase58(aliceWallet),
     spender: toBase58(spender.account.address),
     drawn: balance.value.toString(),
+    revoked: true,
   }),
 );

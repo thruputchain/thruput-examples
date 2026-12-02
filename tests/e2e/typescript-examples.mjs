@@ -118,7 +118,8 @@ try {
   assert.equal(batch.after, "50");
   assert.equal(batch.afterRollback, "50");
   const permit = await run("permit");
-  assert.equal(permit.drawn, "250");
+  assert.equal(permit.drawn, "100");
+  assert.equal(permit.revoked, true);
   assert.match(
     await run("view-native-token-balance", { THRUPUT_ADDRESS: "" }, 1),
     /Set THRUPUT_ADDRESS/,
