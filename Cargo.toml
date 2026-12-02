@@ -7,6 +7,7 @@ resolver = "3"
 # crates. A `contracts/*` glob fails on project folders, which have no
 # `Cargo.toml`, so list the examples by name and glob each project folder.
 members = [
+    "contracts/adversary",
     "contracts/airdrop",
     "contracts/counter",
     "contracts/counter-live",
