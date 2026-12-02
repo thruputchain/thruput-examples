@@ -12,6 +12,8 @@ The test starts each contract with a commitment to 7 owned by the account that i
 
 The ledger shows who paid whom, which input was spent, and both output commitments. The example publishes all amounts for teaching. In a wallet using private openings, ledger users who know only the 7-unit input can see the possible splits. Someone who also knows the invoice amount can infer the change. Knowing an amount does not reveal its independently chosen blinding.
 
+*Implementation detail.* The wallet calls the Bulletproofs library’s `RangeProof::prove_single` once for the payment and once for the change. Off chain, a verifier can check the same proof bytes with `verify_single`. The contract implements the one case this payment needs, a single unsigned 64-bit amount per proof. It checks the two proof equations separately and uses Thruput’s existing Ristretto255 multiscalar multiplication (MSM) syscall for each. The runtime needs no Bulletproofs-specific syscall. [Wallet](tests/common/wallet.rs) · [Contract verifier](src/range.rs)
+
 ## Run it
 
 From the repository root:
@@ -23,7 +25,7 @@ thruput test -p payment-change --show-output
 
 The test rejects a changed recipient, a negative output, an inflated total, and a modified range proof. A competing spend of the same input fails at commit. After confirmation the supplier can spend its 5-unit note and the shop can spend its 2-unit note. Each account is rejected if it tries to spend the other's note.
 
-On SDK 0.64.0 and CLI 0.48.1 the RV32 test measured about 12.2 million gas for the complete payment with storage fees disabled. The transaction carries two 672-byte Bulletproofs and a 64-byte conservation proof. Proof generation and the invoice check run off chain. The verifier specializes Dalek Bulletproofs 5.0.0 to a single unsigned 64-bit value per proof. Its code has not had an independent cryptographic audit.
+On SDK 0.64.0 and CLI 0.48.1 the RV32 test measured about 12.2 million gas for the complete payment with storage fees disabled. The transaction carries two 672-byte Bulletproofs and a 64-byte conservation proof. The contract verifier has not had an independent cryptographic audit.
 
 The test passes openings between wallet roles in one process. A deployed wallet would need private delivery, a trusted source of funded inputs, and a way to reconcile each invoice against its confirmed payment exactly once. The example exercises note spending and the recipient’s amount check.
 
