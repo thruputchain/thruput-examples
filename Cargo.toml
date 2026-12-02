@@ -8,8 +8,6 @@ resolver = "3"
 # `Cargo.toml`, so list the examples by name and glob each project folder.
 members = [
     "contracts/airdrop",
-    "contracts/commitment-merge",
-    "contracts/payment-change",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -27,6 +25,7 @@ members = [
     "contracts/speedex",
     "contracts/voting",
     "contracts/erc20/integration-test",
+    "contracts/commitments/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",

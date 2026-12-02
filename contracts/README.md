@@ -35,8 +35,6 @@ These combine several concepts. Read a basic example first.
 | [Oracle consumer](oracle-consumer/README.md) | Read a published price and check its freshness |
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
-| [Commitment merge](commitment-merge/README.md) | Add two commitments in the contract, then prove the sum with a fresh blinding |
-| [Payment with change](payment-change/README.md) | Pay a hidden invoice amount, verify both output ranges, and spend the resulting notes |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
@@ -49,6 +47,7 @@ README gives its crates in reading order.
 
 | Project | What it shows | Used by |
 | --- | --- | --- |
+| [Commitments and private payments](commitments/README.md) | Merge two notes, then pay a hidden invoice amount and keep the change | |
 | [Token factory](token-factory/README.md) | Tokens created by a factory at predictable addresses | [Launchpad app](../apps/token-launchpad/README.md) |
 | [Swap](swap/README.md) | A UniswapV2 port with queued requests, so a pool is not limited to one swap per block; trader-protecting batch orderings | [Swap app](../apps/swap/README.md); benchmarks |
 | [Permit](permit/README.md) | Approve a token spend with an off-chain signature | |
