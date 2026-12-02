@@ -121,6 +121,12 @@ impl PermitWallet {
         self.owner.get()
     }
 
+    /// Does nothing. It puts [`WalletRequest`], the body an owner signs, in
+    /// this contract's spec, so a client in another language can encode and
+    /// sign one.
+    #[contract(effect = "readOnly")]
+    pub fn request_type(_request: WalletRequest) {}
+
     /// Drop a consumed uniquifier once its expiry has passed. Open to anyone:
     /// it can only remove entries for operations that could no longer execute.
     pub fn prune(&mut self, block_expiry_height: BlockHeight, nonce: u64) {

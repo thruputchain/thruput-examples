@@ -117,6 +117,8 @@ try {
   assert.equal(batch.before, "47");
   assert.equal(batch.after, "50");
   assert.equal(batch.afterRollback, "50");
+  const permit = await run("permit");
+  assert.equal(permit.drawn, "250");
   assert.match(
     await run("view-native-token-balance", { THRUPUT_ADDRESS: "" }, 1),
     /Set THRUPUT_ADDRESS/,
@@ -130,7 +132,7 @@ try {
     /loopback HTTP/,
   );
   console.log(
-    "PASS published-SDK examples: reads, transfer, ML-DSA-65 account, deployment, events, batch, and rollback",
+    "PASS published-SDK examples: reads, transfer, ML-DSA-65 account, deployment, events, batch, rollback, and permit",
   );
 } finally {
   clearTimeout(watchdog);

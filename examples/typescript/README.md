@@ -262,14 +262,42 @@ broadcast, and verifies the recipient balance. Keep the evidence file. If the
 request times out, inspect its original hash instead of running the script again.
 Never use a production key for this lesson.
 
+## 10. Approve a spend with a signed permit
+
+Source: [permit.ts](permit.ts). Run `npm run examples:generate` first, then:
+
+```sh
+npm run example:permit
+```
+
+Alice owns tokens in a [permit wallet](../../contracts/permit/wallet/README.md).
+She signs a permit off chain and never sends a transaction. Another account,
+the spender, submits it in one native DefaultWallet transaction with two calls:
+
+1. `executeSignedOp` on Alice's wallet checks her signature and returns a grant
+   auth token.
+2. `increaseAllowanceSigned` on the token takes that token through
+   `returnedToken(issue)` and records the allowance.
+
+The wallet passes the token from the first call to the second, so no relayer
+contract is needed. The script then draws on the allowance with `transferFrom`,
+and shows that the same permit fails a second time and rolls the whole
+transaction back.
+
+Expected: JSON with the token, Alice's wallet, the spender, and `"drawn": "250"`.
+`returnedToken` refers to a call in the same batch; it is a description for the
+client, not a token you can keep. The
+[permit relayer](../../contracts/permit/relayer/README.md) does the same two
+calls from a contract.
+
 ## Supporting code
 
 - `local-client.ts` shares endpoint selection and localnet client creation.
 - `wait-for-view.ts` handles the gap between a committed receipt and an available
   read snapshot. Calls specify `minStateBlockHeight`; only `StateHeightUnavailable` is
   retried, for at most 15 seconds. It never retries signing or submission.
-- `generate.sh` builds the artifact and matching binding.
-- `generated/counter.ts` is generated, not a hand-written teaching example.
+- `generate.sh` builds the artifacts and matching bindings.
+- `generated/` holds generated bindings, not hand-written teaching examples.
 
 Scripts exit nonzero on errors.
 
