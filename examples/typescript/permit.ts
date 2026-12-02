@@ -119,12 +119,14 @@ const signRequest = async (body: permit_wallet.v0_1.WalletRequest) => {
 };
 const allowance = async (minStateBlockHeight: bigint) =>
   (
-    await ERC20.v0_1.allowance.view({
-      client,
-      address: token,
-      args: { owner: aliceWallet, spender: spender.account.address },
-      minStateBlockHeight,
-    })
+    await waitForView(() =>
+      ERC20.v0_1.allowance.view({
+        client,
+        address: token,
+        args: { owner: aliceWallet, spender: spender.account.address },
+        minStateBlockHeight,
+      }),
+    )
   ).value;
 const draw = (amount: bigint) =>
   spender.executeAndWait(
