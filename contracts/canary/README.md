@@ -62,7 +62,7 @@ a node or npm:
 cargo test -p canary -p canary-account --locked
 ```
 
-Expected: **39 tests pass**, and 3 RV32 tests are ignored.
+Expected: **40 tests pass**, and 3 RV32 tests are ignored.
 
 [`canary/tests/curve.rs`](canary/tests/curve.rs) (16) checks the arithmetic.
 The ladder's curves, secp256k1 and P-256 pass the checks. The contract's
@@ -71,7 +71,7 @@ apart from it, and accepts no others. Each kind of weak curve is refused with
 its reason. 3,215,031,751 fools Miller–Rabin with each of the bases 2, 3, 5 and
 7, and is still refused as a field: the bases are hashed from the curve.
 
-[`canary/tests/test.rs`](canary/tests/test.rs) (16) runs the contract. A canary
+[`canary/tests/test.rs`](canary/tests/test.rs) (17) runs the contract. A canary
 starts with its Ristretto255 rung. Anyone opens a rung on a sound curve, and
 none on a weak one. Thirty funders fund one rung in one block. The solver of a
 32-bit rung, found in the test by baby steps and giant steps, takes the rung and
@@ -79,7 +79,8 @@ its bounty. Only the logarithm takes a rung. A claim needs a commitment from an
 earlier block, and a copied claim takes nothing. Two claims on one rung in one
 block conflict, and claims on different rungs share a block unless both raise
 the breach. A bounty that lands in the block of the fall goes to the solver.
-Callers pay for what they store.
+Callers pay for what they store, and the founder for the Ristretto255 rung's
+pot.
 
 [`account/tests/test.rs`](account/tests/test.rs) (7) runs the account against
 the native executor's own signature verifier. Either key pays until the canary
@@ -212,7 +213,7 @@ first.
 | Late bounties | Funding refuses a fallen rung. A bounty in the block of the fall lands after the claim read the pot, and `collect` pays it to the solver. | `a_bounty_in_the_block_of_the_fall_goes_to_the_solver` |
 | Withdrawn bounties | There is no withdrawal: a bounty that could be taken back before a claim would be no promise. | |
 | Heavy calls | The caller pays: `open` checks the curve on its own gas, `claim` checks the commitment before multiplying, and both are bounded by the 256-bit cap. `OPEN_GAS` and `CLAIM_GAS` are about twice the costliest measured. | RV32 tests |
-| Storage griefing | A non-refundable item fee in native tokens for each item stored: a rung and its pot, a commitment, a fall and a breach. `item_fee_needed` sizes it for the largest item, a 256-bit curve's rung, and a test pins that size. | `callers_pay_for_what_they_store`, `the_largest_item_fits_the_fee` |
+| Storage griefing | A non-refundable item fee in native tokens for each item stored: a rung and its pot, a commitment, a fall and a breach. `item_fee_needed` sizes it for the largest item, a 256-bit curve's rung, and a test pins that size. The founder pays for the canary's own items, the Ristretto255 rung's pot among them, by sending it native tokens before it starts. | `callers_pay_for_what_they_store`, `the_largest_item_fits_the_fee`, `the_founder_pays_for_the_ristretto255_rungs_pot` |
 | An attacker's Ed25519 signature | Once the canary has seen a fall of the trigger's size, the account refuses what the Ed25519 key alone signed, from the next block. Retiring the key keeps the chain from admitting such transactions at all. | `after_the_fall_only_the_post_quantum_key_pays`, `anyone_retires_the_ed25519_key_after_the_fall` |
 | A false alarm | A canary that wrongly reports a fall moves accounts onto the key they already hold. They lose the convenience of Ed25519, not their funds. | |
 

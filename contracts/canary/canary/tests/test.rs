@@ -815,3 +815,17 @@ fn callers_pay_for_what_they_store() {
     assert_eq!(alice - f.native(&addr("alice")), 3 * fee);
     assert_eq!(funder - f.native(&addr("funder")), 0);
 }
+
+// The founder pays for the canary's own items, in the native tokens it sends the canary before it
+// starts: its terms, the Ristretto255 rung, and that rung's pot, which the first bounty on it
+// creates. The funder pays nothing for it.
+#[test]
+fn the_founder_pays_for_the_ristretto255_rungs_pot() {
+    let f = Fixture::with(Storage::Priced, &["funder"]);
+    let (canary, funder) = (f.native(&f.canary), f.native(&addr("funder")));
+    f.fund("funder", ristretto_id(), BOUNTY);
+    assert_eq!(f.pot(ristretto_id()), BOUNTY);
+    let spent = canary - f.native(&f.canary);
+    assert!(spent > 0 && spent <= f.terms.item_fee);
+    assert_eq!(f.native(&addr("funder")), funder);
+}

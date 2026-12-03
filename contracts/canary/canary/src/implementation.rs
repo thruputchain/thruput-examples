@@ -364,7 +364,8 @@ impl Canary {
     /// The currency is a token other than this contract and the native token, which pays for the
     /// canary's storage, and the item fee is not negative. On a network that prices storage, send
     /// the contract's address the native tokens for its own items before deploying it: its terms,
-    /// and the Ristretto255 rung.
+    /// the Ristretto255 rung, and that rung's pot, which the first bounty on it creates. Every
+    /// other rung's opener pays for its pot.
     pub fn initialize(&mut self, terms: Terms) {
         ensure(
             self.terms.try_get().none_if_missing().is_none(),
