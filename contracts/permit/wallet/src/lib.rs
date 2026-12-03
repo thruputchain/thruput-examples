@@ -41,8 +41,9 @@ use thruput_signed_op::{Operation, SignedOp, SignedOpReplayCache};
 type PermitGrantPreimage = <PermitGrant as MintableType>::Preimage;
 type DeleteAllowanceGrantPreimage = <DeleteAllowanceGrant as MintableType>::Preimage;
 
-/// The body the owner signs: which grant the wallet should mint.
-#[contract_type]
+/// The body the owner signs: which grant the wallet should mint. Exported, so
+/// it is in the contract spec, and a client can encode and sign it.
+#[contract_type(export)]
 pub enum WalletRequest {
     /// Mint a [`PermitGrant`]: a transfer or allowance of up to `amount`.
     Permit(PermitRequest) = 0,
