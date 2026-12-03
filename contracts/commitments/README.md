@@ -1,5 +1,11 @@
 # Commitments and private payments
 
+This is an early sketch of how to mix on and off-chain privacy features on
+thruput. They are simple-ish examples showcasing a couple variations on
+Pedersen commitments to hide an attribute on a transaction. In particular we're
+interested in showcasing how much more can be implemented in a smart contract
+on Thruput since it unlocks so much more compute!
+
 A wallet can keep amounts private while the contract decides whether a spend is valid. Follow how the contract uses one Ristretto255 operation to add commitments, check that a merge preserves value, and verify the ranges on a payment with change.
 
 Follow a shop’s notes through two lessons. Each runs on its own contract.

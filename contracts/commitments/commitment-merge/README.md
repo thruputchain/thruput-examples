@@ -1,11 +1,5 @@
 # Merging two committed notes
 
-This is an early sketch of how to mix on and off-chain privacy features on
-thruput. They are simple-ish examples showcasing a couple variations on
-Pedersen commitments to hide an attribute on a transaction. In particular we're
-interested in showcasing how much more can be implemented in a smart contract
-on Thruput since it unlocks so much more compute!
-
 This is a teaching example. Can a contract combine two notes without seeing their amounts or letting their owner spend either note twice?
 
 Suppose a shop receives two payments from the same customer, one for 3 units and one for 4. Each payment leaves a note in the shop's wallet. The shop wants one note worth 7 to keep track of. This example starts after the payments. The shop owns both notes, and the contract must let it combine them without creating extra value or spending either note twice.
