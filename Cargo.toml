@@ -8,6 +8,7 @@ resolver = "3"
 # `Cargo.toml`, so list the examples by name and glob each project folder.
 members = [
     "contracts/airdrop",
+    "contracts/canary/*",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -86,4 +87,9 @@ trim-paths = "all" # unstable
 # 256-bit fixed-point arithmetic, reached from several entry points) is over that at opt-level 3
 # and well under it optimized for size.
 [profile.release.package.speedex]
+opt-level = "s"
+
+# The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
+# Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
+[profile.release.package.canary]
 opt-level = "s"
