@@ -130,21 +130,25 @@ impl Fixture {
         run(&self.env, "solver", || self.client().claim(id, log, salt()))
     }
 
-    // What a claim with a wrong `log` costs before it is refused: the whole multiplication.
-    fn refused_claim(&self, id: RungId, log: U256) -> u64 {
+    // What a claim with a wrong `log` costs before it is refused: the whole multiplication. The
+    // gas is the claim's own; the stack, the deepest the transaction reached.
+    fn refused_claim(&self, id: RungId, log: U256) -> Cost {
         let solver = ContractAddress::named("solver");
         let canary = self.canary;
         run(&self.env, "solver", || {
             self.client()
                 .commit(commitment(&canary, &id, &solver, &salt(), log))
         });
-        run(&self.env, "solver", || {
+        let (gas, cost) = run(&self.env, "solver", || {
             let before = stats::gas_remaining();
             let refused = self.client().try_claim(id, log, salt()).unwrap_err();
             assert_eq!(refused.try_as::<CanaryError>(), Some(CanaryError::WrongLog));
             before - stats::gas_remaining()
-        })
-        .0
+        });
+        Cost {
+            gas,
+            stack: cost.stack,
+        }
     }
 }
 
@@ -199,15 +203,17 @@ fn what_claiming_a_rung_costs() {
     for (name, curve) in [("secp256k1", secp256k1()), ("P-256", p256())] {
         let (id, _) = canary.open(curve);
         for log in [curve.n - U256::ONE, all_ones(255)] {
-            let gas = canary.refused_claim(id, log);
-            println!("claim {name} with {log:?}: {gas} gas");
-            costliest = costliest.max(gas);
+            let cost = canary.refused_claim(id, log);
+            println!("claim {name} with {log:?}: {cost:?}");
+            assert!(cost.stack < STACK, "{name}: {cost:?}");
+            costliest = costliest.max(cost.gas);
         }
     }
     let ristretto = run(&canary.env, "viewer", ristretto255_rung).0;
-    let gas = canary.refused_claim(ristretto, ristretto::ORDER - U256::ONE);
-    println!("claim Ristretto255: {gas} gas");
-    costliest = costliest.max(gas);
+    let cost = canary.refused_claim(ristretto, ristretto::ORDER - U256::ONE);
+    println!("claim Ristretto255: {cost:?}");
+    assert!(cost.stack < STACK, "Ristretto255: {cost:?}");
+    costliest = costliest.max(cost.gas);
 
     println!("costliest claim: {costliest}, CLAIM_GAS: {CLAIM_GAS}");
     assert!(costliest * 3 / 2 < CLAIM_GAS);
