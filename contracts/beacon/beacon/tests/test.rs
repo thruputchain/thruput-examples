@@ -370,6 +370,24 @@ fn only_the_contributor_reveals_their_commitment_once() {
     assert_eq!(f.entropy(0), entropy_of(&["alice"]));
 }
 
+// A commitment counts for the round it was made for. Mallory waits until round 0 takes reveals,
+// so she has seen Alice's. Round 1 still takes commitments, so she sends one made for round 0
+// under round 1. Her reveal in round 0 finds no commitment there.
+#[test]
+fn a_commitment_counts_only_in_the_round_it_was_made_for() {
+    let f = Fixture::new();
+    f.commit("alice", 0);
+    f.at(60);
+    f.reveal("alice", 0);
+    let for_round_0 = commitment_of(&f.beacon, 0, "mallory");
+    f.call("mallory", move |c| c.commit(1, for_round_0));
+    f.env.advance_block();
+    f.refused("mallory", BeaconError::NotCommitted, |c| {
+        c.try_reveal(0, secret("mallory")).unwrap_err()
+    });
+    assert_eq!(f.entropy(0), entropy_of(&["alice"]));
+}
+
 // A round nobody revealed in has no output. Its seed was known to everyone from the start, so
 // its output could have been computed long before: it would be no randomness at all.
 #[test]

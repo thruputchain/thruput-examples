@@ -211,8 +211,10 @@ pub struct Pool {
 #[thruput_sdk::storage]
 pub struct Beacon {
     terms: Value<Terms>,
-    // Commitments not yet revealed.
-    commitments: Map<SHA256Hash, Value<bool>>,
+    // Commitments not yet revealed, under the round they were made for. A digest names its round
+    // too, but the contract cannot read that from a hash: keying by round is what keeps a
+    // commitment made after round r's deadline, under a later round, out of round r.
+    commitments: Map<u64, Map<SHA256Hash, Value<bool>>>,
     pools: Map<u64, Node<Pool>>,
     outputs: Map<u64, Value<SHA256Hash>>,
 }
@@ -299,7 +301,10 @@ impl Beacon {
         );
         let contributor = get_caller();
         Self::charge(&terms, &contributor, 1);
-        self.commitments.at_mut(&commitment).set(&true);
+        self.commitments
+            .at_mut(&round)
+            .at_mut(&commitment)
+            .set(&true);
         log_event(&Committed { round, contributor });
     }
 
@@ -315,7 +320,8 @@ impl Beacon {
         );
         let contributor = get_caller();
         let digest = commitment(&get_current_address(), round, &contributor, &secret);
-        let mut slot = self.commitments.at_mut(&digest);
+        let mut round_commitments = self.commitments.at_mut(&round);
+        let mut slot = round_commitments.at_mut(&digest);
         ensure(
             slot.try_get().none_if_missing().is_some(),
             BeaconError::NotCommitted,
@@ -415,9 +421,10 @@ impl Beacon {
         sealed.then(|| seed(&get_current_address(), round, &self.entropy_of(round)))
     }
 
-    /// Whether `commitment` waits to be revealed.
-    pub fn is_committed(&self, commitment: SHA256Hash) -> bool {
+    /// Whether `commitment` waits to be revealed in `round`.
+    pub fn is_committed(&self, round: u64, commitment: SHA256Hash) -> bool {
         self.commitments
+            .at(&round)
             .at(&commitment)
             .try_get()
             .none_if_missing()
