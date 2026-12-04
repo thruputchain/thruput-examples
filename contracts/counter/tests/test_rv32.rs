@@ -31,7 +31,7 @@ fn counter_artifact() -> PathBuf {
 fn test_counter_rv32() {
     let contract = load_rv32_contract(counter_artifact());
     let env = TestEnvironment::no_cost();
-    let code = CodeHash::<CounterClient>::new(env.setup_create_contract(&contract));
+    let code = ContractHash::<CounterClient>::new(env.setup_create_contract(&contract));
     let call_addr = ContractAddress::named("counter_rv32");
 
     let result = env.transact(|tx| {
@@ -58,7 +58,7 @@ fn test_counter_rv32() {
 fn test_counter_event_rv32() {
     let contract = load_rv32_contract(counter_artifact());
     let env = TestEnvironment::no_cost();
-    let code = CodeHash::<CounterClient>::new(env.setup_create_contract(&contract));
+    let code = ContractHash::<CounterClient>::new(env.setup_create_contract(&contract));
     let tag = 42u64;
 
     let result = env.transact(|tx| {

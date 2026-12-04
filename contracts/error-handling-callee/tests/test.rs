@@ -5,10 +5,13 @@ static CALLEE_NONCE: DeployNonce =
     DeployNonce::new(thruput_sdk::sha256_static!("CALLEE_TEST_NONCE"));
 
 /// Helper: set up the callee contract in a test environment.
-fn setup() -> (TestEnvironmentHandle, CodeHash<ErrorHandlingCalleeClient>) {
+fn setup() -> (
+    TestEnvironmentHandle,
+    ContractHash<ErrorHandlingCalleeClient>,
+) {
     let env = TestEnvironment::no_cost();
     let contract = error_handling_callee::register_mock_contract(&env);
-    (env, CodeHash::of_mock(&contract))
+    (env, ContractHash::of_mock(&contract))
 }
 
 #[test]

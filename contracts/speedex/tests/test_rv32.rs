@@ -38,10 +38,10 @@ fn run<T>(env: &TestEnvironmentHandle, who: &ContractAddress, f: impl Fn() -> T)
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn ring_trade_rv32() {
     let env = TestEnvironment::no_cost();
-    let token_hash = CodeHash::<ERC20Client>::new(
+    let token_hash = ContractHash::<ERC20Client>::new(
         env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a")),
     );
-    let exchange_hash = CodeHash::<SpeedexClient>::new(
+    let exchange_hash = ContractHash::<SpeedexClient>::new(
         env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a")),
     );
 
@@ -129,10 +129,10 @@ fn ring_trade_rv32() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn largest_clearing_fits_the_guest_rv32() {
     let env = TestEnvironment::no_cost();
-    let token_hash = CodeHash::<ERC20Client>::new(
+    let token_hash = ContractHash::<ERC20Client>::new(
         env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a")),
     );
-    let exchange_hash = CodeHash::<SpeedexClient>::new(
+    let exchange_hash = ContractHash::<SpeedexClient>::new(
         env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a")),
     );
     let grid = Grid {

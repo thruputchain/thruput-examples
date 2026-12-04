@@ -24,7 +24,7 @@ impl StandardTokenFactoryContract {
         };
 
         ensure(
-            config.token_code_hash != CodeHash::default()
+            config.token_code_hash != ContractHash::default()
                 && config.native_token != *CONTRACT_ADDR_ZERO
                 && config.required_token_funding > 0
                 && config.creation_fee >= 0

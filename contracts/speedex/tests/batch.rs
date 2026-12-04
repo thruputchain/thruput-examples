@@ -358,7 +358,7 @@ fn a_grid_finer_than_the_engine_supports_is_refused_at_initialization() {
     hash_ident! { static OTHER_NONCE: DeployNonce; }
     let x = Exchange::setup();
     let exchange_hash =
-        CodeHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&x.env));
+        ContractHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&x.env));
 
     // Eight distinct addresses; `initialize` does not check that they are tokens.
     let mut assets = [Address::default(); MAX_ASSETS];

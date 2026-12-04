@@ -4,11 +4,11 @@ use thruput_sdk::*;
 static FIB_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("FIB_TEST_NONCE"));
 
 /// Helper: set up the fibonacci contract in a test environment.
-fn setup() -> (TestEnvironmentHandle, CodeHash<FibonacciClient>) {
+fn setup() -> (TestEnvironmentHandle, ContractHash<FibonacciClient>) {
     let env = TestEnvironment::no_cost();
 
     let contract = fibonacci::register_mock_contract(&env);
-    (env, CodeHash::of_mock(&contract))
+    (env, ContractHash::of_mock(&contract))
 }
 
 #[test]

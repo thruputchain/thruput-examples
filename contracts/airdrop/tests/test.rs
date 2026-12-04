@@ -29,9 +29,9 @@ impl Fixture {
         let mut tokens = [Address::<Token>::default(); 2];
         env.transact(|tx| {
             tx.call(&admin).run(AssertUnwindSafe(|| {
-                let token_hash = CodeHash::<Token>::of_mock(&token_code);
-                address =
-                    CodeHash::of_mock(&code).deploy(&DeployNonce::new(sha256_static!("airdrop")));
+                let token_hash = ContractHash::<Token>::of_mock(&token_code);
+                address = ContractHash::of_mock(&code)
+                    .deploy(&DeployNonce::new(sha256_static!("airdrop")));
                 tokens[0] = token_hash.deploy(&DeployNonce::new(sha256_static!("first")));
                 tokens[1] = token_hash.deploy(&DeployNonce::new(sha256_static!("second")));
                 for (index, token) in tokens.iter().enumerate() {
@@ -169,7 +169,7 @@ fn invalid_rewards_do_not_initialize_the_contract() {
     let admin = ContractAddress::named("admin");
     env.transact(|tx| {
         tx.call(&admin).run(AssertUnwindSafe(|| {
-            let c = CodeHash::<AirdropClient>::of_mock(&code)
+            let c = ContractHash::<AirdropClient>::of_mock(&code)
                 .deploy(&DeployNonce::new(sha256_static!("invalid")))
                 .client();
             let reward = Reward {

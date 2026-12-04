@@ -13,8 +13,8 @@ static FIB_NONCE: DeployNonce =
 /// Set up both contracts in a test environment.
 fn setup() -> (
     TestEnvironmentHandle,
-    CodeHash<ErrorHandlingCalleeClient>,
-    CodeHash<ErrorHandlingCallerClient>,
+    ContractHash<ErrorHandlingCalleeClient>,
+    ContractHash<ErrorHandlingCallerClient>,
 ) {
     let env = TestEnvironment::no_cost();
 
@@ -22,15 +22,15 @@ fn setup() -> (
     let caller_contract = error_handling_caller::register_mock_contract(&env);
     (
         env,
-        CodeHash::of_mock(&callee_contract),
-        CodeHash::of_mock(&caller_contract),
+        ContractHash::of_mock(&callee_contract),
+        ContractHash::of_mock(&caller_contract),
     )
 }
 
 /// Deploy both contracts and return their addresses.
 fn deploy_both(
-    callee_hash: &CodeHash<ErrorHandlingCalleeClient>,
-    caller_hash: &CodeHash<ErrorHandlingCallerClient>,
+    callee_hash: &ContractHash<ErrorHandlingCalleeClient>,
+    caller_hash: &ContractHash<ErrorHandlingCallerClient>,
 ) -> (
     Address<ErrorHandlingCalleeClient>,
     Address<ErrorHandlingCallerClient>,
@@ -133,10 +133,10 @@ fn test_wrong_contract() {
     let env = TestEnvironment::no_cost();
 
     let fib_contract = fibonacci::register_mock_contract(&env);
-    let fib_hash = CodeHash::<FibonacciClient>::of_mock(&fib_contract);
+    let fib_hash = ContractHash::<FibonacciClient>::of_mock(&fib_contract);
 
     let caller_contract = error_handling_caller::register_mock_contract(&env);
-    let caller_hash = CodeHash::<ErrorHandlingCallerClient>::of_mock(&caller_contract);
+    let caller_hash = ContractHash::<ErrorHandlingCallerClient>::of_mock(&caller_contract);
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {

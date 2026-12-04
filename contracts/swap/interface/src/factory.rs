@@ -35,7 +35,7 @@ impl fmt::Display for SwapFactoryError {
 /// [`SwapFactory::create_pair`].
 #[contract_type]
 #[derive(Copy, Clone, PartialEq, Eq)]
-// `Address` and `CodeHash` implement `Debug` on hosts only, so a guest build does not format them.
+// `Address` and `ContractHash` implement `Debug` on hosts only, so a guest build does not format them.
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Pool {
     pub liquidity_token: Address<LiquidityToken>,
@@ -68,9 +68,9 @@ pub struct PoolFunding {
 #[derive(Copy, Clone)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct SwapHashes {
-    pub token: CodeHash<LiquidityToken>,
-    pub handler: CodeHash<SwapHandlerClient>,
-    pub driver: CodeHash<SwapDriverClient>,
+    pub token: ContractHash<LiquidityToken>,
+    pub handler: ContractHash<SwapHandlerClient>,
+    pub driver: ContractHash<SwapDriverClient>,
 }
 
 /// A factory that deploys and initializes a pair's contracts, and holds the protocol `fee_to` that

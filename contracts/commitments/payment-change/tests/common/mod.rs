@@ -27,14 +27,14 @@ pub fn exercise(rv32: bool) {
         .with_network_hash(network)
         .no_cost()
         .build();
-    let code: CodeHash<WalletClient> = if rv32 {
+    let code: ContractHash<WalletClient> = if rv32 {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let target = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
-        CodeHash::new(env.setup_create_contract(&load_rv32_contract(
+        ContractHash::new(env.setup_create_contract(&load_rv32_contract(
             root.join(target).join("thruput/payment_change.rv32a"),
         )))
     } else {
-        CodeHash::of_mock(&payment_change::register_mock_contract(&env))
+        ContractHash::of_mock(&payment_change::register_mock_contract(&env))
     };
     let shop = ContractAddress::named("shop");
     let supplier = ContractAddress::named("supplier");

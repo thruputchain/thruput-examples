@@ -25,12 +25,12 @@ struct Setup {
     factory: Address<StandardTokenFactoryClient>,
     wallet: ContractAddress,
     native_token: Address<ERC20Client>,
-    token_hash: CodeHash<StandardTokenClients>,
+    token_hash: ContractHash<StandardTokenClients>,
     config: FactoryConfig,
 }
 
 fn config(
-    token_hash: CodeHash<StandardTokenClients>,
+    token_hash: ContractHash<StandardTokenClients>,
     native_token: Address<ERC20Client>,
 ) -> FactoryConfig {
     FactoryConfig {
@@ -44,8 +44,9 @@ fn config(
 
 fn setup() -> Setup {
     let env = TestEnvironment::no_cost();
-    let token_hash =
-        CodeHash::<StandardTokenClients>::of_mock(&standard_token::register_mock_contract(&env));
+    let token_hash = ContractHash::<StandardTokenClients>::of_mock(
+        &standard_token::register_mock_contract(&env),
+    );
     let factory_hash = factory_code(&env);
 
     let deployed = env.transact(|tx| {
@@ -166,13 +167,13 @@ fn assert_erc20_error(result: &TransactResult, expected: ERC20Error) {
     }
 }
 
-fn factory_code(env: &TestEnvironmentHandle) -> CodeHash<StandardTokenFactoryClient> {
-    CodeHash::of_mock(&standard_token_factory::register_mock_contract(env))
+fn factory_code(env: &TestEnvironmentHandle) -> ContractHash<StandardTokenFactoryClient> {
+    ContractHash::of_mock(&standard_token_factory::register_mock_contract(env))
 }
 
 fn deploy_bare_factory(
     env: &TestEnvironmentHandle,
-    factory_hash: &CodeHash<StandardTokenFactoryClient>,
+    factory_hash: &ContractHash<StandardTokenFactoryClient>,
     nonce_byte: u8,
 ) -> Address<StandardTokenFactoryClient> {
     let result = env.transact(|tx| {
@@ -190,13 +191,13 @@ fn initialization_validates_configuration_and_exposes_immutable_views() {
     let env = TestEnvironment::no_cost();
     let factory_hash = factory_code(&env);
     let valid = config(
-        CodeHash::new(SHA256Hash::new([0x81; 32])),
+        ContractHash::new(SHA256Hash::new([0x81; 32])),
         ContractAddress::new([0x82; 32]).into(),
     );
 
     let invalid = [
         FactoryConfig {
-            token_code_hash: CodeHash::default(),
+            token_code_hash: ContractHash::default(),
             ..valid
         },
         FactoryConfig {
@@ -254,7 +255,7 @@ fn initialization_validates_configuration_and_exposes_immutable_views() {
     let repeated = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
             factory.client().initialize(FactoryConfig {
-                token_code_hash: CodeHash::default(),
+                token_code_hash: ContractHash::default(),
                 ..valid
             })
         })
@@ -268,7 +269,7 @@ fn identical_same_block_initializations_commit_exactly_once() {
     let factory_hash = factory_code(&env);
     let factory = deploy_bare_factory(&env, &factory_hash, 0xa1);
     let config = config(
-        CodeHash::new(SHA256Hash::new([0xa2; 32])),
+        ContractHash::new(SHA256Hash::new([0xa2; 32])),
         ContractAddress::new([0xa3; 32]).into(),
     );
     let mut tx_a = env.transaction().build();

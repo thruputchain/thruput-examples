@@ -49,10 +49,10 @@ pub type FixtureClients = (OracleClient, OracleFixtureClient);
 
 pub fn setup(
     env: &TestEnvironmentHandle,
-    consumer_hash: CodeHash<OracleConsumerClient>,
+    consumer_hash: ContractHash<OracleConsumerClient>,
 ) -> (Address<OracleClient>, Address<OracleConsumerClient>) {
     let oracle_hash =
-        CodeHash::<FixtureClients>::of_mock(&env.register_mock(OracleFixture::__mock));
+        ContractHash::<FixtureClients>::of_mock(&env.register_mock(OracleFixture::__mock));
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("oracle-consumer-tests"))
             .run(|| {

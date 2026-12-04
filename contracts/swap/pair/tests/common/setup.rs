@@ -17,7 +17,7 @@ fn fund_deploy_target<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
     nonce: &DeployNonce,
-    code: &CodeHash<C>,
+    code: &ContractHash<C>,
 ) {
     let addr =
         exec_tx(env, deployer, || code.deploy_address(nonce)).expect("compute deploy address");
@@ -33,7 +33,7 @@ pub fn setup_etx() -> Result<Etx> {
 
     // Register the token contract
     let token_contract = erc20::register_mock_contract(&env);
-    let token_hash = CodeHash::<ERC20Client>::of_mock(&token_contract);
+    let token_hash = ContractHash::<ERC20Client>::of_mock(&token_contract);
 
     // Pre-fund the test caller and each contract we deploy (at its
     // deterministic address), so their storage writes are solvent under the
@@ -108,7 +108,7 @@ pub fn setup_etx_primed() -> Result<Etx> {
 
 // Deploy and init A/B token contracts, given the hash of a registered token
 // contract.
-fn ab_tokens_deploy_init(token_hash: &CodeHash<ERC20Client>) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &ContractHash<ERC20Client>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between

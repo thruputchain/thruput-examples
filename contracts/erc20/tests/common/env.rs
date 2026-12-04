@@ -1,8 +1,8 @@
 use super::contract_test::{Token, erc20_admin_test, erc20_test, erc20_test_setup};
 use super::model;
-use thruput_sdk::{CodeHash, ContractAddress, Named, TestEnvironmentHandle};
+use thruput_sdk::{ContractAddress, ContractHash, Named, TestEnvironmentHandle};
 
-pub fn test_erc20_contract(env: TestEnvironmentHandle, code: &CodeHash<Token>) {
+pub fn test_erc20_contract(env: TestEnvironmentHandle, code: &ContractHash<Token>) {
     let code = *code;
 
     let result = env.transact(|tx| {

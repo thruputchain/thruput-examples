@@ -155,11 +155,11 @@ pub fn setup() -> TestEnvironmentHandle {
 /// registered exactly once here.
 pub fn setup_with_hash() -> (
     TestEnvironmentHandle,
-    CodeHash<StellarAccountInitializerClient>,
+    ContractHash<StellarAccountInitializerClient>,
 ) {
     let env = TestEnvironment::no_cost();
     let account = stellar_account::register_mock_contract(&env);
-    let account_hash = CodeHash::of_mock(&account);
+    let account_hash = ContractHash::of_mock(&account);
     account.deploy_contract_to(&ACCOUNT);
     erc20::register_mock_contract(&env).deploy_contract_to(&TOKEN);
 

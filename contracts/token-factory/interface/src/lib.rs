@@ -24,7 +24,7 @@ pub use factory::{
 mod token;
 pub use token::{StandardTokenInitializer, StandardTokenInitializerClient};
 
-use thruput_sdk::{Address, CodeHash, DeployNonce};
+use thruput_sdk::{Address, ContractHash, DeployNonce};
 
 /// The interfaces of a factory-created token: the factory initializes it, and holders use it as
 /// an ERC20 token with metadata.
@@ -51,7 +51,7 @@ pub fn predicted_token(
     factory: &ContractAddress,
     creator: &ContractAddress,
     nonce: &SHA256Hash,
-    token_code: &CodeHash<StandardTokenClients>,
+    token_code: &ContractHash<StandardTokenClients>,
 ) -> Address<StandardTokenClients> {
     token_code.deploy_address_for(factory, &deployment_nonce(creator, nonce))
 }

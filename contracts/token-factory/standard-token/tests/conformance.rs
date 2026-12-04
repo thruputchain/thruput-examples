@@ -21,7 +21,7 @@ type Token = (
 
 fn setup() -> (TestEnvironmentHandle, Address<Token>) {
     let env = TestEnvironment::no_cost();
-    let code = CodeHash::<Token>::of_mock(&register_mock_contract(&env));
+    let code = ContractHash::<Token>::of_mock(&register_mock_contract(&env));
     let deployed = env.transact(|tx| {
         tx.call(&DEPLOYER)
             .run(|| code.deploy(&DeployNonce::new(SHA256Hash::new([0x77; 32]))))

@@ -10,24 +10,24 @@ static CROSS_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("
 /// Returns (env, fib_hash, cross_call_hash).
 fn setup() -> (
     TestEnvironmentHandle,
-    CodeHash<FibonacciClient>,
-    CodeHash<CrossCallClient>,
+    ContractHash<FibonacciClient>,
+    ContractHash<CrossCallClient>,
 ) {
     let env = TestEnvironment::no_cost();
 
     let fib_contract = fibonacci::register_mock_contract(&env);
-    let fib_hash = CodeHash::of_mock(&fib_contract);
+    let fib_hash = ContractHash::of_mock(&fib_contract);
 
     let cross_contract = cross_call::register_mock_contract(&env);
-    let cross_hash = CodeHash::of_mock(&cross_contract);
+    let cross_hash = ContractHash::of_mock(&cross_contract);
 
     (env, fib_hash, cross_hash)
 }
 
 /// Deploy both contracts and return their addresses.
 fn deploy_both(
-    fib_hash: &CodeHash<FibonacciClient>,
-    cross_hash: &CodeHash<CrossCallClient>,
+    fib_hash: &ContractHash<FibonacciClient>,
+    cross_hash: &ContractHash<CrossCallClient>,
 ) -> (Address<FibonacciClient>, Address<CrossCallClient>) {
     (fib_hash.deploy(&FIB_NONCE), cross_hash.deploy(&CROSS_NONCE))
 }
