@@ -1,0 +1,21 @@
+[package]
+name = "hash-payment-contract"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "hash_payment_contract"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+
+[features]
+entrypoints = []
+
+[dependencies]
+thruput-sdk = { version = "=0.67.0", default-features = false }
+
+[package.metadata.thruput]
+initial_memory_bytes = 4718592
+
+[workspace]
