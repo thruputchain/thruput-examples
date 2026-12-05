@@ -31,6 +31,7 @@ members = [
     "contracts/swap/*",
     "contracts/token-factory/*",
     "contracts/waitlist/*",
+    "contracts/hunch/*",
     "contracts/swap/bench/clvr-bench",
 ]
 
@@ -91,3 +92,8 @@ opt-level = "s"
 
 [profile.release.package.payment-change]
 opt-level = "z"
+
+# Hunch's contract is 65,828 bytes of code at opt-level 3, just over the 64 KiB cap, and 46 KiB
+# optimized for size.
+[profile.release.package.hunch]
+opt-level = "s"
