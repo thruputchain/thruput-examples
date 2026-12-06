@@ -30,7 +30,7 @@ or npm:
 cargo test -p orbit --locked
 ```
 
-Expected: **26 tests pass**, and one RV32 test is ignored. The physics keeps a
+Expected: **27 tests pass**, and one RV32 test is ignored. The physics keeps a
 circular orbit within a percent of its radius for a hundred orbits, and drops,
 throws out and collides satellites as it should. In the contract, a launch is
 placed in the next tick, and the sky is exactly what the physics computes.
@@ -151,13 +151,14 @@ the remainder stays in the pot.
 
 ## Gas
 
-From the RV32 test (`thruput test`, SDK 0.64.0, CLI 0.48.1):
+From the RV32 test (`thruput test`, SDK 0.64.0, CLI 0.48.1), with a full sky
+whose 32 satellites each have their own owner, the most a crank pays:
 
 | Call | Gas |
 | --- | ---: |
-| Crank: 1 tick of a full sky | 1.76M |
-| Crank: a full sky placed, then 8 ticks | 11.1M |
-| Crank: 8 ticks of a full sky, every satellite pushed in each | 30.9M |
+| Crank: 1 tick of a full sky | 1.78M |
+| Crank: a full sky placed, then 8 ticks | 11.0M |
+| Crank: 8 ticks of a full sky, every satellite pushed in each | 30.7M |
 | Push | 336k |
 | Launch | 126k |
 | Claim | 85k |

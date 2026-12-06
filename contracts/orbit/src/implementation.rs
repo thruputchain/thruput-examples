@@ -424,12 +424,14 @@ impl Orbit {
     /// with nothing written. Its sender can send it again once a satellite is lost.
     pub fn launch(&mut self, body: Body) -> u64 {
         let config = self.started();
-        let reach = |c: i64| c.abs() <= LAUNCH_MAX;
+        // `unsigned_abs`, not `abs`: `i64::MIN.abs()` overflows, and on a chain it wraps to a
+        // negative number that would pass these checks.
+        let within = |c: i64, limit: i64| c.unsigned_abs() <= limit as u64;
         ensure(
-            reach(body.x)
-                && reach(body.y)
-                && body.vx.abs() <= MAX_LAUNCH_SPEED
-                && body.vy.abs() <= MAX_LAUNCH_SPEED,
+            within(body.x, LAUNCH_MAX)
+                && within(body.y, LAUNCH_MAX)
+                && within(body.vx, MAX_LAUNCH_SPEED)
+                && within(body.vy, MAX_LAUNCH_SPEED),
             OrbitError::InvalidLaunch,
         );
         // Within LAUNCH_MAX in each axis, each square is under 2^58.

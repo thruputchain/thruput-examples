@@ -112,7 +112,7 @@ pub fn gravity(x: i64, y: i64) -> (i64, i64) {
 
 /// Where a satellite stands relative to the world: inside it, or lost.
 pub fn fate(body: &Body) -> Option<Fate> {
-    if body.x.abs() > EDGE || body.y.abs() > EDGE {
+    if body.x.unsigned_abs() > EDGE as u64 || body.y.unsigned_abs() > EDGE as u64 {
         return Some(Fate::Escaped);
     }
     // Within the edge, each square is at most 2^60.
@@ -123,11 +123,12 @@ pub fn fate(body: &Body) -> Option<Fate> {
     None
 }
 
-/// Whether two satellites are close enough to have collided.
+/// Whether two satellites are close enough to have collided. Both must be inside the world, as
+/// [`fate`] judges it, so that the differences of their positions fit.
 pub fn collide(a: &Body, b: &Body) -> bool {
     let (dx, dy) = (a.x - b.x, a.y - b.y);
     // A cheap test first: most pairs are far apart in one axis.
-    if dx.abs() >= COLLISION || dy.abs() >= COLLISION {
+    if dx.unsigned_abs() >= COLLISION as u64 || dy.unsigned_abs() >= COLLISION as u64 {
         return false;
     }
     dx * dx + dy * dy < COLLISION * COLLISION

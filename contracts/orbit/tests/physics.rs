@@ -102,6 +102,24 @@ fn gravity_fits_its_integers_across_the_world() {
     }
 }
 
+// A satellite past the edge has escaped, however far past: even at the most negative position,
+// whose absolute value does not fit an `i64`.
+#[test]
+fn a_satellite_past_the_edge_has_escaped() {
+    for (x, y) in [
+        (EDGE + 1, 0),
+        (0, -EDGE - 1),
+        (i64::MIN, 0),
+        (0, i64::MIN),
+        (i64::MAX, 0),
+    ] {
+        let body = Body { x, y, vx: 0, vy: 0 };
+        assert_eq!(fate(&body), Some(Fate::Escaped), "({x}, {y})");
+    }
+    assert_eq!(fate(&circular(EDGE)), None);
+    assert_eq!(fate(&circular(STAR - 1)), Some(Fate::Fell));
+}
+
 // A circular orbit at a quarter of the edge takes 64 ticks. Left alone for a hundred orbits, it
 // stays within a percent of its radius.
 #[test]

@@ -474,6 +474,28 @@ fn bad_terms_launches_and_pushes_are_refused() {
         vy: -MAX_LAUNCH_SPEED - 1,
         ..circular(LAUNCH_MIN)
     });
+    // The most negative integers have no absolute value in their own type: `i64::MIN.abs()`
+    // overflows, and wraps to a negative number on a chain.
+    for body in [
+        Body {
+            vx: i64::MIN,
+            ..circular(LAUNCH_MIN)
+        },
+        Body {
+            vy: i64::MIN,
+            ..circular(LAUNCH_MIN)
+        },
+        Body {
+            x: i64::MIN,
+            ..circular(LAUNCH_MIN)
+        },
+        Body {
+            y: i64::MIN,
+            ..circular(LAUNCH_MIN)
+        },
+    ] {
+        launch(body);
+    }
 
     for (dx, dy) in [
         (0, 0),

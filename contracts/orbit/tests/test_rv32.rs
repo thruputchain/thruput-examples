@@ -7,23 +7,28 @@
 mod common;
 
 use common::*;
-use orbit::physics::MAX_SATELLITES;
+use orbit::physics::{Body, MAX_SATELLITES};
 use orbit::*;
 
-const PLAYERS: [&str; 4] = ["alice", "bob", "carol", "dave"];
+// A full sky with a different owner for each satellite: the most owners a crank pays.
+fn owners() -> Vec<String> {
+    names("owner", MAX_SATELLITES)
+}
 
 // What each call spent, by name.
 type Gas = [(&'static str, u64); 6];
 
-// Queue a full sky, and let it wait so that one crank places it and integrates as many ticks as a
+// Queue a full sky, each satellite with its own owner, and let it wait so that one crank places it and integrates as many ticks as a
 // crank does. Then push every satellite in every tick the next crank integrates, and crank those,
 // and then one more tick. Then push, launch and claim. Return the sky and the gas each call spent.
 fn heaviest(code: Code) -> ([Option<Satellite>; MAX_SATELLITES], Gas) {
-    let f = Fixture::with(Storage::Free, code, &PLAYERS);
+    let owners = owners();
+    let players: Vec<&str> = owners.iter().map(String::as_str).collect();
+    let f = Fixture::with(Storage::Free, code, &players);
     f.at(0, 5);
     let launches = (0..MAX_SATELLITES)
         .map(|i| {
-            f.pending(PLAYERS[i % PLAYERS.len()], move |c| {
+            f.pending(players[i], move |c| {
                 c.launch(ring(i));
             })
         })
@@ -32,7 +37,7 @@ fn heaviest(code: Code) -> ([Option<Satellite>; MAX_SATELLITES], Gas) {
 
     let placed = MAX_TICKS_PER_CRANK;
     f.at(placed, 0);
-    let quiet = f.gas("alice", |c| {
+    let quiet = f.gas("owner-0", |c| {
         assert_eq!(c.crank(), placed);
     });
     f.next();
@@ -43,7 +48,7 @@ fn heaviest(code: Code) -> ([Option<Satellite>; MAX_SATELLITES], Gas) {
         f.at(tick, 2);
         let pushes = (0..MAX_SATELLITES)
             .map(|slot| {
-                f.pending(PLAYERS[slot % PLAYERS.len()], move |c| {
+                f.pending(players[slot], move |c| {
                     c.push(slot as u32, slot as u32 + 1, 3, -2);
                 })
             })
@@ -51,7 +56,7 @@ fn heaviest(code: Code) -> ([Option<Satellite>; MAX_SATELLITES], Gas) {
         assert_eq!(admitted(&commit_all(pushes)), MAX_SATELLITES);
     }
     f.at(placed + RING, 0);
-    let busy = f.gas("alice", |c| {
+    let busy = f.gas("owner-0", |c| {
         assert_eq!(c.crank(), placed + RING);
     });
     f.next();
@@ -59,24 +64,33 @@ fn heaviest(code: Code) -> ([Option<Satellite>; MAX_SATELLITES], Gas) {
 
     // The steady state: a crank in every tick, with nobody pushing.
     f.at(placed + RING + 1, 0);
-    let steady = f.gas("alice", |c| {
+    let steady = f.gas("owner-0", |c| {
         assert_eq!(c.crank(), placed + RING + 1);
     });
     f.next();
 
-    let push = f.gas("bob", |c| {
+    let push = f.gas("owner-1", |c| {
         c.push(5, 6, 300, -200);
     });
     f.next();
     // A full sky turns away a launch when the block is packed, so measure one in an empty
     // world: what a launch does does not depend on how full the sky is.
-    let fresh = Fixture::with(Storage::Free, code, &PLAYERS);
+    let fresh = Fixture::with(Storage::Free, code, &players);
     fresh.at(0, 5);
-    let launch = fresh.gas("carol", |c| {
+    let launch = fresh.gas("owner-2", |c| {
         c.launch(ring(3));
     });
+    // The guest, where overflow wraps, refuses a launch whose speed has no absolute value in an
+    // `i64`, as the native build does.
+    fresh.refused("owner-2", OrbitError::InvalidLaunch, |c| {
+        c.try_launch(Body {
+            vx: i64::MIN,
+            ..ring(3)
+        })
+        .unwrap_err()
+    });
 
-    let claim = f.gas("dave", |c| {
+    let claim = f.gas("owner-3", |c| {
         c.claim();
     });
     f.next();
