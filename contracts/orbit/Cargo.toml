@@ -1,0 +1,31 @@
+[package]
+name = "orbit"
+version = "0.1.0"
+description = "A shared orbital sandbox: the chain integrates the physics, and pushes on one satellite in one tick add up"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "orbit"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if = { workspace = true }
+
+[dev-dependencies]
+orbit = { path = ".", features = ["dev"] }

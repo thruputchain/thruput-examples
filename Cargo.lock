@@ -2161,6 +2161,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbit"
+version = "0.1.0"
+dependencies = [
+ "orbit",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "palette"
 version = "0.7.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
