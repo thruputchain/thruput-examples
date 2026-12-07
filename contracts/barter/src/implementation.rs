@@ -139,10 +139,14 @@ pub struct Claimed {
     pub lot: Lot,
 }
 
+/// How many data items one trader stores: a lot, a ranking, and the record of whose lot they
+/// get. See [`bond_needed`].
+pub const ITEMS_PER_TRADER: i128 = 3;
+
 /// How many bonds' worth of native tokens a round must hold when it starts.
 ///
-/// The round's own storage is four items (its terms, seats, outcome and queue), each less than a
-/// third of a bond: under two bonds. The rest is room for claims. A claim deletes its trader's
+/// The round's own storage is four items (its terms, seats, outcome and queue), each no larger
+/// than a full ranking, so each costs at most `bond / ITEMS_PER_TRADER`: under two bonds. The rest is room for claims. A claim deletes its trader's
 /// entries, but their deposits come back only when it commits, so the bond it refunds comes out
 /// of tokens the round already holds. The bonds traders paid are spent on their own entries, so a
 /// block's claims refund out of this reserve: about six of them. A claim the reserve cannot cover
@@ -155,13 +159,13 @@ pub fn reserve_needed(bond: i128) -> i128 {
     bond.saturating_mul(RESERVE_BONDS)
 }
 
-/// The bond that pays for one trader's storage: their lot, their ranking, and the record of whose
-/// lot they get.
+/// The bond that pays for one trader's storage: [`ITEMS_PER_TRADER`] items, each priced as the
+/// largest of them.
 ///
-/// `item` is the network's price of the largest of the three, a full ranking: a data item of
+/// `item` is the network's price of that largest item, a full ranking: a data item of
 /// [`MAX_WANTS`] addresses and a length, 260 bytes.
 pub fn bond_needed(item: i128) -> i128 {
-    3 * item
+    ITEMS_PER_TRADER * item
 }
 
 /// One round of many-way barter.
@@ -209,7 +213,7 @@ impl Barter {
             .or_throw(BarterError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn valid_terms(terms: &Terms) -> bool {
         get_block_timepoint() < terms.listing_end
             && terms.listing_end <= terms.ranking_end
             && terms.ranking_end < terms.trade_by
@@ -218,13 +222,13 @@ impl Barter {
             && terms.bond >= 0
     }
 
-    fn settled(&self) -> Option<Outcome> {
+    fn outcome_if_traded(&self) -> Option<Outcome> {
         self.outcome.try_get().none_if_missing()
     }
 
     // Everyone who listed, sorted, so that a ranking's addresses can be found by binary search.
-    // One allocation, sized from the seats taken.
-    fn read_traders(&mut self, max_traders: u32) -> Vec<ContractAddress> {
+    // Drains the queue. One allocation, sized from the seats taken.
+    fn drain_traders(&mut self, max_traders: u32) -> Vec<ContractAddress> {
         let listed = i128::from(max_traders) - self.seats.get();
         let mut traders = Vec::with_capacity(listed as usize);
         while let Some(trader) = self.traders.try_consume().none_if_missing() {
@@ -271,7 +275,7 @@ impl Barter {
             self.round.try_get().none_if_missing().is_none(),
             BarterError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), BarterError::InvalidTerms);
+        ensure(Self::valid_terms(&terms), BarterError::InvalidTerms);
         ensure(
             ERC20Client::new(&ADDRESS_NATIVE_TOKEN).get_balance_of(&get_current_address())
                 >= reserve_needed(terms.bond),
@@ -375,15 +379,18 @@ impl Barter {
         let now = get_block_timepoint();
         ensure(now >= terms.ranking_end, BarterError::RankingOpen);
         ensure(now < terms.trade_by, BarterError::TradingClosed);
-        ensure(self.settled().is_none(), BarterError::AlreadyTraded);
+        ensure(
+            self.outcome_if_traded().is_none(),
+            BarterError::AlreadyTraded,
+        );
 
-        let traders = self.read_traders(terms.max_traders);
+        let traders = self.drain_traders(terms.max_traders);
         let rankings = self.read_rankings(&traders);
         let gets = cycles::top_trading_cycles(&rankings);
 
         let mut moved = 0;
-        for (trader, &from) in traders.iter().zip(&gets) {
-            let from = &traders[from as usize];
+        for (trader, &from_index) in traders.iter().zip(&gets) {
+            let from = &traders[from_index as usize];
             self.gets.at_mut(trader).set(from);
             if from != trader {
                 moved += 1;
@@ -415,7 +422,7 @@ impl Barter {
         // block both find what they delete, but the second conflicts and cannot commit, and in any
         // later block it is gone. (A plain delete would not do: two deletes of one key do not
         // conflict.) What is deleted is whatever entitles this trader, and nobody else, to a lot.
-        let (from, lot) = match self.settled() {
+        let (from, lot) = match self.outcome_if_traded() {
             // After the trade, the trader's record of whose lot they get. Only claims for this
             // trader read it, and no other record names the same lot, so the lot needs no lock of
             // its own.
@@ -492,6 +499,6 @@ impl Barter {
 
     /// What the trade did, once it has happened.
     pub fn outcome(&self) -> Option<Outcome> {
-        self.settled()
+        self.outcome_if_traded()
     }
 }

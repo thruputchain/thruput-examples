@@ -91,7 +91,9 @@ fn the_largest_trade_fits_the_guest_rv32() {
     }
     env.advance_block();
     for (i, trader) in traders.iter().enumerate() {
-        let wants: Wants = (1..=8).map(|step| traders[(i + step) % n]).collect();
+        let wants: Wants = (1..=cycles::MAX_WANTS)
+            .map(|step| traders[(i + step) % n])
+            .collect();
         run(&env, trader, || {
             BarterClient::new(&barter).rank(wants.clone())
         });

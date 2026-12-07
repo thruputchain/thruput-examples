@@ -44,8 +44,8 @@ pub fn top_trading_cycles(rankings: &[Ranking]) -> Vec<u16> {
 
     // `gets[i]` stays NOBODY while trader `i` is still on the table.
     let mut gets = vec![NOBODY; n];
-    // How far down its ranking each trader's pointer has moved.
-    let mut next = vec![0u8; n];
+    // Each trader's cursor: how far down its ranking its pointer has moved.
+    let mut cursors = vec![0u8; n];
     // The pointers followed so far, and whether each trader is on that path.
     let mut path: Vec<u16> = Vec::with_capacity(n);
     let mut on_path = vec![false; n];
@@ -58,7 +58,7 @@ pub fn top_trading_cycles(rankings: &[Ranking]) -> Vec<u16> {
         on_path[start] = true;
 
         while let Some(&last) = path.last() {
-            let to = points_at(rankings, &mut next, &gets, last);
+            let to = points_at(rankings, &mut cursors, &gets, last);
             if !on_path[to as usize] {
                 path.push(to);
                 on_path[to as usize] = true;
@@ -86,17 +86,17 @@ pub fn top_trading_cycles(rankings: &[Ranking]) -> Vec<u16> {
 }
 
 // The trader whose lot `trader` wants most of those still on the table, or `trader` itself.
-fn points_at(rankings: &[Ranking], next: &mut [u8], gets: &[u16], trader: u16) -> u16 {
+fn points_at(rankings: &[Ranking], cursors: &mut [u8], gets: &[u16], trader: u16) -> u16 {
     let i = trader as usize;
-    while (next[i] as usize) < MAX_WANTS {
-        let wanted = rankings[i][next[i] as usize];
+    while (cursors[i] as usize) < MAX_WANTS {
+        let wanted = rankings[i][cursors[i] as usize];
         if wanted == NOBODY {
             break;
         }
         if gets[wanted as usize] == NOBODY {
             return wanted;
         }
-        next[i] += 1;
+        cursors[i] += 1;
     }
     trader
 }

@@ -230,6 +230,19 @@ impl Fixture {
             .map(|good| self.balance(good.address(), holder))
             .collect()
     }
+
+    // What the round's contract holds of each good.
+    fn round_holds(&self) -> Vec<i128> {
+        let barter = self.barter;
+        self.goods
+            .iter()
+            .map(|good| {
+                let good = *good;
+                self.call("viewer", move |_| good.client().get_balance_of(&barter))
+                    .assert_return_as::<i128>()
+            })
+            .collect()
+    }
 }
 
 // The network's price of the largest entry a trader stores, a full ranking: a length and
@@ -296,22 +309,7 @@ fn three_traders_swap_round_a_cycle() {
     assert_eq!(f.holds("alice"), [HOLDING - 10, HOLDING + 20, HOLDING]);
     assert_eq!(f.holds("bob"), [HOLDING, HOLDING - 20, HOLDING + 30]);
     assert_eq!(f.holds("carol"), [HOLDING + 10, HOLDING, HOLDING - 30]);
-    let barter = f.barter;
-    assert_eq!(f.holds_contract(&barter), [0, 0, 0]);
-}
-
-impl Fixture {
-    fn holds_contract(&self, holder: &ContractAddress) -> Vec<i128> {
-        let holder = *holder;
-        self.goods
-            .iter()
-            .map(|good| {
-                let good = *good;
-                self.call("viewer", move |_| good.client().get_balance_of(&holder))
-                    .assert_return_as::<i128>()
-            })
-            .collect()
-    }
+    assert_eq!(f.round_holds(), [0, 0, 0]);
 }
 
 // Nobody leaves with less than they brought. Alice and Bob each want the other's lot most, and
@@ -449,12 +447,14 @@ fn a_crowd_lists_ranks_and_claims_without_conflict_in_any_order() {
 // many as it has seats for. The rest cannot commit, and a later listing is refused.
 #[test]
 fn listings_past_the_last_seat_cannot_commit() {
-    let traders = names("trader", 8);
-    let f = Fixture::new(&traders, 1, 5);
+    let seats = 5;
+    let attempts = 7;
+    let traders = names("trader", attempts + 1);
+    let f = Fixture::new(&traders, 1, seats as u32);
     let good = f.goods[0];
     let mut pending: Vec<_> = traders
         .iter()
-        .take(7)
+        .take(attempts)
         .map(|t| {
             f.pending(t, move |c| {
                 c.list(Lot {
@@ -473,7 +473,7 @@ fn listings_past_the_last_seat_cannot_commit() {
         .iter()
         .filter(|r| **r == TryCommitResult::Ok)
         .count();
-    assert_eq!(landed, 5);
+    assert_eq!(landed, seats);
     for result in results.into_iter().filter(|r| *r != TryCommitResult::Ok) {
         assert_eq!(conflicts(result), vec![DbConflictCode::BoundsExceeded]);
     }
@@ -484,7 +484,7 @@ fn listings_past_the_last_seat_cannot_commit() {
             .assert_return_as::<u32>(),
         0
     );
-    f.refused("trader-7", BarterError::RoundFull, |c| {
+    f.refused(&traders[attempts], BarterError::RoundFull, |c| {
         c.try_list(Lot {
             token: good,
             amount: 1,
