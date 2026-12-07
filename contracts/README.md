@@ -53,7 +53,8 @@ README gives its crates in reading order.
 | [Permit](permit/README.md) | Approve a token spend with an off-chain signature | |
 | [Stellar account](stellar-account/README.md) | Weighted Ed25519 and ML-DSA-65 signers and thresholds | |
 | [Waitlist](waitlist/README.md) | A fee steered by a backlog, shared by concurrent callers | |
-| [Hunch](hunch/README.md) | A survey that finds the surprisingly popular answer, and pays honest answers with Bayesian Truth Serum; a grant released by its verdict | |
+| [Canary](canary/README.md) | Bounties on discrete logarithms, on curves the contract checks, and an account that drops its Ed25519 key for an ML-DSA-65 one when a curve falls | |
+| [Hunch](hunch/README.md) | A survey that finds the surprisingly popular answer, and pays honest answers | |
 | [Speedex](speedex/README.md) | Multi-asset batch exchange and clearing (research) | Benchmarks |
 
 Swap and Speedex include benchmarks. They are in each project's `bench/` folder,
