@@ -27,6 +27,7 @@ members = [
     "contracts/voting",
     "contracts/erc20/integration-test",
     "contracts/commitments/*",
+    "contracts/fhe/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",
@@ -61,6 +62,7 @@ thruput-signed-op = { version = "=0.1.79" }
 
 # from thruput-tools:
 thruput-json-rpc-client = { version = "=0.48.1" }
+thruput-client = { version = "=0.48.1" }
 thruput-json-rpc-types = { version = "=0.48.1" }
 thruput-cli = { package = "thruput", version = "=0.48.1" }
 thruput-signing = { version = "=0.48.1" }
@@ -97,3 +99,10 @@ opt-level = "z"
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
 opt-level = "s"
+
+# The FHE example's tests evaluate hundreds of bootstrapped gates natively; unoptimized, each
+# takes seconds.
+[profile.dev.package.fhe-core]
+opt-level = 3
+[profile.dev.package.fhe-client]
+opt-level = 3

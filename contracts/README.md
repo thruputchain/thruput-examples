@@ -55,6 +55,7 @@ README gives its crates in reading order.
 | [Waitlist](waitlist/README.md) | A fee steered by a backlog, shared by concurrent callers | |
 | [Canary](canary/README.md) | Bounties on discrete logarithms, on curves the contract checks, and an account that drops its Ed25519 key for an ML-DSA-65 one when a curve falls | |
 | [Speedex](speedex/README.md) | Multi-asset batch exchange and clearing (research) | Benchmarks |
+| [FHE](fhe/README.md) | Compute on encrypted bits: bootstrapped gates (TFHE/FHEW) spread over transactions (research) | |
 
 Swap and Speedex include benchmarks. They are in each project's `bench/` folder,
 and the project README tells how to run them and read the results.
