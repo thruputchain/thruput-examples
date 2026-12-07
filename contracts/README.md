@@ -36,7 +36,7 @@ These combine several concepts. Read a basic example first.
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
-| [Vouch](vouch/README.md) | A web of trust whose members a maximum flow admits, run on chain over the whole web; fakes held to what their vouchers can pass on |
+| [Vouch](vouch/README.md) | A max-flow trust metric over who vouches for whom, run on chain |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
 apps run on these contracts.

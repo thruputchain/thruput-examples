@@ -87,8 +87,8 @@ pub struct Web {
     levels: Vec<u8>,
     // Indices into `members`, in the order of their addresses, to look a name up by binary search.
     sorted: Vec<u16>,
-    // The vouches, grouped by voucher: voucher `i`'s are `first[i]..first[i + 1]`.
-    first: Vec<u16>,
+    // The vouches, grouped by voucher: voucher `i`'s are `from_first[i]..from_first[i + 1]`.
+    from_first: Vec<u16>,
     // Each vouch's voucher, and the member it names.
     from: Vec<u16>,
     to: Vec<u16>,
@@ -107,7 +107,7 @@ impl Web {
             members: Vec::with_capacity(MAX_MEMBERS),
             levels: Vec::with_capacity(MAX_MEMBERS),
             sorted: Vec::with_capacity(MAX_MEMBERS),
-            first: Vec::with_capacity(MAX_VOUCHERS + 1),
+            from_first: Vec::with_capacity(MAX_VOUCHERS + 1),
             from: Vec::with_capacity(MAX_EDGES),
             to: Vec::with_capacity(MAX_EDGES),
         };
@@ -117,7 +117,7 @@ impl Web {
         // of the last level.
         let mut voucher = 0;
         while voucher < web.members.len() && usize::from(web.levels[voucher]) < LEVELS - 1 {
-            web.first.push(web.from.len() as u16);
+            web.from_first.push(web.from.len() as u16);
             let (address, level) = (web.members[voucher], web.levels[voucher]);
             for named in vouches_of(&address).unwrap_or_default() {
                 let to = match web.find(&named) {
@@ -131,7 +131,7 @@ impl Web {
             }
             voucher += 1;
         }
-        web.first.push(web.from.len() as u16);
+        web.from_first.push(web.from.len() as u16);
         web
     }
 
@@ -190,8 +190,8 @@ impl Web {
     }
 
     fn vouches_by(&self, member: usize) -> core::ops::Range<usize> {
-        if member + 1 < self.first.len() {
-            usize::from(self.first[member])..usize::from(self.first[member + 1])
+        if member + 1 < self.from_first.len() {
+            usize::from(self.from_first[member])..usize::from(self.from_first[member + 1])
         } else {
             0..0
         }

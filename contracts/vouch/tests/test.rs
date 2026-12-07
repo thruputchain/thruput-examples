@@ -431,7 +431,7 @@ fn a_vouch_names_others_once_each() {
 //
 // Once the seed stops vouching for Mallory, the next tally admits neither her nor her fakes.
 #[test]
-fn fakes_get_no_more_than_their_voucher_can_pass_on() {
+fn one_voucher_limits_the_fakes_it_lets_in() {
     let f = Fixture::new([40, 6, 3, 1]);
     f.vouch("seed", &["alice", "bob", "mallory"]);
     f.vouch("alice", &["carol", "dave"]);
@@ -444,13 +444,16 @@ fn fakes_get_no_more_than_their_voucher_can_pass_on() {
     }
     f.env.advance_block();
 
-    // The seed, five real members, Mallory, and five fakes.
+    // The seed, four real members, Mallory, and five fakes.
     assert_eq!(f.tally().members, 1 + 4 + 1 + 5);
     f.env.advance_block();
     for real in ["seed", "alice", "bob", "carol", "dave", "mallory"] {
         assert!(f.is_member(real), "{real}");
     }
-    let admitted: Vec<String> = (0..1_203).map(fake).filter(|f_| f.is_member(f_)).collect();
+    let admitted: Vec<String> = (0..1_203)
+        .map(fake)
+        .filter(|name| f.is_member(name))
+        .collect();
     assert_eq!(admitted.len(), 5);
     for fake in &admitted {
         assert_eq!(f.claim(fake), STIPEND);

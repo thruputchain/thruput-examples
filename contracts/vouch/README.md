@@ -49,6 +49,9 @@ cargo test -p vouch --locked
 ```
 
 Expected: **20 tests pass**, in two files, and two RV32 tests are ignored.
+Expected exceptions can appear in the output; the final result is what
+determines success.
+
 [`tests/web.rs`](tests/web.rs) runs the metric on its own, mostly against
 simple, independent versions over thousands of random webs. The web it finds is
 what a plain breadth-first search finds, and it never holds more than 259
@@ -56,15 +59,17 @@ members. The flow it finds is as large as a plain augmenting-path search finds,
 and the members it admits can all be sent trust at once. Another vouch never
 admits fewer. Over 3,000 random attacks, fakes are never admitted past what
 their real vouchers can pass on, and never cost real members more places than
-they take; a swarm behind one member takes exactly what that member can pass
-on, and a fake can take a real member's place. [`tests/test.rs`](tests/test.rs) runs the contract. A tally admits
-everyone trust reaches. A vouch counts from the next tally, and a tally lands
-beside a vouch in its block. There is one tally an epoch, and epochs never run
-out, however short they are. There is one claim a tally. A swarm of 1,203 fakes behind one member at level 1 gets five in. A claim
-waits for funds. The largest web vouches in one block and claims in one block,
-in either order, under the network's storage prices, and the vouch fees pay
-for what it stores. The terms are checked once. Expected exceptions can appear
-in the output; the final result is what determines success.
+they take. A swarm behind one member takes exactly what that member can pass
+on, and a fake can take a real member's place.
+
+[`tests/test.rs`](tests/test.rs) runs the contract. A tally admits everyone
+trust reaches. A vouch counts from the next tally, and a tally lands beside a
+vouch in its block. There is one tally an epoch, and epochs never run out,
+however short they are. There is one claim a tally. A swarm of 1,203 fakes
+behind one member at level 1 gets five in. A claim waits for funds. The largest
+web vouches in one block and claims in one block, in either order, under the
+network's storage prices, and the vouch fees pay for what it stores. The terms
+are checked once.
 
 With the CLI installed, build the two RV32 artifacts the guest tests load, and
 run them:
@@ -91,8 +96,8 @@ for each member admitted: a search, and a write of their membership.
 Memory, not gas, is what bounds the web. A tally allocates each of its arrays
 once, and never grows one, so the largest web is the most memory a tally can
 take: about 60 bytes a member. At six vouches and four levels, the largest web
-leaves 8 to 12 KiB of the guest's 64 KiB free. At seven vouches, 400 members, it leaves
-less than 4 KiB; at eight, 585 members, the tally runs out of memory.
+leaves 8 to 12 KiB of the guest's 64 KiB free. At seven vouches, 400 members,
+it leaves less than 4 KiB; at eight, 585 members, the tally runs out of memory.
 
 ## How a tally admits
 
@@ -131,8 +136,8 @@ The metric, in [`web.rs`](src/web.rs):
 
 With capacities `[40, 6, 3, 1]`, Mallory, at level 1, vouches for three fakes,
 and each fake vouches for six more: 1,203 in all, of which the 21 nearest are
-within the web's reach. Mallory can pass on 5. The tally admits Mallory and five fakes, and
-every real member.
+within the web's reach. Mallory can pass on 5. The tally admits Mallory and
+five fakes, and every real member.
 
 ## Why it holds up
 

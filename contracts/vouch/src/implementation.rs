@@ -162,7 +162,7 @@ impl Vouch {
             .or_throw(VouchError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn valid_terms(terms: &Terms) -> bool {
         let here = get_current_address();
         web::valid(&terms.capacities)
             && terms.epoch > TimeSpan::ZERO
@@ -212,7 +212,7 @@ impl Vouch {
             self.community.try_get().none_if_missing().is_none(),
             VouchError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), VouchError::InvalidTerms);
+        ensure(Self::valid_terms(&terms), VouchError::InvalidTerms);
         self.community.set_exclusive(&Community {
             seed: get_caller(),
             start: get_block_timepoint(),
@@ -261,16 +261,13 @@ impl Vouch {
         let admitted = web.admit(&community.terms.capacities);
 
         let mut members = 0;
-        for ((member, &level), _) in web
-            .members()
-            .iter()
-            .zip(web.levels())
-            .zip(&admitted)
-            .filter(|(_, admitted)| **admitted)
-        {
+        for (i, member) in web.members().iter().enumerate() {
+            if !admitted[i] {
+                continue;
+            }
             self.members.at_mut(member).set(&Membership {
                 epoch,
-                level: u32::from(level),
+                level: u32::from(web.levels()[i]),
             });
             members += 1;
         }
