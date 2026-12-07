@@ -42,13 +42,13 @@
     "test:batching": "tsx --tsconfig apps/swap/tsconfig.json tests/e2e/batching.ts"
   },
   "dependencies": {
-    "@thruputchain/client": "0.30.0",
-    "@thruputchain/contract-spec": "0.21.0",
-    "@thruputchain/protocol": "0.21.0",
-    "@thruputchain/xdr": "0.21.0"
+    "@thruputchain/client": "0.31.0",
+    "@thruputchain/contract-spec": "0.22.0",
+    "@thruputchain/protocol": "0.22.0",
+    "@thruputchain/xdr": "0.22.0"
   },
   "devDependencies": {
-    "@thruputchain/testkit": "0.2.0",
+    "@thruputchain/testkit": "0.4.0",
     "@types/node": "26.6.5",
     "@types/ws": "8.18.2",
     "jsdom": "30.1.3",

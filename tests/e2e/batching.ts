@@ -21,6 +21,7 @@ import {
   toBase58,
   toHex0x,
   isThruputError,
+  isUnsupportedRpcValue,
   serializeSignedTransaction,
 } from "@thruputchain/client";
 import { DefaultWallet } from "@thruputchain/client/contracts";
@@ -433,8 +434,10 @@ try {
       error.context.lastStatus !== undefined &&
       "status" in error.context.lastStatus &&
       error.context.lastStatus.status === "retry" &&
+      !isUnsupportedRpcValue(error.context.lastStatus.error) &&
       error.context.lastStatus.error.source === "executor" &&
-      error.context.lastStatus.error.code === 3,
+      error.context.lastStatus.error.code === 3 &&
+      error.context.lastStatus.error.name === "nonDeterministicError",
   );
   console.log(
     "Transfer alone cannot commit with zero storage reserve",
