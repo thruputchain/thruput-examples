@@ -228,11 +228,11 @@ impl Beacon {
     }
 
     fn valid(terms: &Terms) -> bool {
-        let s = &terms.schedule;
-        *s.period > 0
-            && *s.commit_span > 0
-            && *s.reveal_span > 0
-            && s.delay > 0
+        let schedule = &terms.schedule;
+        *schedule.period > 0
+            && *schedule.commit_span > 0
+            && *schedule.reveal_span > 0
+            && schedule.delay > 0
             && terms.item_fee >= 0
             && terms.item_fee.checked_mul(POOL_ITEMS).is_some()
     }
@@ -394,18 +394,18 @@ impl Beacon {
     /// The first round whose reveal phase begins at `time` or later: the earliest a contract can
     /// use for randomness that must be unknown at `time`.
     pub fn first_round_revealing_after(&self, time: TimePoint) -> u64 {
-        let s = self.load().schedule;
+        let schedule = self.load().schedule;
         // Round r reveals from origin + r·period + commit_span: r ≥ (time - origin - commit_span)
         // / period, rounded up.
-        let start = s
+        let start = schedule
             .origin
-            .checked_add(s.commit_span)
+            .checked_add(schedule.commit_span)
             .or_throw(BeaconError::NoSuchRound);
         if time <= start {
             return 0;
         }
         let since = *time.duration_since(&start);
-        since.div_ceil(*s.period)
+        since.div_ceil(*schedule.period)
     }
 
     /// A round's entropy so far, as of this block's start.

@@ -100,7 +100,7 @@ fn a_proof_matches_the_reference() {
     let l = prime(&RSA.from_montgomery(&x), &y).unwrap();
     assert_eq!(l, 0x9913_e849_6689_5d24_f51d_7475_bbbf_1ef3);
     assert_eq!(
-        two_to_the(1000, l),
+        two_pow_mod(1000, l),
         0x48bf_3600_4cbe_967f_f616_cc42_5e1c_2510
     );
     assert_eq!(

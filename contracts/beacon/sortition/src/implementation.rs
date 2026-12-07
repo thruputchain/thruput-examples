@@ -1,7 +1,6 @@
 use crate::shuffle;
-use beacon::{BeaconClient, BeaconError};
+use beacon::{BeaconClient, BeaconError, vdf};
 use thruput_erc20_if::ERC20Client;
-use thruput_sdk::crypto::sha256;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::{Balance, Map, Value};
 use thruput_sdk::*;
@@ -117,21 +116,13 @@ pub const SHUFFLE_DOMAIN: &[u8] = b"thruput-examples/sortition/shuffle";
 
 /// A draw's id: SHA-256 of [`DRAW_DOMAIN`], the organizer's address and a label they choose.
 pub fn draw_id(organizer: &ContractAddress, label: &SHA256Hash) -> DrawId {
-    let mut bytes = [0u8; DRAW_DOMAIN.len() + 64];
-    bytes[..DRAW_DOMAIN.len()].copy_from_slice(DRAW_DOMAIN);
-    bytes[DRAW_DOMAIN.len()..][..32].copy_from_slice(organizer.as_ref());
-    bytes[DRAW_DOMAIN.len() + 32..].copy_from_slice(&**label);
-    sha256(&bytes)
+    vdf::sha256(&[DRAW_DOMAIN, organizer.as_ref(), &**label])
 }
 
 /// The seed of a draw's shuffle: SHA-256 of [`SHUFFLE_DOMAIN`], the draw's id and its round's
 /// randomness. Draws on one round shuffle independently.
 pub fn shuffle_seed(draw: &DrawId, randomness: &SHA256Hash) -> SHA256Hash {
-    let mut bytes = [0u8; SHUFFLE_DOMAIN.len() + 64];
-    bytes[..SHUFFLE_DOMAIN.len()].copy_from_slice(SHUFFLE_DOMAIN);
-    bytes[SHUFFLE_DOMAIN.len()..][..32].copy_from_slice(&**draw);
-    bytes[SHUFFLE_DOMAIN.len() + 32..].copy_from_slice(&**randomness);
-    sha256(&bytes)
+    vdf::sha256(&[SHUFFLE_DOMAIN, &**draw, &**randomness])
 }
 
 /// Draws by lot: an organizer enrolls candidates, and a round of the beacon picks which of them

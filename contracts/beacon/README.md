@@ -38,9 +38,10 @@ Expected: **36 tests pass**, and two RV32 tests are ignored.
 - **The VDF** (8): outputs and proofs match an independent implementation in
   Python's big integers, and wrong ones fail.
 - **The beacon** (14): a round runs from commitments to randomness. Each phase
-  takes only its own calls, and a commitment counts only in its own round. Forty contributors commit in one block and reveal
-  in another. Two provers finalize one round in one block, and both land. A
-  round nobody revealed in is void. Every caller pays for what they store.
+  takes only its own calls, and a commitment counts only in its own round.
+  Forty contributors commit in one block and reveal in another. Two provers
+  finalize one round in one block, and both land. A round nobody revealed in is
+  void. Every caller pays for what they store.
 - **Sortition** (12): the shuffle matches Ethereum's, and seats exactly as many
   as the draw has. Enrollment closes before the seed can be known, and a draw
   on a void round moves to a later one.
@@ -64,8 +65,8 @@ Here is one run with SDK 0.64.0 and CLI 0.48.1:
 | --- | ---: |
 | `commit` | 42,500 |
 | `reveal` | 125,000 |
-| `finalize`, over eight rounds | 40.7M to 42.8M |
-| Sortition `create` | 123,000 |
+| `finalize`, over eight rounds | 40.5M to 43.0M |
+| Sortition `create` | 124,000 |
 | Sortition `enroll`, 32 candidates | 1.42M |
 | Sortition `seat`, one lookup | 232,000 |
 

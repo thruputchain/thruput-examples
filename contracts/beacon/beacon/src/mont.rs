@@ -151,7 +151,7 @@ impl<const L: usize> Modulus<L> {
 
     /// `a^e·b^f`, for `a` and `b` in Montgomery form, in one pass over the bits of both exponents
     /// (Shamir's trick): a squaring a bit, and a multiplication by `a`, `b` or `a·b`.
-    pub fn pow2(&self, a: &[u32; L], e: u128, b: &[u32; L], f: u128) -> [u32; L] {
+    pub fn pow_product(&self, a: &[u32; L], e: u128, b: &[u32; L], f: u128) -> [u32; L] {
         let ab = self.mul(a, b);
         let mut acc = self.one;
         for bit in (0..128 - (e | f).leading_zeros()).rev() {
@@ -207,6 +207,7 @@ pub const fn less<const L: usize>(a: &[u32; L], b: &[u32; L]) -> bool {
     false
 }
 
+/// Whether `a` is zero.
 pub const fn is_zero<const L: usize>(a: &[u32; L]) -> bool {
     let mut i = 0;
     while i < L {

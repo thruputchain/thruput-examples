@@ -139,12 +139,7 @@ const BASES: [u32; 12] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
 /// No 128-bit composite is known that passes all twelve, and the prover cannot pick `n`: it is
 /// hashed from the output it claims.
 pub fn is_prime(n: u128) -> bool {
-    let limbs = [
-        n as u32,
-        (n >> 32) as u32,
-        (n >> 64) as u32,
-        (n >> 96) as u32,
-    ];
+    let limbs = limbs(n);
     if SMALL_PRIMES.iter().any(|&p| remainder(&limbs, p) == 0) {
         return false;
     }
@@ -171,6 +166,16 @@ pub fn is_prime(n: u128) -> bool {
     true
 }
 
+// `n`'s four 32-bit limbs, least significant first.
+fn limbs(n: u128) -> [u32; 4] {
+    [
+        n as u32,
+        (n >> 32) as u32,
+        (n >> 64) as u32,
+        (n >> 96) as u32,
+    ]
+}
+
 // `n mod p`, a limb at a time, in 64-bit arithmetic: a 128-bit remainder would need a host call
 // in the guest.
 fn remainder(limbs: &[u32; 4], p: u32) -> u32 {
@@ -181,14 +186,8 @@ fn remainder(limbs: &[u32; 4], p: u32) -> u32 {
 }
 
 /// `2^t mod ℓ`, for `ℓ` from [`prime`].
-pub fn two_to_the(t: u64, l: u128) -> u128 {
-    let limbs = [
-        l as u32,
-        (l >> 32) as u32,
-        (l >> 64) as u32,
-        (l >> 96) as u32,
-    ];
-    let modulus = Modulus::new(limbs).expect("odd, and above 2^127");
+pub fn two_pow_mod(t: u64, l: u128) -> u128 {
+    let modulus = Modulus::new(limbs(l)).expect("odd, and above 2^127");
     let two = modulus.to_montgomery(&[2, 0, 0, 0]);
     let r = modulus.from_montgomery(&modulus.pow(&two, t as u128));
     r.iter()
@@ -206,9 +205,9 @@ pub fn verify(x: &Residue, t: u64, y: &Residue, pi: &Residue) -> bool {
     let Some(l) = prime(&RSA.from_montgomery(x), &y) else {
         return false;
     };
-    let r = two_to_the(t, l);
+    let r = two_pow_mod(t, l);
     // π^ℓ · x^r, which is y if π is right.
-    let claimed = RSA.from_montgomery(&RSA.pow2(&RSA.to_montgomery(pi), l, x, r));
+    let claimed = RSA.from_montgomery(&RSA.pow_product(&RSA.to_montgomery(pi), l, x, r));
     canonical(&claimed) == y
 }
 

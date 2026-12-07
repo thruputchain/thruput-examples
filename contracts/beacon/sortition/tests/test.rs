@@ -454,17 +454,16 @@ fn only_the_organizer_enrolls_and_each_candidate_once() {
     let f = Fixture::new();
     let id = f.create("organizer", "panel", 0, 2);
     let pool = names("member", 3);
-    let batch_of = |c: &[ContractAddress]| batch(c);
-    let theirs = batch_of(&pool);
+    let theirs = batch(&pool);
     f.refused("mallory", SortitionError::NotOrganizer, move |c| {
         c.try_enroll(id, theirs).unwrap_err()
     });
-    let twice = batch_of(&[pool[0], pool[1], pool[0]]);
+    let twice = batch(&[pool[0], pool[1], pool[0]]);
     f.refused("organizer", SortitionError::AlreadyEnrolled, move |c| {
         c.try_enroll(id, twice).unwrap_err()
     });
     f.enroll("organizer", id, &pool[..2]);
-    let again = batch_of(&pool[1..]);
+    let again = batch(&pool[1..]);
     f.refused("organizer", SortitionError::AlreadyEnrolled, move |c| {
         c.try_enroll(id, again).unwrap_err()
     });
