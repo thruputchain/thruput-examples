@@ -16,31 +16,31 @@ pub const MIN_CRANK_BATCH: u32 = 4;
 
 // Deploy nonces, at module scope so a contract's deterministic address can be computed (and funded)
 // before it is deployed.
-hash_ident! { static TOKEN_0_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_1_NONCE: SHA256Hash; }
-hash_ident! { static LP_NONCE: SHA256Hash; }
-hash_ident! { static HANDLER_NONCE: SHA256Hash; }
-hash_ident! { static DRIVER_NONCE: SHA256Hash; }
+hash_ident! { static TOKEN_0_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_1_NONCE: DeployNonce; }
+hash_ident! { static LP_NONCE: DeployNonce; }
+hash_ident! { static HANDLER_NONCE: DeployNonce; }
+hash_ident! { static DRIVER_NONCE: DeployNonce; }
 
 // Under the default cost model a contract pays for the storage it writes. Grant storage tokens to
 // the (deterministic) address `deployer` will deploy `hash` to with `nonce`, so the freshly
 // deployed contract is solvent.
-fn deploy_address_of(
+fn deploy_address_of<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
-    nonce: &SHA256Hash,
-    hash: &SHA256Hash,
-) -> Address {
-    exec_tx(env, deployer, || get_deploy_address(nonce, hash)).expect("compute deploy address")
+    nonce: &DeployNonce,
+    code: &CodeHash<C>,
+) -> Address<C> {
+    exec_tx(env, deployer, || code.deploy_address(nonce)).expect("compute deploy address")
 }
 
-fn fund_deploy_target(
+fn fund_deploy_target<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
-    nonce: &SHA256Hash,
-    hash: &SHA256Hash,
+    nonce: &DeployNonce,
+    code: &CodeHash<C>,
 ) {
-    let addr = deploy_address_of(env, deployer, nonce, hash);
+    let addr = deploy_address_of(env, deployer, nonce, code);
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
 }
 
@@ -61,15 +61,15 @@ pub fn setup_etx_native() -> Result<Etx> {
 
     // Register the token contract
     let token_contract = erc20::register_mock_contract(&env);
-    let token_hash = *token_contract.as_hash();
+    let token_hash = CodeHash::of_mock(&token_contract);
 
     // Register the request-handler contract
     let handler_contract = swap_handler::register_mock_contract(&env);
-    let handler_hash = *handler_contract.as_hash();
+    let handler_hash = CodeHash::of_mock(&handler_contract);
 
     // Register the driver contract
     let driver_contract = swap_driver::register_mock_contract(&env);
-    let driver_hash = *driver_contract.as_hash();
+    let driver_hash = CodeHash::of_mock(&driver_contract);
 
     setup_contracts(&env, token_hash, handler_hash, driver_hash)
 }
@@ -88,9 +88,9 @@ pub fn setup_etx_guest() -> Result<Etx> {
 
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
-    let token_hash = env.setup_create_contract(&token_contract);
-    let handler_hash = env.setup_create_contract(&handler_contract);
-    let driver_hash = env.setup_create_contract(&driver_contract);
+    let token_hash = CodeHash::new(env.setup_create_contract(&token_contract));
+    let handler_hash = CodeHash::new(env.setup_create_contract(&handler_contract));
+    let driver_hash = CodeHash::new(env.setup_create_contract(&driver_contract));
 
     setup_contracts(&env, token_hash, handler_hash, driver_hash)
 }
@@ -98,9 +98,9 @@ pub fn setup_etx_guest() -> Result<Etx> {
 #[rustfmt::skip]
 pub fn setup_contracts(
     env: &TestEnvironmentHandle,
-    token_hash: SHA256Hash,
-    handler_hash: SHA256Hash,
-    driver_hash: SHA256Hash,
+    token_hash: CodeHash<ERC20Client>,
+    handler_hash: CodeHash<SwapHandlerClient>,
+    driver_hash: CodeHash<SwapDriverClient>,
 ) -> Result<Etx> {
 
     // Pre-fund the test addresses and each contract we deploy (at its deterministic address), so
@@ -110,7 +110,7 @@ pub fn setup_contracts(
     }
     fund_deploy_target(env, &TEST_ADDR, &TOKEN_0_NONCE, &token_hash);
     fund_deploy_target(env, &TEST_ADDR, &TOKEN_1_NONCE, &token_hash);
-    fund_deploy_target(env, &FACTORY_ADDR, &LP_NONCE, &token_hash);
+    fund_deploy_target(env, &FACTORY_ADDR, &LP_NONCE, &token_hash.cast::<LiquidityToken>());
     fund_deploy_target(env, &FACTORY_ADDR, &HANDLER_NONCE, &handler_hash);
     fund_deploy_target(env, &FACTORY_ADDR, &DRIVER_NONCE, &driver_hash);
 
@@ -173,17 +173,17 @@ pub fn setup_etx_primed() -> Result<Etx> {
 // Contract code
 
 // Deploy and init A/B token contracts, given the hash of a registered token contract.
-fn ab_tokens_deploy_init(token_hash: &SHA256Hash) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &CodeHash<ERC20Client>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
-    let token0_addr = deploy_contract(&TOKEN_0_NONCE, token_hash);
-    let token1_addr = deploy_contract(&TOKEN_1_NONCE, token_hash);
+    let token0_addr = token_hash.deploy(&TOKEN_0_NONCE);
+    let token1_addr = token_hash.deploy(&TOKEN_1_NONCE);
 
     #[cfg(not(feature = "erc20_metadata"))]
     {
-        let token0 = ERC20Client::new(&token0_addr);
-        let token1 = ERC20Client::new(&token1_addr);
+        let token0 = token0_addr.client();
+        let token1 = token1_addr.client();
 
         // Initialize the token contracts, putting them under control of the test
         token0.initialize(TEST.addr);
@@ -214,8 +214,8 @@ fn ab_tokens_deploy_init(token_hash: &SHA256Hash) -> Addresses {
 }
 
 fn airdrop_tokens(token_addrs: &Addresses) {
-    let token0 = ERC20Client::new(&token_addrs[0]);
-    let token1 = ERC20Client::new(&token_addrs[1]);
+    let token0 = token_addrs[0].client();
+    let token1 = token_addrs[1].client();
 
     assert_eq!(from_token(token0.get_balance_of(ALICE.addr)), 0);
     assert_eq!(from_token(token1.get_balance_of(ALICE.addr)), 0);
@@ -230,21 +230,21 @@ fn airdrop_tokens(token_addrs: &Addresses) {
 // Deploy and init the handler, which is the pool: it adopts the LP token and performs the pair's
 // operations in its own frame.
 fn handler_deploy_init(
-    handler_hash: &SHA256Hash,
-    token_hash: &SHA256Hash,
+    handler_hash: &CodeHash<SwapHandlerClient>,
+    token_hash: &CodeHash<ERC20Client>,
     token_addrs: Addresses,
-    driver_addr: &Address,
-) -> (Address, Address) {
+    driver_addr: &Address<SwapDriverClient>,
+) -> (Address<SwapHandlerClient>, Address<LiquidityToken>) {
     assert_eq!(&get_current_address(), &FACTORY_ADDR);
 
     // Deploy the LP-token contract (to be initialized by the handler)
-    let lp_addr = deploy_contract(&LP_NONCE, token_hash);
+    let lp_addr = token_hash.cast::<LiquidityToken>().deploy(&LP_NONCE);
 
-    let handler_addr = deploy_contract(&HANDLER_NONCE, handler_hash);
-    let handler = SwapHandlerClient::new(&handler_addr);
+    let handler_addr = handler_hash.deploy(&HANDLER_NONCE);
+    let handler = handler_addr.client();
 
     handler.initialize(
-        &FACTORY_ADDR,
+        Address::from_ref(&FACTORY_ADDR),
         &token_addrs[0],
         &token_addrs[1],
         &lp_addr,
@@ -255,12 +255,15 @@ fn handler_deploy_init(
 }
 
 // Deploy and init a driver contract, pointed at the request handler.
-fn driver_deploy_init(driver_hash: &SHA256Hash, handler_addr: &Address) -> Address {
+fn driver_deploy_init(
+    driver_hash: &CodeHash<SwapDriverClient>,
+    handler_addr: &Address<SwapHandlerClient>,
+) -> Address<SwapDriverClient> {
     assert_eq!(&get_current_address(), &FACTORY_ADDR);
 
-    let driver_addr = deploy_contract(&DRIVER_NONCE, driver_hash);
+    let driver_addr = driver_hash.deploy(&DRIVER_NONCE);
 
-    let driver = SwapDriverClient::new(&driver_addr);
+    let driver = driver_addr.client();
 
     driver.initialize(handler_addr, &ROUTER_ADDR, MAX_QUEUE_LEN, MIN_CRANK_BATCH);
 

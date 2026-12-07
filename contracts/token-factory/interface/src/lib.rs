@@ -24,15 +24,23 @@ pub use factory::{
 mod token;
 pub use token::{StandardTokenInitializer, StandardTokenInitializerClient};
 
-use thruput_sdk::{Hash, get_deploy_address_for_other};
+use thruput_sdk::{Address, CodeHash, DeployNonce};
+
+/// The interfaces of a factory-created token: the factory initializes it, and holders use it as
+/// an ERC20 token with metadata.
+pub type StandardTokenClients = (
+    StandardTokenInitializerClient,
+    ERC20Client,
+    ERC20MetadataClient,
+);
 
 const DEPLOYMENT_DOMAIN: &str = "thruput-standard-token-factory-v1";
 
 /// Derives the deployment nonce for one creator-selected application nonce.
 ///
-/// The tuple is hashed through the SDK's canonical CXS/XDR [`Hash`] encoding.
-pub fn deployment_nonce(creator: &ContractAddress, nonce: &SHA256Hash) -> SHA256Hash {
-    (DEPLOYMENT_DOMAIN, creator, nonce).hash()
+/// [`DeployNonce::derive`] hashes the tuple through the SDK's canonical CXS/XDR encoding.
+pub fn deployment_nonce(creator: &ContractAddress, nonce: &SHA256Hash) -> DeployNonce {
+    DeployNonce::derive(&(DEPLOYMENT_DOMAIN, creator, nonce))
 }
 
 /// Predicts the child address as if `factory` performed the deployment.
@@ -43,7 +51,7 @@ pub fn predicted_token(
     factory: &ContractAddress,
     creator: &ContractAddress,
     nonce: &SHA256Hash,
-    token_hash: &SHA256Hash,
-) -> ContractAddress {
-    get_deploy_address_for_other(factory, &deployment_nonce(creator, nonce), token_hash)
+    token_code: &CodeHash<StandardTokenClients>,
+) -> Address<StandardTokenClients> {
+    token_code.deploy_address_for(factory, &deployment_nonce(creator, nonce))
 }

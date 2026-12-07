@@ -70,7 +70,7 @@ export function KeyboardPad({
       aria-disabled={disabled}
       tabIndex={0}
       data-active={active && !disabled}
-      className="flex min-h-44 cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted p-6 text-center data-[active=true]:border-primary data-[active=true]:bg-accent"
+      className="flex min-h-44 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-card p-6 text-center outline-none focus-visible:ring-3 focus-visible:ring-ring/50 data-[active=true]:border-primary data-[active=true]:bg-accent data-[active=true]:text-accent-foreground"
       onClick={() => pad.current?.focus()}
       onFocus={() => setActive(true)}
       onBlur={() => setActive(false)}
@@ -87,22 +87,25 @@ export function KeyboardPad({
       }}
     >
       <div
-        className="flex h-6 items-center justify-center gap-3 text-primary"
+        className="flex h-6 items-center justify-center gap-3"
         aria-hidden="true"
       >
-        <KeyboardIcon className="size-6 shrink-0" />
+        <KeyboardIcon className="size-6" />
         {active && pulse ? (
-          <div key={pulse.id} className="input-pulse font-mono">
+          <div
+            key={pulse.id}
+            className="font-mono animate-in duration-150 fade-in slide-in-from-bottom-1"
+          >
             {pulse.direction === "increment" ? "+1" : "−1"}
           </div>
         ) : null}
       </div>
-      <div className="font-mono text-base font-medium">
+      <div className="font-mono font-medium">
         {active ? "Smash those keys" : "Click here. Then smash your keys."}
       </div>
       <p
         id="keyboard-help"
-        className="max-w-[56ch] text-base text-muted-foreground sm:text-sm"
+        className="max-w-[56ch] text-sm text-muted-foreground"
       >
         {active
           ? "Each key sends a random +1 or −1. Hold a key to keep going. Esc to stop."

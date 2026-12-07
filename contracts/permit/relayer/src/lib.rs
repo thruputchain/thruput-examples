@@ -56,8 +56,8 @@ impl PermitRelayer {
     /// grant the token will not consume — throws out of this frame, so a
     /// relayed operation either lands whole or leaves no trace.
     pub fn relay(
-        wallet: &ContractAddress,
-        token: &ContractAddress,
+        wallet: &Address<SignedOpClient>,
+        token: &Address<ERC20PermitClient>,
         op: Operation,
         signature: &Ed25519Signature,
     ) {
@@ -67,8 +67,8 @@ impl PermitRelayer {
         let request: WalletRequest = thruput_sdk::xdr::cxs::decode(op.body.0.as_slice())
             .or_throw(RelayError::NotAWalletRequest);
 
-        let minted = SignedOpClient::new(wallet).execute_signed_op(op, signature);
-        let token = ERC20PermitClient::new(token);
+        let minted = wallet.client().execute_signed_op(op, signature);
+        let token = token.client();
         match request {
             WalletRequest::Permit(_) => {
                 let grant: Signed<PermitGrant> = minted.assume();

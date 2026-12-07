@@ -5,6 +5,7 @@ import { CreatePoolPage } from "@/pools/create-pool-page";
 import { PoolListPage } from "@/pools/pool-list-page";
 import { PoolPage } from "@/pools/pool-page";
 import { QueuedRequestProvider } from "@/transactions/queued-request-provider";
+import { PageHeader } from "@/components/app-shell";
 
 export function AppRoutes({ config }: { config: AppConfig }) {
   const wallet = useWallet();
@@ -38,12 +39,9 @@ export function AppRoutes({ config }: { config: AppConfig }) {
 
 function ConnectPrompt() {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-12">
-      <h1 className="app-page-title">Connect your wallet</h1>
-      <p className="mt-2 text-muted-foreground">
-        Connect a wallet above to create this pool. Your token selection is
-        kept in the link.
-      </p>
-    </main>
+    <PageHeader
+      title="Connect your wallet"
+      description="Connect a wallet above to create this pool. Your token selection is kept in the link."
+    />
   );
 }

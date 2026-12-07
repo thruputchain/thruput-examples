@@ -1,24 +1,24 @@
 use events::*;
 use thruput_sdk::*;
 
-static EVENTS_NONCE: SHA256Hash = thruput_sdk::sha256_static!("EVENTS_TEST_NONCE");
+static EVENTS_NONCE: DeployNonce =
+    DeployNonce::new(thruput_sdk::sha256_static!("EVENTS_TEST_NONCE"));
 
-fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
+fn setup() -> (TestEnvironmentHandle, CodeHash<EventsClient>) {
     let env = TestEnvironment::no_cost();
     let contract = events::register_mock_contract(&env);
-    (env, *contract.as_hash())
+    (env, CodeHash::of_mock(&contract))
 }
 
 // ── Payload-only event (no user topics) ──────────────────────────────────
 
 #[test]
 fn test_value_stored_event() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&EVENTS_NONCE, &contract_hash);
-            let client = EventsClient::new(&addr);
+            let client = code.deploy(&EVENTS_NONCE).client();
             client.store_value(42, 100);
         })
     });
@@ -38,12 +38,11 @@ fn test_value_stored_event() {
 
 #[test]
 fn test_transfer_event_with_address_topics() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&EVENTS_NONCE, &contract_hash);
-            let client = EventsClient::new(&addr);
+            let client = code.deploy(&EVENTS_NONCE).client();
 
             let from = ContractAddress::named("from");
             let to = ContractAddress::named("to");
@@ -70,12 +69,11 @@ fn test_transfer_event_with_address_topics() {
 
 #[test]
 fn test_tagged_action_with_hashed_category_and_scalar_code() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&EVENTS_NONCE, &contract_hash);
-            let client = EventsClient::new(&addr);
+            let client = code.deploy(&EVENTS_NONCE).client();
             client.tag_action(b"audit", 7, b"details here");
         })
     });
@@ -107,12 +105,11 @@ fn test_tagged_action_with_hashed_category_and_scalar_code() {
 
 #[test]
 fn test_checkpoint_topics_only() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&EVENTS_NONCE, &contract_hash);
-            let client = EventsClient::new(&addr);
+            let client = code.deploy(&EVENTS_NONCE).client();
 
             let origin = ContractAddress::named("origin");
             client.checkpoint(&origin);
@@ -135,12 +132,11 @@ fn test_checkpoint_topics_only() {
 
 #[test]
 fn test_multi_emit() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&EVENTS_NONCE, &contract_hash);
-            let client = EventsClient::new(&addr);
+            let client = code.deploy(&EVENTS_NONCE).client();
 
             let test_addr = ContractAddress::named("test");
             client.multi_emit(&test_addr);

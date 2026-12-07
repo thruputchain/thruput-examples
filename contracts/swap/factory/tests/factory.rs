@@ -3,7 +3,7 @@
 
 use swap_factory::{Addresses, POOL_FUNDING, SwapFactoryClient, SwapFactoryError};
 use swap_handler::SwapHandlerClient;
-use swap_if::SwapHashes;
+use swap_if::{LiquidityToken, SwapHashes};
 use swap_pair::Pair;
 use swap_pair::u256::U256;
 use thruput_erc20_if::{Difference, ERC20Client};
@@ -29,27 +29,27 @@ const FUNDING: u128 = POOL_FUNDING.recommended;
 
 // Deploy nonces, at module scope so a contract's deterministic address can be computed (and funded)
 // before it is deployed.
-hash_ident! { static T0_NONCE: SHA256Hash; }
-hash_ident! { static T1_NONCE: SHA256Hash; }
-hash_ident! { static T2_NONCE: SHA256Hash; }
-hash_ident! { static FACTORY_NONCE: SHA256Hash; }
+hash_ident! { static T0_NONCE: DeployNonce; }
+hash_ident! { static T1_NONCE: DeployNonce; }
+hash_ident! { static T2_NONCE: DeployNonce; }
+hash_ident! { static FACTORY_NONCE: DeployNonce; }
 
 // Under the default cost model a contract pays for the storage it writes. Grant storage tokens to
 // the (deterministic) address `DEPLOYER` will deploy `hash` to with `nonce`, so the freshly
 // deployed contract is solvent.
-fn fund_deploy_target(env: &TestEnvironmentHandle, nonce: &SHA256Hash, hash: &SHA256Hash) {
-    let addr = exec_tx(env, &DEPLOYER, || get_deploy_address(nonce, hash))
-        .expect("compute deploy address");
+fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code: &CodeHash<C>) {
+    let addr =
+        exec_tx(env, &DEPLOYER, || code.deploy_address(nonce)).expect("compute deploy address");
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
 }
 
 struct Setup {
     env: TestEnvironmentHandle,
-    factory: ContractAddress,
-    token0: ContractAddress,
-    token1: ContractAddress,
+    factory: Address<SwapFactoryClient>,
+    token0: Address<ERC20Client>,
+    token1: Address<ERC20Client>,
     // The token the factory deploys, for tests that need one more of them.
-    token_hash: SHA256Hash,
+    token_hash: CodeHash<ERC20Client>,
 }
 
 // Register the pool's contracts, deploy two funded tokens, and deploy+init a factory with `fee_to =
@@ -61,28 +61,28 @@ fn setup() -> Setup {
 // The pool's contracts, natively for ordinary tests and as built guest binaries under `guest_test`
 // -- where gas is metered for real, which is what the protocol-fee calibration needs.
 #[cfg(not(feature = "guest_test"))]
-fn register_contracts(env: &TestEnvironmentHandle) -> (SwapHashes, SHA256Hash) {
+fn register_contracts(env: &TestEnvironmentHandle) -> (SwapHashes, CodeHash<SwapFactoryClient>) {
     (
         SwapHashes {
-            token: *erc20::register_mock_contract(env).as_hash(),
-            handler: *swap_handler::register_mock_contract(env).as_hash(),
-            driver: *swap_driver::register_mock_contract(env).as_hash(),
+            token: CodeHash::of_mock(&erc20::register_mock_contract(env)),
+            handler: CodeHash::of_mock(&swap_handler::register_mock_contract(env)),
+            driver: CodeHash::of_mock(&swap_driver::register_mock_contract(env)),
         },
-        *swap_factory::register_mock_contract(env).as_hash(),
+        CodeHash::of_mock(&swap_factory::register_mock_contract(env)),
     )
 }
 
 #[cfg(feature = "guest_test")]
-fn register_contracts(env: &TestEnvironmentHandle) -> (SwapHashes, SHA256Hash) {
+fn register_contracts(env: &TestEnvironmentHandle) -> (SwapHashes, CodeHash<SwapFactoryClient>) {
     let load = |name: &str| load_rv32_contract(format!("../../../target/thruput/{name}.rv32a"));
 
     (
         SwapHashes {
-            token: env.setup_create_contract(&load("erc20")),
-            handler: env.setup_create_contract(&load("swap_handler")),
-            driver: env.setup_create_contract(&load("swap_driver")),
+            token: CodeHash::new(env.setup_create_contract(&load("erc20"))),
+            handler: CodeHash::new(env.setup_create_contract(&load("swap_handler"))),
+            driver: CodeHash::new(env.setup_create_contract(&load("swap_driver"))),
         },
-        env.setup_create_contract(&load("swap_factory")),
+        CodeHash::new(env.setup_create_contract(&load("swap_factory"))),
     )
 }
 
@@ -90,6 +90,8 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
     let (hashes, factory_hash) = register_contracts(&env);
+    // The pool's LP token and the tokens it swaps are the same ERC20 code.
+    let token_hash = hashes.token.cast::<ERC20Client>();
 
     // The native token is a precompile: it is live at its address from genesis and cannot be
     // redeployed. It still keeps its allowance ledger in its own storage, and pays for it like any
@@ -99,18 +101,18 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
     // Under the default cost model each contract pays for the storage it writes, so pre-fund the
     // deployer and the contracts it deploys directly.
     env.setup_grant_storage_tokens(&DEPLOYER, CONTRACT_FUNDING);
-    fund_deploy_target(&env, &T0_NONCE, &hashes.token);
-    fund_deploy_target(&env, &T1_NONCE, &hashes.token);
+    fund_deploy_target(&env, &T0_NONCE, &token_hash);
+    fund_deploy_target(&env, &T1_NONCE, &token_hash);
     fund_deploy_target(&env, &FACTORY_NONCE, &factory_hash);
 
     // Deploy + init two tokens, minting a supply to the deployer.
     let (token0, token1) = exec_tx(&env, &DEPLOYER, || {
-        let t0 = deploy_contract(&T0_NONCE, &hashes.token);
-        let t1 = deploy_contract(&T1_NONCE, &hashes.token);
-        ERC20Client::new(&t0).initialize(&DEPLOYER);
-        ERC20Client::new(&t1).initialize(&DEPLOYER);
-        ERC20Client::new(&t0).mint(&DEPLOYER, SUPPLY as i128);
-        ERC20Client::new(&t1).mint(&DEPLOYER, SUPPLY as i128);
+        let t0 = token_hash.deploy(&T0_NONCE);
+        let t1 = token_hash.deploy(&T1_NONCE);
+        t0.client().initialize(&DEPLOYER);
+        t1.client().initialize(&DEPLOYER);
+        t0.client().mint(&DEPLOYER, SUPPLY as i128);
+        t1.client().mint(&DEPLOYER, SUPPLY as i128);
         (t0, t1)
     })
     .unwrap();
@@ -118,8 +120,8 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
 
     // Deploy + init the factory.
     let factory = exec_tx(&env, &DEPLOYER, || {
-        let f = deploy_contract(&FACTORY_NONCE, &factory_hash);
-        SwapFactoryClient::new(&f).initialize(hashes, fee_to, &ROUTER_ADDR);
+        let f = factory_hash.deploy(&FACTORY_NONCE);
+        f.client().initialize(hashes, fee_to, &ROUTER_ADDR);
         f
     })
     .unwrap();
@@ -139,7 +141,7 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
         factory,
         token0,
         token1,
-        token_hash: hashes.token,
+        token_hash,
     }
 }
 
@@ -155,17 +157,17 @@ fn a_second_pool_in_one_block_fails_at_commit() {
     fund_deploy_target(&s.env, &T2_NONCE, &s.token_hash);
     let token_hash = s.token_hash;
     let token2 = exec_tx(&s.env, &DEPLOYER, || {
-        let t2 = deploy_contract(&T2_NONCE, &token_hash);
-        ERC20Client::new(&t2).initialize(&DEPLOYER);
+        let t2 = token_hash.deploy(&T2_NONCE);
+        t2.client().initialize(&DEPLOYER);
         t2
     })
     .unwrap();
     s.env.advance_block();
 
     let (factory, token0, token1) = (s.factory, s.token0, s.token1);
-    let create = |a: ContractAddress, b: ContractAddress| {
+    let create = |a: Address<ERC20Client>, b: Address<ERC20Client>| {
         exec_tx(&s.env, &DEPLOYER, move || {
-            SwapFactoryClient::new(&factory).create_pair(&a, &b, FUNDING)
+            factory.client().create_pair(&a, &b, FUNDING)
         })
     };
 
@@ -176,7 +178,7 @@ fn a_second_pool_in_one_block_fails_at_commit() {
 
     // Nothing of the refused one reached the registry ...
     exec_tx(&s.env, &DEPLOYER, || {
-        let factory = SwapFactoryClient::new(&factory);
+        let factory = factory.client();
         assert_eq!(factory.all_pairs_length(), 1);
         assert_eq!(factory.get_pair(&token0, &token2), None);
     })
@@ -186,7 +188,7 @@ fn a_second_pool_in_one_block_fails_at_commit() {
     let pool = create(token0, token2).expect("submitted again in the next block");
     s.env.advance_block();
     exec_tx(&s.env, &DEPLOYER, || {
-        let factory = SwapFactoryClient::new(&factory);
+        let factory = factory.client();
         assert_eq!(factory.all_pairs_length(), 2);
         assert_eq!(factory.get_pair(&token0, &token2), Some(pool.handler));
     })
@@ -202,7 +204,7 @@ fn create_pair_refuses_funding_below_the_floor() {
     let s = setup();
 
     let result = exec_tx(&s.env, &DEPLOYER, || {
-        SwapFactoryClient::new(&s.factory).try_create_pair(&s.token0, &s.token1, 1)
+        s.factory.client().try_create_pair(&s.token0, &s.token1, 1)
     })
     .unwrap();
     assert_eq!(
@@ -213,7 +215,7 @@ fn create_pair_refuses_funding_below_the_floor() {
 
     // Nothing was created: the pair is still absent from the registry.
     exec_tx(&s.env, &DEPLOYER, || {
-        let factory = SwapFactoryClient::new(&s.factory);
+        let factory = s.factory.client();
         assert_eq!(factory.get_pair(&s.token0, &s.token1), None);
         assert_eq!(factory.all_pairs_length(), 0);
     })
@@ -227,14 +229,16 @@ fn create_pair_brings_up_pool() {
     // The addresses the factory predicts it will deploy to (used off-chain to pre-fund the
     // contracts before they are initialized).
     let predicted = exec_tx(&s.env, &DEPLOYER, || {
-        SwapFactoryClient::new(&s.factory).pool_addresses(&s.token0, &s.token1)
+        s.factory.client().pool_addresses(&s.token0, &s.token1)
     })
     .unwrap();
 
     // The whole pool is deployed and wired in a single transaction. If any sub-initialization had
     // failed, `create_pair` would have thrown.
     let pool = exec_tx(&s.env, &DEPLOYER, || {
-        SwapFactoryClient::new(&s.factory).create_pair(&s.token0, &s.token1, FUNDING)
+        s.factory
+            .client()
+            .create_pair(&s.token0, &s.token1, FUNDING)
     })
     .unwrap();
     s.env.advance_block();
@@ -243,7 +247,7 @@ fn create_pair_brings_up_pool() {
     assert_eq!(predicted, pool);
 
     exec_tx(&s.env, &DEPLOYER, || {
-        let factory = SwapFactoryClient::new(&s.factory);
+        let factory = s.factory.client();
 
         // Registry, order-independent.
         assert_eq!(factory.get_pair(&s.token0, &s.token1), Some(pool.handler));
@@ -260,7 +264,7 @@ fn create_pair_brings_up_pool() {
         assert_eq!(factory.pair_at(1), None);
 
         // The pair adopted its LP token and is initialized (empty reserves).
-        let pool_client = SwapHandlerClient::new(&pool.handler);
+        let pool_client = pool.handler.client();
         let state = pool_client.pool_state();
         assert_eq!(state.liquidity_token, pool.liquidity_token);
         let [r0, r1] = state.reserves;
@@ -271,7 +275,9 @@ fn create_pair_brings_up_pool() {
     // Creating the same pair again is rejected. (Both arms of `create_pair`'s guard, in the one
     // test, so the successful bring-up above is not repeated.)
     let dup = exec_tx(&s.env, &DEPLOYER, || {
-        SwapFactoryClient::new(&s.factory).try_create_pair(&s.token0, &s.token1, FUNDING)
+        s.factory
+            .client()
+            .try_create_pair(&s.token0, &s.token1, FUNDING)
     })
     .unwrap();
     assert_eq!(
@@ -287,20 +293,14 @@ fn fee_accrues_to_factory_fee_to() {
     let (pair, lp, t0, t1) = prime_and_grow(&s);
 
     let fee_before = exec_tx(&s.env, &DEPLOYER, || {
-        ERC20Client::new(&lp).get_balance_of(&FEE_ADDR)
+        ERC20Client::at(&lp).get_balance_of(&FEE_ADDR)
     })
     .unwrap();
     assert_eq!(fee_before, 0, "the first liquidity event mints no fee");
 
     // Snapshot the reserves and supply the next liquidity event will see.
-    let [r0, r1] = exec_tx(&s.env, &DEPLOYER, || {
-        SwapHandlerClient::new(&pair).pool_state().reserves
-    })
-    .unwrap();
-    let supply = exec_tx(&s.env, &DEPLOYER, || {
-        SwapHandlerClient::new(&pair).pool_state().liquidity
-    })
-    .unwrap();
+    let [r0, r1] = exec_tx(&s.env, &DEPLOYER, || pair.client().pool_state().reserves).unwrap();
+    let supply = exec_tx(&s.env, &DEPLOYER, || pair.client().pool_state().liquidity).unwrap();
     // k at the previous liquidity event (the prime, with equal reserves).
     let k_last = U256::from(PRIME) * U256::from(PRIME);
 
@@ -309,7 +309,7 @@ fn fee_accrues_to_factory_fee_to() {
     s.env.advance_block();
 
     let fee = exec_tx(&s.env, &DEPLOYER, || {
-        ERC20Client::new(&lp).get_balance_of(&FEE_ADDR)
+        ERC20Client::at(&lp).get_balance_of(&FEE_ADDR)
     })
     .unwrap();
 
@@ -338,17 +338,17 @@ const PRIME: u128 = 1_000_000;
 fn prime_and_grow(
     s: &Setup,
 ) -> (
-    ContractAddress,
-    ContractAddress,
-    ContractAddress,
-    ContractAddress,
+    Address<SwapHandlerClient>,
+    Address<LiquidityToken>,
+    Address<ERC20Client>,
+    Address<ERC20Client>,
 ) {
     // Copied out before the closures: capturing them through `s` would drag the whole `Setup` --
     // and its environment handle -- across `exec_tx`'s unwind boundary.
     let (factory, token0, token1) = (s.factory, s.token0, s.token1);
 
     let pool = exec_tx(&s.env, &DEPLOYER, || {
-        SwapFactoryClient::new(&factory).create_pair(&token0, &token1, FUNDING)
+        factory.client().create_pair(&token0, &token1, FUNDING)
     })
     .unwrap();
     s.env.advance_block();
@@ -359,9 +359,9 @@ fn prime_and_grow(
     s.env.advance_block();
 
     exec_tx(&s.env, &DEPLOYER, || {
-        ERC20Client::new(&t0).transfer(&pair, PRIME as i128);
-        ERC20Client::new(&t1).transfer(&pair, PRIME as i128);
-        SwapHandlerClient::new(&pair).sync();
+        t0.client().transfer(&pair, PRIME as i128);
+        t1.client().transfer(&pair, PRIME as i128);
+        pair.client().sync();
     })
     .unwrap();
     s.env.advance_block();
@@ -373,9 +373,9 @@ fn prime_and_grow(
 // be read off the trace.
 fn second_liquidity_event(
     env: &TestEnvironmentHandle,
-    pair: ContractAddress,
-    t0: ContractAddress,
-    t1: ContractAddress,
+    pair: Address<SwapHandlerClient>,
+    t0: Address<ERC20Client>,
+    t1: Address<ERC20Client>,
 ) -> TransactResult {
     env.transact(|tx| deposit_and_mint_frame(tx, pair, t0, t1))
 }
@@ -385,23 +385,23 @@ fn second_liquidity_event(
 // would read the balances its own block began with.
 fn deposit_and_mint(
     env: &TestEnvironmentHandle,
-    pool: ContractAddress,
-    t0: ContractAddress,
-    t1: ContractAddress,
+    pool: Address<SwapHandlerClient>,
+    t0: Address<ERC20Client>,
+    t1: Address<ERC20Client>,
 ) -> TransactResult {
     env.transact(|tx| deposit_and_mint_frame(tx, pool, t0, t1))
 }
 
 fn deposit_and_mint_frame(
     tx: &mut MockTransactionHandler,
-    pool: ContractAddress,
-    t0: ContractAddress,
-    t1: ContractAddress,
+    pool: Address<SwapHandlerClient>,
+    t0: Address<ERC20Client>,
+    t1: Address<ERC20Client>,
 ) -> FrameResult {
     tx.call(&DEPLOYER)
         .run_continuable(|frame| {
-            ERC20Client::new(&t0).transfer(&pool, PRIME as i128);
-            ERC20Client::new(&t1).transfer(&pool, PRIME as i128);
+            t0.client().transfer(&pool, PRIME as i128);
+            t1.client().transfer(&pool, PRIME as i128);
 
             frame
                 .child_call(&pool)

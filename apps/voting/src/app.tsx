@@ -1,94 +1,85 @@
 import { useEffect, useRef } from "react";
-import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { WalletIcon } from "lucide-react";
+import {
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { useWallet } from "@thruputchain/react";
+import { AppShell, PageHeader } from "@/components/app-shell";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  WalletControls,
+  WalletInstallBanner,
+} from "@/components/wallet-controls";
 import type { AppConfig } from "./config";
 import {
   useTransaction,
   type Transaction,
 } from "./transactions/use-transaction";
 import { TransactionStatus } from "./components/transaction-status";
-import { WalletControls } from "./components/wallet-controls";
 import { PollEditor } from "./components/poll-editor";
 import { PollList } from "./pages/poll-list";
 import { PollDetail } from "./pages/poll-detail";
 import { GAS, methods } from "./contracts/polls";
 
-function Navigation() {
-  return (
-    <>
-      <NavLink to="/" end>
-        Explore
-      </NavLink>
-      <NavLink to="/admin">My polls</NavLink>
-    </>
-  );
-}
-
 export function App({ config }: { config: AppConfig }) {
   const transaction = useTransaction(config);
+  const location = useLocation();
   return (
-    <>
-      <header>
-        <div className="header-inner">
-          <Link to="/" aria-label="Thruput Voting homepage" className="brand">
-            <picture>
-              <source
-                srcSet={`${import.meta.env.BASE_URL}brand/stellar-dark.svg`}
-                media="(prefers-color-scheme: dark)"
-              />
-              <img
-                src={`${import.meta.env.BASE_URL}brand/stellar.svg`}
-                width="100"
-                height="25"
-                alt="Stellar"
-              />
-            </picture>
-            <span>Thruput Voting</span>
-          </Link>
-          <nav className="desktop-nav" aria-label="Main">
-            <Navigation />
-          </nav>
-          <div className="actions ml-auto">
-            <Link className="button primary" to="/new">
-              Create poll
-            </Link>
-            <WalletControls />
-          </div>
-          <details className="mobile-nav">
-            <summary>Menu</summary>
-            <nav aria-label="Mobile">
-              <Navigation />
-            </nav>
-          </details>
-        </div>
-      </header>
-      <main>
-        <TransactionStatus transaction={transaction} />
-        <Routes>
-          <Route path="/" element={<PollList config={config} />} />
-          <Route
-            path="/admin"
-            element={<PollList key="admin" config={config} admin />}
-          />
-          <Route
-            path="/new"
-            element={<CreatePoll config={config} transaction={transaction} />}
-          />
-          <Route
-            path="/polls/:id"
-            element={<PollDetail config={config} transaction={transaction} />}
-          />
-          <Route
-            path="*"
-            element={
-              <p>
-                Page not found. <Link to="/">Explore polls</Link>
-              </p>
-            }
-          />
-        </Routes>
-      </main>
-    </>
+    <AppShell
+      navigationKey={location.key}
+      product="Voting"
+      banner={<WalletInstallBanner />}
+      navigation={
+        <>
+          <NavLink className="app-nav-link" to="/" end>
+            Explore
+          </NavLink>
+          <NavLink className="app-nav-link" to="/admin">
+            My polls
+          </NavLink>
+          <NavLink className="app-nav-link" to="/new">
+            Create poll
+          </NavLink>
+        </>
+      }
+      actions={<WalletControls />}
+    >
+      <TransactionStatus transaction={transaction} />
+      <Routes>
+        <Route path="/" element={<PollList config={config} />} />
+        <Route
+          path="/admin"
+          element={<PollList key="admin" config={config} admin />}
+        />
+        <Route
+          path="/new"
+          element={<CreatePoll config={config} transaction={transaction} />}
+        />
+        <Route
+          path="/polls/:id"
+          element={<PollDetail config={config} transaction={transaction} />}
+        />
+        <Route
+          path="*"
+          element={
+            <PageHeader
+              title="Page not found"
+              actions={
+                <Button variant="outline" asChild>
+                  <Link to="/">Explore polls</Link>
+                </Button>
+              }
+            />
+          }
+        />
+      </Routes>
+    </AppShell>
   );
 }
 
@@ -111,19 +102,16 @@ export function CreatePoll({
   }, [tx.completed, navigate]);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">New poll</p>
-          <h1>Start with a question</h1>
-          <p className="muted">
-            Save a draft, review it, then open voting for everyone.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Start with a question"
+        description="Save a draft, review it, then open voting for everyone."
+      />
       {wallet.status !== "connected" ? (
-        <p className="notice">
-          Connect your wallet to create a poll. Your wallet will be its admin.
-        </p>
+        <Alert>
+          <WalletIcon />
+          <AlertTitle>Connect your wallet to create a poll</AlertTitle>
+          <AlertDescription>Your wallet will be its admin.</AlertDescription>
+        </Alert>
       ) : null}
       <PollEditor
         initial={{

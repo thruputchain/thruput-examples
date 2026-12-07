@@ -33,30 +33,29 @@ fn assert_fee_events(result: &TransactResult, setup: &Setup) {
 #[test]
 fn fee_configuration_rejects_missing_or_zero_treasury() {
     let env = TestEnvironment::no_cost();
-    let factory_hash = *standard_token_factory::register_mock_contract(&env).as_hash();
-    let token_hash = SHA256Hash::new([0xa1; 32]);
-    let native_token = ContractAddress::new([0xa2; 32]);
+    let factory_hash = CodeHash::<StandardTokenFactoryClient>::of_mock(
+        &standard_token_factory::register_mock_contract(&env),
+    );
+    let token_hash = CodeHash::new(SHA256Hash::new([0xa1; 32]));
+    let native_token = ContractAddress::new([0xa2; 32]).into();
 
     for index in 0..4 {
-        let nonce = SHA256Hash::new([0xa3 + index as u8; 32]);
-        let deployed = env.transact(|tx| {
-            tx.call(&ROOT)
-                .run(|| deploy_contract(&nonce, &factory_hash))
-        });
+        let nonce = DeployNonce::new(SHA256Hash::new([0xa3 + index as u8; 32]));
+        let deployed = env.transact(|tx| tx.call(&ROOT).run(|| factory_hash.deploy(&nonce)));
         deployed.assert_success();
-        let factory = deployed.assert_return_as();
+        let factory: Address<StandardTokenFactoryClient> = deployed.assert_return_as();
         env.advance_block();
         let (fee, recipient) = match index {
             0 => (FEE, None),
             1 => (FEE, Some(*thruput_erc20_if::CONTRACT_ADDR_ZERO)),
-            2 => (FEE, Some(factory)),
+            2 => (FEE, Some(factory.into())),
             3 => (-1, Some(TREASURY)),
             _ => unreachable!(),
         };
 
         let rejected = env.transact(|tx| {
             tx.call(&ROOT).run(|| {
-                StandardTokenFactoryClient::new(&factory).initialize(FactoryConfig {
+                factory.client().initialize(FactoryConfig {
                     token_code_hash: token_hash,
                     required_token_funding: REQUIRED_FUNDING,
                     native_token,
@@ -77,14 +76,14 @@ fn fee_configuration_rejects_missing_or_zero_treasury() {
 
     let deployed = env.transact(|tx| {
         tx.call(&ROOT)
-            .run(|| deploy_contract(&SHA256Hash::new([0xaf; 32]), &factory_hash))
+            .run(|| factory_hash.deploy(&DeployNonce::new(SHA256Hash::new([0xaf; 32]))))
     });
     deployed.assert_success();
-    let factory = deployed.assert_return_as();
+    let factory: Address<StandardTokenFactoryClient> = deployed.assert_return_as();
     env.advance_block();
     let maximum = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            StandardTokenFactoryClient::new(&factory).initialize(FactoryConfig {
+            factory.client().initialize(FactoryConfig {
                 token_code_hash: token_hash,
                 required_token_funding: REQUIRED_FUNDING,
                 native_token,
@@ -177,7 +176,7 @@ fn duplicate_same_block_creation_commits_once() {
     let factory = setup.factory;
     let wallet = setup.wallet;
     let create = || {
-        StandardTokenFactoryClient::new(&factory).create_token(
+        factory.client().create_token(
             &creation.nonce,
             &creation.administrator,
             creation.name.clone(),

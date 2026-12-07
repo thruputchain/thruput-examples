@@ -1,8 +1,9 @@
 //! The high-level swap-request handler interface.
 
+use crate::SwapFactoryClient;
 use crate::{
-    Address, Amount, Amounts, ERC20Error, LiquidityBurnEvent, LiquidityMintEvent, SwapEvent,
-    SwapPairError, SwapRequest, SyncEvent, U256,
+    Amount, Amounts, ERC20Client, ERC20Error, LiquidityBurnEvent, LiquidityMintEvent,
+    LiquidityToken, SwapEvent, SwapPairError, SwapRequest, SyncEvent, U256,
 };
 use thruput_sdk::*;
 
@@ -17,7 +18,7 @@ pub struct PoolState {
     pub liquidity: Amount,
 
     /// The LP token this pool mints and burns.
-    pub liquidity_token: Address,
+    pub liquidity_token: Address<LiquidityToken>,
 
     /// The cumulative prices, as UQ112x112 fixed-point values, for use as a
     /// time-weighted-average-price oracle.
@@ -82,11 +83,11 @@ pub trait SwapHandler {
     /// refused.
     fn initialize(
         &mut self,
-        factory: &Address,
-        token0: &Address,
-        token1: &Address,
-        lp_token: &Address,
-        driver: &Address,
+        factory: &Address<SwapFactoryClient>,
+        token0: &Address<ERC20Client>,
+        token1: &Address<ERC20Client>,
+        lp_token: &Address<LiquidityToken>,
+        driver: &ContractAddress,
     );
 
     /// Handle a single swap request, performing the underlying `swap` operations.
@@ -112,7 +113,7 @@ pub trait SwapHandler {
     /// Send any balance in excess of the recorded reserves to `to`.
     ///
     /// Open to anyone, as a way to recover tokens sent to the pool by mistake.
-    fn skim(&mut self, to: &Address);
+    fn skim(&mut self, to: &ContractAddress);
 
     /// Record the pool's actual balances as its reserves.
     ///

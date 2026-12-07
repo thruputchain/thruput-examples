@@ -19,6 +19,7 @@ import {
   useTokenDirectory,
   type DirectoryOptions,
 } from "./use-token-directory";
+import { PageHeader } from "@/components/app-shell";
 
 export function TokensPage(props: DirectoryOptions) {
   const key = [
@@ -35,17 +36,15 @@ function TokenDirectory(props: DirectoryOptions) {
   const { page, loading, error } = state;
   const hasSearch = state.search.trim() !== "";
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6 sm:py-14">
-      <div>
-        <h1 className="app-page-title">
-          {props.scope === "all" ? "Tokens" : "My Tokens"}
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          {props.scope === "all"
+    <>
+      <PageHeader
+        title={props.scope === "all" ? "Tokens" : "My tokens"}
+        description={
+          props.scope === "all"
             ? "All tokens launched through this factory, newest first."
-            : "Factory launches created by this wallet."}
-        </p>
-      </div>
+            : "Factory launches created by this wallet."
+        }
+      />
       <Field>
         <FieldLabel htmlFor="token-search">Search tokens</FieldLabel>
         <Input
@@ -129,6 +128,6 @@ function TokenDirectory(props: DirectoryOptions) {
           </div>
         </>
       ) : null}
-    </main>
+    </>
   );
 }

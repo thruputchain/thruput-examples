@@ -16,7 +16,7 @@
   "scripts": {
     "setup:local": "node scripts/apps.mjs setup:local",
     "dev": "node scripts/apps.mjs dev",
-    "test": "npm run test --workspaces && vitest run scripts/seed tests/examples --environment node && node --test scripts/apps.test.mjs tests/e2e/helpers/process-groups.test.mjs",
+    "test": "npm run test --workspaces && vitest run scripts/seed tests/examples --environment node && node --test scripts/apps.test.mjs scripts/shared-files.test.mjs tests/e2e/helpers/process-groups.test.mjs",
     "typecheck": "npm run typecheck --workspaces && tsc -p scripts/seed/tsconfig.json && tsc -p examples/typescript/tsconfig.json",
     "examples:generate": "bash examples/typescript/generate.sh",
     "example:chain-tip": "tsx examples/typescript/chain-tip.ts",
@@ -42,13 +42,13 @@
     "test:batching": "tsx --tsconfig apps/swap/tsconfig.json tests/e2e/batching.ts"
   },
   "dependencies": {
-    "@thruputchain/client": "0.29.0",
-    "@thruputchain/contract-spec": "0.20.0",
-    "@thruputchain/protocol": "0.20.0",
-    "@thruputchain/xdr": "0.20.0"
+    "@thruputchain/client": "0.30.0",
+    "@thruputchain/contract-spec": "0.21.0",
+    "@thruputchain/protocol": "0.21.0",
+    "@thruputchain/xdr": "0.21.0"
   },
   "devDependencies": {
-    "@thruputchain/testkit": "0.1.0",
+    "@thruputchain/testkit": "0.2.0",
     "@types/node": "26.6.5",
     "@types/ws": "8.18.2",
     "jsdom": "30.1.3",

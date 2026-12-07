@@ -5,7 +5,7 @@ use thruput_sdk::*;
 #[xdrs(crate = "::thruput_sdk::__xdrs")]
 pub struct Cfg {
     // The contract that handles dequeued requests.
-    pub handler: ContractAddress,
+    pub handler: Address<SwapHandlerClient>,
 
     // The only contract whose requests this driver will enqueue.
     pub router: ContractAddress,
@@ -13,6 +13,6 @@ pub struct Cfg {
 
 impl Cfg {
     pub fn handler(&self) -> SwapHandlerClient {
-        SwapHandlerClient::new(&self.handler)
+        self.handler.client()
     }
 }

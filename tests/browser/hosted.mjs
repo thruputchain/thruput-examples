@@ -41,7 +41,7 @@ const apps = [
     path: "airdrop",
     port: 25177,
     route: "",
-    heading: "Claim your airdrop",
+    heading: "Token Airdrop",
   },
 ];
 const caddy = process.env.CADDY_BINARY || "caddy";

@@ -2,14 +2,17 @@
 
 use thruput_erc20_if::Amount;
 use thruput_erc20_metadata_if::{Name, Symbol};
-use thruput_sdk::{ContractAddress, Event, SHA256Hash};
+use thruput_sdk::{Address, CodeHash, ContractAddress, Event};
+
+use crate::StandardTokenClients;
 
 /// Canonical discovery and provenance record for a factory-created token.
-#[derive(Event, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Event, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct TokenCreated {
     /// Newly deployed standard token address.
     #[topic]
-    pub token: ContractAddress,
+    pub token: Address<StandardTokenClients>,
     /// Immediate wallet caller that requested creation.
     #[topic]
     pub creator: ContractAddress,
@@ -26,5 +29,5 @@ pub struct TokenCreated {
     /// Optional display precision.
     pub decimals: Option<u32>,
     /// Immutable token artifact hash deployed by the factory.
-    pub token_code_hash: SHA256Hash,
+    pub token_code_hash: CodeHash<StandardTokenClients>,
 }

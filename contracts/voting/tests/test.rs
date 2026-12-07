@@ -22,7 +22,7 @@ fn definition() -> Definition {
 struct Fixture {
     _code: MockContract,
     env: TestEnvironmentHandle,
-    address: ContractAddress,
+    address: Address<VotingClient>,
     admin: ContractAddress,
     voter: ContractAddress,
 }
@@ -33,12 +33,12 @@ impl Fixture {
         let code = register_mock_contract(&env);
         let admin = ContractAddress::named("admin");
         let voter = ContractAddress::named("voter");
-        let nonce = sha256_static!("voting");
-        let mut address = admin;
+        let nonce = DeployNonce::new(sha256_static!("voting"));
+        let mut address = Address::<VotingClient>::default();
         env.transact(|tx| {
             tx.call(&admin).run(AssertUnwindSafe(|| {
-                address = deploy_contract(&nonce, code.as_hash());
-                VotingClient::new(&address).create_poll(definition());
+                address = CodeHash::of_mock(&code).deploy(&nonce);
+                address.client().create_poll(definition());
             }))
         })
         .assert_success();
@@ -56,7 +56,7 @@ impl Fixture {
         self.env
             .transact(|tx| {
                 tx.call(&caller)
-                    .run(AssertUnwindSafe(|| run(VotingClient::new(&self.address))))
+                    .run(AssertUnwindSafe(|| run(self.address.client())))
             })
             .assert_success();
         self.env.advance_block();
@@ -324,10 +324,9 @@ fn concurrent_distinct_wallets_merge_but_duplicate_answers_do_not() {
         f.call(f.admin, |c| c.open_poll(0));
         let mut a = f.env.transaction().build();
         let mut b = f.env.transaction().build();
-        a.call(&f.admin)
-            .run(|| VotingClient::new(&f.address).vote(0, 0, 0));
+        a.call(&f.admin).run(|| f.address.client().vote(0, 0, 0));
         b.call(&if same_wallet { f.admin } else { f.voter })
-            .run(|| VotingClient::new(&f.address).vote(0, 0, 0));
+            .run(|| f.address.client().vote(0, 0, 0));
         assert_eq!(a.try_commit_transaction(), TryCommitResult::Ok);
         let result = b.try_commit_transaction();
         if same_wallet {
