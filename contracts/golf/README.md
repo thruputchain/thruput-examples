@@ -91,9 +91,9 @@ From [the first test](tests/test.rs), a hole whose target is `Hello, World!`:
 | Carol  | 3 | `+[-->-[>>+>-----<<]<--<---]>-.>>>+.>>..+++[.>]<<<<.+++.------.<<-.>>>>+.` | 72 |
 
 Carol committed last, and wins: length comes first. A tick is a second since the
-hole opened. Had Bob also found the 72-byte entry, Carol would still win, since
-she committed it first; had they committed it in the same second, they would
-share the prize.
+hole opened. Had Bob committed the 72-byte entry instead, he would win, since
+he committed a tick before Carol; had they committed it in the same second, they
+would share the prize.
 
 The interpreter's rules are in [`bf.rs`](src/bf.rs). The program is the seven
 instructions `+ - < > [ ] .` and nothing else, not even comments. Cells are 8
