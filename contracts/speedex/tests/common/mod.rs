@@ -19,10 +19,10 @@ hash_ident! { pub static DAVE: ContractAddress; }
 hash_ident! { pub static ERIN: ContractAddress; }
 hash_ident! { pub static FRANK: ContractAddress; }
 
-hash_ident! { static TOKEN_A_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_B_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_C_NONCE: SHA256Hash; }
-hash_ident! { static EXCHANGE_NONCE: SHA256Hash; }
+hash_ident! { static TOKEN_A_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_B_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_C_NONCE: DeployNonce; }
+hash_ident! { static EXCHANGE_NONCE: DeployNonce; }
 
 pub const N: usize = 3;
 pub const A: u32 = 0;
@@ -72,8 +72,8 @@ where
 /// The exchange under test, with its three tokens.
 pub struct Exchange {
     pub env: TestEnvironmentHandle,
-    pub addr: ContractAddress,
-    pub tokens: [ContractAddress; N],
+    pub addr: Address<SpeedexClient>,
+    pub tokens: [Address<ERC20Client>; N],
     /// The histogram cells each batch's submissions landed in -- what an indexer would know from
     /// the `OfferAccepted` events, and what `clear_batch` is told.
     pub cells: RefCell<BTreeMap<BatchId, BTreeSet<u32>>>,
@@ -87,23 +87,24 @@ impl Exchange {
 
     pub fn setup_with(epoch_len: u64) -> Self {
         let env = TestEnvironment::no_cost();
-        let token_hash = *erc20::register_mock_contract(&env).as_hash();
-        let exchange_hash = *speedex::register_mock_contract(&env).as_hash();
+        let token_hash = CodeHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
+        let exchange_hash =
+            CodeHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&env));
 
         let (addr, tokens) = exec(&env, &TEST, || {
             let tokens = [
-                deploy_contract(&TOKEN_A_NONCE, &token_hash),
-                deploy_contract(&TOKEN_B_NONCE, &token_hash),
-                deploy_contract(&TOKEN_C_NONCE, &token_hash),
+                token_hash.deploy(&TOKEN_A_NONCE),
+                token_hash.deploy(&TOKEN_B_NONCE),
+                token_hash.deploy(&TOKEN_C_NONCE),
             ];
             for t in &tokens {
-                ERC20Client::new(t).initialize(&TEST);
+                t.client().initialize(&TEST);
             }
 
-            let addr = deploy_contract(&EXCHANGE_NONCE, &exchange_hash);
-            let mut assets = [ContractAddress::new([0; 32]); MAX_ASSETS];
+            let addr = exchange_hash.deploy(&EXCHANGE_NONCE);
+            let mut assets = [Address::default(); MAX_ASSETS];
             assets[..N].copy_from_slice(&tokens);
-            SpeedexClient::new(&addr)
+            addr.client()
                 .initialize(N as u32, assets, epoch_len, OCTAVES, LEVEL_BITS, ROUNDS);
 
             (addr, tokens)
@@ -128,11 +129,11 @@ impl Exchange {
     }
 
     pub fn client(&self) -> SpeedexClient {
-        SpeedexClient::new(&self.addr)
+        self.addr.client()
     }
 
     pub fn token(&self, asset: u32) -> ERC20Client {
-        ERC20Client::new(&self.tokens[asset as usize])
+        self.tokens[asset as usize].client()
     }
 
     pub fn advance_block(&self) {

@@ -1,13 +1,14 @@
 use budget::*;
 use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
-use std::time::Duration;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
+/// The budget's token: the test mints it and sets its metadata, and the budget transfers it.
+type Token = (ERC20Client, ERC20MetadataClient);
+
 // Blocks are a second apart, from START.
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
+const START: TimePoint = TimePoint::new(4_000_000_000 * 1_000_000_000);
 
 // What the owner funds the budget with.
 const FUNDS: i128 = 1_000_000;
@@ -19,14 +20,14 @@ const NATIVE: i128 = 100_000_000;
 const PER_SECOND: Limit = Limit {
     burst: 100,
     refill: 60,
-    period: 60,
+    period: TimeSpan::from_mins(1),
 };
 
 // More than any test spends: a shared limit that never binds.
 const UNLIMITED: Limit = Limit {
     burst: FUNDS,
     refill: FUNDS,
-    period: 1,
+    period: TimeSpan::from_secs(1),
 };
 
 fn addr(name: &str) -> ContractAddress {
@@ -46,8 +47,8 @@ enum Storage {
 struct Fixture {
     env: TestEnvironmentHandle,
     _codes: [MockContract; 2],
-    budget: ContractAddress,
-    token: ContractAddress,
+    budget: Address<BudgetClient>,
+    token: Address<Token>,
 }
 
 impl Fixture {
@@ -63,14 +64,14 @@ impl Fixture {
             Storage::Priced => TestEnvironment::default(),
         };
         let owner = addr("owner");
-        if let Storage::Priced = storage {
+        if matches!(storage, Storage::Priced) {
             // The native token pays for its own balance rows, like any token.
             for who in [&owner, &ADDRESS_NATIVE_TOKEN] {
                 env.setup_grant_storage_tokens(who, NATIVE as i64);
             }
         }
-        env.advance_block_at(START.into());
-        env.set_block_time_step(Some(Duration::from_secs(1)));
+        env.advance_block_at(START);
+        env.set_block_time_step(Some(TimeSpan::from_secs(1)));
 
         let code = register_mock_contract(&env);
         let token_code = erc20::register_mock_contract(&env);
@@ -80,22 +81,24 @@ impl Fixture {
             Storage::Priced => NATIVE / 10,
         };
 
-        let (mut budget, mut token) = (owner, owner);
+        let (mut budget, mut token) = (Address::default(), Address::default());
         env.transact(|tx| {
             tx.call(&owner).run(AssertUnwindSafe(|| {
-                token = deploy_contract(&sha256_static!("token"), token_code.as_hash());
+                token = CodeHash::<Token>::of_mock(&token_code)
+                    .deploy(&DeployNonce::new(sha256_static!("token")));
                 if reserve > 0 {
-                    native.transfer(&token, reserve);
+                    native.transfer(token.address(), reserve);
                 }
-                ERC20MetadataClient::new(&token).initialize(&owner, None, None, Some(2));
+                ERC20MetadataClient::at(&token).initialize(&owner, None, None, Some(2));
 
                 // Deploy and start the budget in one transaction, so nobody can start it first.
-                budget = deploy_contract(&sha256_static!("budget"), code.as_hash());
+                budget = CodeHash::<BudgetClient>::of_mock(&code)
+                    .deploy(&DeployNonce::new(sha256_static!("budget")));
                 if reserve > 0 {
-                    native.transfer(&budget, reserve);
+                    native.transfer(budget.address(), reserve);
                 }
-                BudgetClient::new(&budget).initialize(&token, limit);
-                ERC20Client::new(&token).mint(&budget, FUNDS);
+                budget.client().initialize(&token.narrow(), limit);
+                ERC20Client::at(&token).mint(budget.address(), FUNDS);
             }))
         })
         .assert_success();
@@ -117,7 +120,7 @@ impl Fixture {
         let budget = self.budget;
         let result = self.env.transact(|tx| {
             tx.call(&addr(caller))
-                .run(AssertUnwindSafe(|| f(BudgetClient::new(&budget))))
+                .run(AssertUnwindSafe(|| f(budget.client())))
         });
         result.assert_success();
         result.assert_return_as::<R>()
@@ -135,7 +138,7 @@ impl Fixture {
         self.env
             .transact(|tx| {
                 tx.call(&addr(caller)).run(AssertUnwindSafe(|| {
-                    error = f(BudgetClient::new(&budget));
+                    error = f(budget.client());
                 }))
             })
             .assert_success();
@@ -161,7 +164,7 @@ impl Fixture {
         let (budget, to) = (self.budget, addr(to));
         let mut tx = self.env.transaction().build();
         tx.call(&addr(spender))
-            .run(move || BudgetClient::new(&budget).spend(&to, amount))
+            .run(move || budget.client().spend(&to, amount))
             .assert_success();
         tx
     }
@@ -175,27 +178,26 @@ impl Fixture {
         self.call("viewer", |c| c.shared_available())
     }
 
-    fn balance_in(&self, token: ContractAddress, holder: ContractAddress) -> i128 {
-        let r = self.env.transact(|tx| {
+    fn balance_in(&self, token: Address<ERC20Client>, holder: ContractAddress) -> i128 {
+        let result = self.env.transact(|tx| {
             tx.call(&addr("viewer"))
-                .run(move || ERC20Client::new(&token).get_balance_of(&holder))
+                .run(move || token.client().get_balance_of(&holder))
         });
-        r.assert_success();
-        r.assert_return_as::<i128>()
+        result.assert_success();
+        result.assert_return_as::<i128>()
     }
 
     fn balance(&self, holder: &str) -> i128 {
-        self.balance_in(self.token, addr(holder))
+        self.balance_in(self.token.narrow(), addr(holder))
     }
 
     fn held(&self) -> i128 {
-        self.balance_in(self.token, self.budget)
+        self.balance_in(self.token.narrow(), self.budget.into_address())
     }
 }
 
 // Commit `txs` in order, and return how each fared.
-fn commit_all(txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
-    let mut txs = txs;
+fn commit_all(mut txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
     let results = txs
         .iter_mut()
         .map(|tx| tx.try_commit_transaction())
@@ -254,34 +256,34 @@ fn a_spender_spends_its_burst_then_what_flows_back() {
     assert_eq!(f.available("alice"), 1);
 
     // An idle bucket fills up to its burst, and no further.
-    f.env.advance_block_at((START + 3_600 * SECOND).into());
+    f.env.advance_block_at(START + TimeSpan::from_hours(1));
     assert_eq!(f.available("alice"), 100);
 
     // One transaction's spends see each other: a batch of payments refills the bucket once, and
     // the contract refuses the payment that would overdraw it.
-    let (a, b) = (addr("a"), addr("b"));
+    let (shop, cafe) = (addr("shop"), addr("cafe"));
     let over = f.call("alice", |c| {
-        c.spend(&a, 60);
-        c.spend(&b, 40);
-        c.try_spend(&a, 1).unwrap_err().try_as() == Some(BudgetError::OverSpenderLimit)
+        c.spend(&shop, 60);
+        c.spend(&cafe, 40);
+        c.try_spend(&shop, 1).unwrap_err().try_as() == Some(BudgetError::OverSpenderLimit)
     });
     assert!(over);
     f.env.advance_block();
-    assert_eq!((f.balance("a"), f.balance("b")), (60, 40));
+    assert_eq!((f.balance("shop"), f.balance("cafe")), (161, 40));
     assert_eq!(f.held(), FUNDS - 201);
 }
 
 // Refill a bucket at the given times, never spending, and check after each that it holds exactly
 // what flowed in since the start, rounded down once.
-fn refill_at(limit: &Limit, times: impl IntoIterator<Item = u64>) {
-    let (mut held, mut counted_to) = (0, 0);
-    for now in times {
-        if let Some(refilled) = refill(limit, held, counted_to, now) {
+fn refill_at(limit: &Limit, nanos: impl IntoIterator<Item = u64>) {
+    let (mut held, mut counted_to) = (0, TimePoint::UNIX_EPOCH);
+    for nanos in nanos {
+        let now = TimePoint::new(nanos);
+        if let Some(refilled) = refill(limit, held, &counted_to, &now) {
             (held, counted_to) = (refilled, now);
         }
-        let flowed = (limit.refill as u128 * u128::from(now)
-            / (u128::from(limit.period) * u128::from(SECOND))) as i128;
-        assert_eq!(held, flowed.min(limit.burst), "at {now}");
+        let flowed = (limit.refill as u128 * u128::from(nanos) / u128::from(*limit.period)) as i128;
+        assert_eq!(held, flowed.min(limit.burst), "at {nanos}");
     }
 }
 
@@ -289,34 +291,44 @@ fn refill_at(limit: &Limit, times: impl IntoIterator<Item = u64>) {
 // a unit is lost between refills: refills however often add up to one refill over the whole time.
 #[test]
 fn refills_add_up_however_often_they_happen() {
-    // Seven units an hour: a unit every 514 seconds and change.
-    let slow = Limit {
-        burst: 1_000,
-        refill: 7,
-        period: 3_600,
-    };
-    // A refill in every block, a second apart, for a day.
-    refill_at(&slow, (0..86_400).map(|s| s * SECOND));
-    // At irregular times, down to the nanosecond.
-    refill_at(&slow, (0..5_000u64).map(|i| i * i * 7_919_993 + i % 3));
+    // `U256::mul_div` is a host function, so the arithmetic runs inside a transaction.
+    let env = TestEnvironment::no_cost();
+    let result = env.transact(|tx| {
+        tx.call(&addr("viewer")).run(|| {
+            // Seven units an hour: a unit every 514 seconds and change.
+            let slow = Limit {
+                burst: 1_000,
+                refill: 7,
+                period: TimeSpan::from_hours(1),
+            };
+            // A refill in every block, a second apart, for a day.
+            let second = *TimeSpan::from_secs(1);
+            refill_at(&slow, (0..86_400).map(|s| s * second));
+            // At irregular times, down to the nanosecond.
+            refill_at(&slow, (0..5_000u64).map(|i| i * i * 7_919_993 + i % 3));
 
-    // A huge rate, against a small period, still fills only to the burst.
-    let fast = Limit {
-        burst: i128::MAX,
-        refill: i128::MAX,
-        period: 1,
-    };
-    assert_eq!(refill(&fast, 0, 0, u64::MAX), Some(i128::MAX));
+            // A huge rate, against a small period, still fills only to the burst.
+            let fast = Limit {
+                burst: i128::MAX,
+                refill: i128::MAX,
+                period: TimeSpan::new(1),
+            };
+            let (epoch, last) = (TimePoint::UNIX_EPOCH, TimePoint::new(u64::MAX));
+            assert_eq!(refill(&fast, 0, &epoch, &last), Some(i128::MAX));
 
-    // A full bucket is recorded as full, which moves its count to now: the time it spent full is
-    // not saved up.
-    assert_eq!(refill(&PER_SECOND, 100, 0, 50 * SECOND), Some(100));
-    // A bucket with no refill never refills.
-    let once = Limit {
-        refill: 0,
-        ..PER_SECOND
-    };
-    assert_eq!(refill(&once, 40, 0, u64::MAX), None);
+            // A full bucket is recorded as full, which moves its count to now: the time it spent
+            // full is not saved up.
+            let later = epoch + TimeSpan::from_secs(50);
+            assert_eq!(refill(&PER_SECOND, 100, &epoch, &later), Some(100));
+            // A bucket with no refill never refills.
+            let once = Limit {
+                refill: 0,
+                ..PER_SECOND
+            };
+            assert_eq!(refill(&once, 40, &epoch, &last), None);
+        })
+    });
+    result.assert_success();
 }
 
 const CROWD: usize = 50;
@@ -327,7 +339,7 @@ fn crowd_spends(order: impl Iterator<Item = usize>) -> Fixture {
     let f = Fixture::new(Limit {
         burst: 10_000,
         refill: 0,
-        period: 1,
+        period: TimeSpan::from_secs(1),
     });
     let spenders = names("agent", CROWD);
     for spender in &spenders {
@@ -384,7 +396,7 @@ fn the_shared_limit_trims_a_block_that_asks_too_much() {
     let f = Fixture::new(Limit {
         burst: 100,
         refill: 0,
-        period: 1,
+        period: TimeSpan::from_secs(1),
     });
     let spenders = names("agent", 20);
     for spender in &spenders {
@@ -446,14 +458,14 @@ fn a_revoke_never_waits_for_spends() {
     for (round, spends_first) in [true, false].into_iter().enumerate() {
         f.grant("alice", PER_SECOND);
         f.env
-            .advance_block_at((START + (1 + round as u64) * 600 * SECOND).into());
+            .advance_block_at(START + TimeSpan::from_mins(10 * (1 + round as u64)));
 
         let spend = f.pending_spend("alice", "shop", 40);
         let budget = f.budget;
         let mut revoke = f.env.transaction().build();
         revoke
             .call(&addr("owner"))
-            .run(move || BudgetClient::new(&budget).revoke(&alice))
+            .run(move || budget.client().revoke(&alice))
             .assert_success();
         let results = if spends_first {
             commit_all(vec![spend, revoke])
@@ -524,7 +536,7 @@ fn changing_limits_never_conflicts_with_spends() {
     change
         .call(&addr("owner"))
         .run(move || {
-            let c = BudgetClient::new(&budget);
+            let c = budget.client();
             c.grant(
                 &alice,
                 Limit {
@@ -536,7 +548,7 @@ fn changing_limits_never_conflicts_with_spends() {
             c.set_limit(Limit {
                 burst: 500,
                 refill: 0,
-                period: 1,
+                period: TimeSpan::from_secs(1),
             });
         })
         .assert_success();
@@ -582,7 +594,7 @@ fn only_the_owner_manages_the_budget() {
 #[test]
 fn bad_arguments_are_refused() {
     let f = Fixture::new(UNLIMITED);
-    let (alice, token) = (addr("alice"), f.token);
+    let (alice, token) = (addr("alice"), f.token.narrow());
     let invalid = [
         Limit {
             burst: -1,
@@ -593,7 +605,7 @@ fn bad_arguments_are_refused() {
             ..PER_SECOND
         },
         Limit {
-            period: 0,
+            period: TimeSpan::new(0),
             ..PER_SECOND
         },
     ];
@@ -633,9 +645,10 @@ fn bad_arguments_are_refused() {
     let code = register_mock_contract(&env);
     env.transact(|tx| {
         tx.call(&addr("owner")).run(AssertUnwindSafe(|| {
-            let budget = deploy_contract(&sha256_static!("budget"), code.as_hash());
-            let c = BudgetClient::new(&budget);
-            for token in [budget, ContractAddress::default()] {
+            let budget = CodeHash::<BudgetClient>::of_mock(&code)
+                .deploy(&DeployNonce::new(sha256_static!("budget")));
+            let c = budget.client();
+            for token in [budget.cast(), Address::default()] {
                 assert_eq!(
                     c.try_initialize(&token, UNLIMITED).unwrap_err().try_as(),
                     Some(BudgetError::InvalidToken)
@@ -652,7 +665,8 @@ fn bad_arguments_are_refused() {
 #[test]
 fn spends_store_nothing_new() {
     let f = Fixture::with_storage(UNLIMITED, Storage::Priced);
-    let native = |f: &Fixture| f.balance_in(ADDRESS_NATIVE_TOKEN, f.budget);
+    let native =
+        |f: &Fixture| f.balance_in(Address::new(ADDRESS_NATIVE_TOKEN), f.budget.into_address());
     let before = native(&f);
 
     let spenders = names("agent", 10);

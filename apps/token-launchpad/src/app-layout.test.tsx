@@ -25,8 +25,8 @@ it("keeps one shell through route changes and closes navigation on history chang
         <AppLayout>
           <Navigation />
           <Routes>
-            <Route path="/tokens" element={<main>Tokens content</main>} />
-            <Route path="/prompt" element={<main>Connect your wallet</main>} />
+            <Route path="/tokens" element={<p>Tokens content</p>} />
+            <Route path="/prompt" element={<p>Connect your wallet</p>} />
           </Routes>
         </AppLayout>
       </MemoryRouter>

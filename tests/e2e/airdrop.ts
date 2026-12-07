@@ -17,7 +17,7 @@ import {
   toBase58,
   toHex0x,
   addressFromBase58,
-  TransactionExecutionError,
+  isThruputError,
 } from "@thruputchain/client";
 import {
   ANNOUNCE_PROVIDER_EVENT,
@@ -132,7 +132,9 @@ async function checkContract(
   }
   await assert.rejects(
     () => wallet.executeAndWait(request, { timeoutMs: 60_000 }),
-    TransactionExecutionError,
+    // The receipt shows a failed execution.
+    (error: unknown) =>
+      isThruputError(error) && error.transaction?.outcome === "failed",
   );
 }
 
@@ -180,7 +182,9 @@ async function checkExistingTokens(
         },
         { timeoutMs: 60_000 },
       ),
-    TransactionExecutionError,
+    // The receipt shows a failed execution.
+    (error: unknown) =>
+      isThruputError(error) && error.transaction?.outcome === "failed",
   );
   await checkContract(restricted, eligible);
   const mismatchEnv = {
@@ -261,22 +265,9 @@ async function checkBrowser({ client, output }: Deployment) {
           };
         }
         if (request.method === "submitTransaction") {
-          if (failedSubmission === null) {
-            failedSubmission = request.params.signedTransaction;
-            throw new Error("Test connection failure before broadcast");
-          }
-          assert.equal(request.params.signedTransaction, failedSubmission);
-          return {
-            hash: toBase58(
-              (
-                await client.sendTransaction({
-                  signedTransaction: serializeSignedTransaction(
-                    parseSignedTransactionHex(request.params.signedTransaction),
-                  ),
-                })
-              ).transactionHash,
-            ),
-          };
+          assert.equal(failedSubmission, null, "The app must not broadcast again");
+          failedSubmission = request.params.signedTransaction;
+          throw new Error("Test connection failure before broadcast");
         }
         throw new Error("Unexpected wallet request");
       },
@@ -301,7 +292,7 @@ async function checkBrowser({ client, output }: Deployment) {
   })();`,
     });
     await page.goto(`http://127.0.0.1:${socket.port}`);
-    await page.getByRole("heading", { name: "Claim your airdrop" }).waitFor();
+    await page.getByRole("heading", { name: "Token Airdrop" }).waitFor();
     await page
       .getByRole("button", { name: "Connect wallet", exact: true })
       .click();
@@ -324,11 +315,18 @@ async function checkBrowser({ client, output }: Deployment) {
     await page
       .getByRole("button", { name: "Connect wallet", exact: true })
       .click();
+    // After the reload the app only observes the saved hash. It neither signs
+    // nor broadcasts again. Check again finds no receipt and keeps waiting.
+    await page.getByRole("button", { name: "Check again", exact: true }).click();
+    // The wallet keeps the signed transaction and can broadcast it itself.
+    await client.sendTransaction({
+      signedTransaction: serializeSignedTransaction(
+        parseSignedTransactionHex(failedSubmission),
+      ),
+    });
     await page
-      .getByRole("button", { name: "Retry saved transaction", exact: true })
-      .click();
-    await page
-      .getByRole("heading", { name: "Airdrop claimed", exact: true })
+      .getByRole("status")
+      .filter({ hasText: "Airdrop claimed." })
       .waitFor({ timeout: 60000 })
       .catch(async (error) => {
         console.error(await page.locator("main").innerText());
@@ -336,23 +334,30 @@ async function checkBrowser({ client, output }: Deployment) {
       });
     assert.equal(signatures, 1);
     await page.reload();
+    // The claimed state comes from the contract, for the connected wallet.
     await page
-      .getByRole("heading", { name: "Airdrop claimed", exact: true })
+      .getByRole("button", { name: "Connect wallet", exact: true })
+      .click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Airdrop claimed." })
       .waitFor({ timeout: 60000 });
     assert.equal(signatures, 1, "Reload must not sign another claim");
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
-      assert.equal(
-        await page.evaluate(() =>
-          getComputedStyle(document.documentElement)
-            .getPropertyValue("--signal")
-            .trim(),
-        ),
-        "#fdda24",
+      // Stellar yellow fills in both themes; text in --primary darkens in light.
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const style = getComputedStyle(document.documentElement);
+          return ["--signal", "--primary"].map((name) =>
+            style.getPropertyValue(name).trim(),
+          );
+        }),
+        ["#fdda24", colorScheme === "light" ? "#705c00" : "#fdda24"],
       );
       assert.equal(
         await page.evaluate(
-          () => getComputedStyle(document.documentElement).backgroundColor,
+          () => getComputedStyle(document.body).backgroundColor,
         ),
         colorScheme === "light" ? "rgb(245, 245, 240)" : "rgb(10, 10, 10)",
       );

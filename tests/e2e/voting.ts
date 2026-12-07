@@ -22,7 +22,7 @@ import {
   signTransaction,
   hashSignedTransaction,
   serializeSignedTransaction,
-  TransactionExecutionError,
+  isThruputError,
 } from "@thruputchain/client";
 import {
   ANNOUNCE_PROVIDER_EVENT,
@@ -33,7 +33,6 @@ import {
   type WalletAccount,
 } from "@thruputchain/client/provider";
 import { setup } from "../../apps/voting/scripts/index";
-import type { Client } from "../../apps/voting/scripts/run";
 import {
   GAS,
   methods,
@@ -42,6 +41,8 @@ import {
   type Definition,
 } from "../../apps/voting/src/contracts/polls";
 import { OwnedProcessGroups } from "./helpers/process-groups.mjs";
+
+type Client = Awaited<ReturnType<typeof setup>>["client"];
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const work = await mkdtemp(join(tmpdir(), "thruput-voting-"));
@@ -245,6 +246,16 @@ async function checkBrowser(
     window.addEventListener(${JSON.stringify(REQUEST_PROVIDER_EVENT)}, announce); announce();
   })();`,
     });
+    // The account picker is a shadcn Select, which shows a short address.
+    const selectAccount = async (address: string) => {
+      await page.getByRole("combobox", { name: "Wallet account" }).click();
+      await page
+        .getByRole("option", {
+          name: `${address.slice(0, 6)}...${address.slice(-4)}`,
+          exact: true,
+        })
+        .click();
+    };
     const origin = `http://127.0.0.1:${socket.port}`;
     await page.goto(origin);
     await page.getByRole("heading", { name: "Community polls" }).waitFor();
@@ -322,9 +333,7 @@ async function checkBrowser(
         .isDisabled(),
       true,
     );
-    await page
-      .getByRole("combobox", { name: "Wallet account" })
-      .selectOption(accounts[1]!.address);
+    await selectAccount(accounts[1]!.address);
     await page.getByRole("radio", { name: "Explorer", exact: true }).check();
     await page
       .getByRole("button", { name: "Submit answer", exact: true })
@@ -340,9 +349,7 @@ async function checkBrowser(
       .getByRole("button", { name: "Submit answer", exact: true })
       .click();
     await confirmed.waitFor({ timeout: 60_000 });
-    await page
-      .getByRole("combobox", { name: "Wallet account" })
-      .selectOption(accounts[0]!.address);
+    await selectAccount(accounts[0]!.address);
     await page.getByRole("button", { name: "Close poll", exact: true }).click();
     await confirmed.waitFor({ timeout: 60_000 });
     await page
@@ -415,7 +422,9 @@ async function checkContract(client: Client, address: ContractAddress) {
   async function rejects(wallet: typeof admin, invocation: Invocation) {
     await assert.rejects(
       () => send(wallet, invocation),
-      TransactionExecutionError,
+      // The receipt shows a failed execution.
+      (error: unknown) =>
+        isThruputError(error) && error.transaction?.outcome === "failed",
     );
   }
 

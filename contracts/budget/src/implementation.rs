@@ -4,14 +4,17 @@ use thruput_sdk::storage::deletable::Deletable;
 use thruput_sdk::storage::{Map, Node, Value};
 use thruput_sdk::*;
 
+/// The budget's owner, token and shared limit.
 #[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+// `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Config {
     /// Who grants and revokes spenders, changes the limits, and withdraws.
     pub owner: ContractAddress,
 
     /// The token the budget holds and pays out. The native token works like any other.
-    pub token: ContractAddress,
+    pub token: Address<ERC20Client>,
 
     /// The limit on every spender together.
     pub limit: Limit,
@@ -110,7 +113,7 @@ impl Budget {
         self.config
             .try_get()
             .none_if_missing()
-            .unwrap_or_else(|| throw(BudgetError::NotInitialized))
+            .or_throw(BudgetError::NotInitialized)
     }
 
     fn load_as_owner(&self) -> Config {
@@ -135,7 +138,7 @@ impl Budget {
     ///
     /// The budget's own storage, and each grant's, is paid for out of the native tokens it holds:
     /// send it some when you deploy it.
-    pub fn initialize(&mut self, token: &ContractAddress, limit: Limit) {
+    pub fn initialize(&mut self, token: &Address<ERC20Client>, limit: Limit) {
         ensure(
             self.config.try_get().none_if_missing().is_none(),
             BudgetError::AlreadyInitialized,
@@ -230,9 +233,7 @@ impl Budget {
         let config = self.load();
         ensure(amount > 0, BudgetError::InvalidAmount);
         let spender = get_caller();
-        let grant = self
-            .find_grant(&spender)
-            .unwrap_or_else(|| throw(BudgetError::NotASpender));
+        let grant = self.find_grant(&spender).or_throw(BudgetError::NotASpender);
         if let Some(payee) = grant.payee {
             ensure(*to == payee, BudgetError::WrongPayee);
         }
@@ -245,7 +246,7 @@ impl Budget {
             self.shared.take(&config.limit, amount),
             BudgetError::OverSharedLimit,
         );
-        ERC20Client::new(&config.token).transfer(to, amount);
+        config.token.client().transfer(to, amount);
 
         log_event(&Spent {
             spender,
@@ -258,7 +259,7 @@ impl Budget {
     pub fn withdraw(&mut self, to: &ContractAddress, amount: i128) {
         let config = self.load_as_owner();
         ensure(amount > 0, BudgetError::InvalidAmount);
-        ERC20Client::new(&config.token).transfer(to, amount);
+        config.token.client().transfer(to, amount);
     }
 
     pub fn config(&self) -> Config {

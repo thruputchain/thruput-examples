@@ -1,20 +1,57 @@
 import { useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  CheckIcon,
+  CopyIcon,
+  InfoIcon,
+  LockIcon,
+  RefreshCwIcon,
+  VoteIcon,
+} from "lucide-react";
+import { useParams } from "react-router-dom";
 import { useClient, useWallet } from "@thruputchain/react";
 import { useQuery } from "@tanstack/react-query";
 import { toBase58 } from "@thruputchain/client";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Field,
+  FieldContent,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Progress } from "@/components/ui/progress";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   GAS,
   methods,
   percentage,
   readPoll,
-  statusName,
   type Poll,
 } from "../contracts/polls";
 import type { AppConfig } from "../config";
 import type { Transaction } from "../transactions/use-transaction";
 import { PollEditor } from "../components/poll-editor";
+import { StatusBadge } from "../components/status-badge";
+import { PageHeader } from "@/components/app-shell";
 
 export function PollDetail({
   config,
@@ -41,12 +78,31 @@ export function PollDetail({
     queryFn: () => readPoll(client, config, id!, wallet.address ?? undefined),
     refetchInterval: 4_000,
   });
-  if (id === null) return <p role="alert">Invalid poll link.</p>;
-  if (!query.data)
+  if (id === null)
     return (
-      <p role={query.error ? "alert" : "status"}>
-        {query.error?.message ?? "Loading poll…"}
-      </p>
+      <Alert variant="destructive">
+        <AlertCircleIcon />
+        <AlertTitle>Invalid poll link.</AlertTitle>
+      </Alert>
+    );
+  if (!query.data)
+    return query.error ? (
+      <Alert variant="destructive">
+        <AlertCircleIcon />
+        <AlertTitle>Poll unavailable</AlertTitle>
+        <AlertDescription>{query.error.message}</AlertDescription>
+      </Alert>
+    ) : (
+      <div className="flex flex-col gap-6">
+        <p role="status" className="sr-only">
+          Loading poll…
+        </p>
+        <Skeleton className="h-10 w-2/3" />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-64 rounded-xl" />
+          <Skeleton className="h-64 rounded-xl" />
+        </div>
+      </div>
     );
   const { poll, participants, totals, answers } = query.data;
   const question = Math.min(
@@ -58,95 +114,109 @@ export function PollDetail({
   const q = poll.definition.questions[question];
   return (
     <>
-      <Link to="/">← All polls</Link>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">
-            Poll #{id.toString()} · {statusName(poll.status)}
-          </p>
-          <h1>{poll.definition.title}</h1>
-          <p className="muted description">{poll.definition.description}</p>
-        </div>
-        <p className="mono">{participants.toString()} participants</p>
-      </div>
-      {query.error ? (
-        <p role="alert">Could not refresh. Showing the last successful read.</p>
-      ) : null}
-      <div className="actions">
-        <button
-          type="button"
-          aria-label="Copy poll link"
-          onClick={() => {
-            setCopiedId(null);
-            void navigator.clipboard
-              .writeText(window.location.href)
-              .then(() => setCopiedId(params.id ?? null))
-              .catch(() =>
-                window.prompt("Copy this poll link", window.location.href),
-              );
-          }}
-        >
-          {copiedId === params.id ? (
-            <CheckIcon size={16} />
-          ) : (
-            <CopyIcon size={16} />
-          )}
-        </button>
-        <button
-          type="button"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          Refresh
-        </button>
-        {isAdmin && poll.status === 0n ? (
+      <PageHeader
+        title={<span className="break-words">{poll.definition.title}</span>}
+        description={
+          poll.definition.description ? (
+            <span className="break-words whitespace-pre-wrap">
+              {poll.definition.description}
+            </span>
+          ) : undefined
+        }
+        actions={
           <>
-            <button
-              type="button"
-              disabled={tx.blocked}
-              onClick={() => setEdit(!edit)}
-            >
-              {edit ? "View draft" : "Edit draft"}
-            </button>
-            <button
-              type="button"
-              disabled={!canWrite || !poll.definition.questions.length || edit}
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Copy poll link"
+              title="Copy poll link"
               onClick={() => {
-                if (
-                  window.confirm(
-                    "Open this poll? Its questions and options will become final.",
-                  )
-                )
-                  tx.send(
-                    "Open poll",
-                    methods.openPoll.invocation(config.address, GAS, { id }),
+                setCopiedId(null);
+                void navigator.clipboard
+                  .writeText(window.location.href)
+                  .then(() => setCopiedId(params.id ?? null))
+                  .catch(() =>
+                    window.prompt("Copy this poll link", window.location.href),
                   );
               }}
             >
-              Open poll
-            </button>
+              {copiedId === params.id ? <CheckIcon /> : <CopyIcon />}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              <RefreshCwIcon data-icon="inline-start" />
+              Refresh
+            </Button>
+            {isAdmin && poll.status === 0n ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={tx.blocked}
+                  onClick={() => setEdit(!edit)}
+                >
+                  {edit ? "View draft" : "Edit draft"}
+                </Button>
+                <Button
+                  disabled={
+                    !canWrite || !poll.definition.questions.length || edit
+                  }
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Open this poll? Its questions and options will become final.",
+                      )
+                    )
+                      tx.send(
+                        "Open poll",
+                        methods.openPoll.invocation(config.address, GAS, {
+                          id,
+                        }),
+                      );
+                  }}
+                >
+                  Open poll
+                </Button>
+              </>
+            ) : null}
+            {isAdmin && poll.status === 1n ? (
+              <Button
+                variant="destructive"
+                disabled={!canWrite}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Close this poll permanently? No more answers will be accepted.",
+                    )
+                  )
+                    tx.send(
+                      "Close poll",
+                      methods.closePoll.invocation(config.address, GAS, { id }),
+                    );
+                }}
+              >
+                Close poll
+              </Button>
+            ) : null}
           </>
-        ) : null}
-        {isAdmin && poll.status === 1n ? (
-          <button
-            type="button"
-            disabled={!canWrite}
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Close this poll permanently? No more answers will be accepted.",
-                )
-              )
-                tx.send(
-                  "Close poll",
-                  methods.closePoll.invocation(config.address, GAS, { id }),
-                );
-            }}
-          >
-            Close poll
-          </button>
-        ) : null}
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <StatusBadge status={poll.status} />
+        <span className="font-mono">Poll #{id.toString()}</span>
+        <span aria-hidden="true">·</span>
+        <p>{participants.toString()} participants</p>
       </div>
+      {query.error ? (
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertTitle>
+            Could not refresh. Showing the last successful read.
+          </AlertTitle>
+        </Alert>
+      ) : null}
       {edit && isAdmin && poll.status === 0n ? (
         <PollEditor
           key={`${id}-edit`}
@@ -165,36 +235,50 @@ export function PollDetail({
       ) : (
         <>
           {poll.status === 0n ? (
-            <p className="notice">
-              This is a draft. Voting starts when the admin opens the poll.
-            </p>
+            <Alert>
+              <InfoIcon />
+              <AlertTitle>
+                This is a draft. Voting starts when the admin opens the poll.
+              </AlertTitle>
+            </Alert>
           ) : null}
           {poll.status === 2n ? (
-            <p className="notice">
-              This poll is closed. The results are final.
-            </p>
+            <Alert>
+              <LockIcon />
+              <AlertTitle>
+                This poll is closed. The results are final.
+              </AlertTitle>
+            </Alert>
           ) : null}
           {poll.definition.questions.length ? (
             <>
-              <nav className="question-nav" aria-label="Questions">
-                {poll.definition.questions.map((_, index) => (
-                  <button
-                    type="button"
-                    key={index}
-                    aria-current={question === index ? "step" : undefined}
-                    onClick={() => setQuestion(index)}
-                  >
-                    {index + 1}
-                    {answers[index] != null ? " ✓" : ""}
-                  </button>
-                ))}
-              </nav>
-              {wallet.address && poll.status !== 0n ? (
-                <p className="mono muted">
-                  {answers.filter((a) => a !== null).length} of{" "}
-                  {poll.definition.questions.length} answered
-                </p>
-              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <nav aria-label="Questions" className="flex flex-wrap gap-2">
+                  {poll.definition.questions.map((_, index) => (
+                    <Button
+                      key={index}
+                      variant={question === index ? "secondary" : "outline"}
+                      aria-current={question === index ? "step" : undefined}
+                      onClick={() => setQuestion(index)}
+                    >
+                      {index + 1}
+                      {answers[index] != null ? (
+                        <CheckIcon
+                          aria-hidden="true"
+                          data-icon="inline-end"
+                          className="text-success"
+                        />
+                      ) : null}
+                    </Button>
+                  ))}
+                </nav>
+                {wallet.address && poll.status !== 0n ? (
+                  <p className="text-sm text-muted-foreground">
+                    {answers.filter((a) => a !== null).length} of{" "}
+                    {poll.definition.questions.length} answered
+                  </p>
+                ) : null}
+              </div>
               {q ? (
                 <Question
                   key={`${id}-${question}-${wallet.address}`}
@@ -218,9 +302,17 @@ export function PollDetail({
               ) : null}
             </>
           ) : (
-            <p className="empty">
-              No questions yet. Add questions before opening the poll.
-            </p>
+            <Empty className="border bg-card">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <VoteIcon />
+                </EmptyMedia>
+                <EmptyTitle>No questions yet</EmptyTitle>
+                <EmptyDescription>
+                  Add questions before opening the poll.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
         </>
       )}
@@ -249,39 +341,54 @@ function Question({
   const q = poll.definition.questions[index]!;
   const total = totals.reduce((sum, count) => sum + count, 0n);
   return (
-    <div className="question-layout">
-      <section className="ballot">
-        <p className="eyebrow">Question {index + 1}</p>
-        <h2>{q.title}</h2>
-        <fieldset disabled={disabled || answer !== null} className="options">
-          <legend className="sr-only">Choose one option</legend>
-          {q.options.map((option, i) => (
-            <label className="option" key={i}>
-              <input
-                type="radio"
-                name={`answer-${index}`}
-                value={i}
-                checked={
-                  answer !== null ? answer === BigInt(i) : selected === i
-                }
-                onChange={() => setSelected(i)}
-              />
-              <span>{option}</span>
-            </label>
-          ))}
-        </fieldset>
-        {answer !== null ? (
-          <p className="notice">Your answer is confirmed and cannot change.</p>
-        ) : poll.status === 1n ? (
-          <>
-            <p className="muted">
+    <div className="grid items-start gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardDescription>Question {index + 1}</CardDescription>
+          <CardTitle role="heading" aria-level={2} className="break-words">
+            {q.title}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <FieldSet className="min-w-0">
+            <FieldLegend className="sr-only">Choose one option</FieldLegend>
+            <RadioGroup
+              disabled={disabled || answer !== null}
+              value={String(answer ?? selected ?? "")}
+              onValueChange={(value) => setSelected(Number(value))}
+            >
+              {q.options.map((option, i) => (
+                <FieldLabel key={i} htmlFor={`answer-${index}-${i}`}>
+                  <Field orientation="horizontal">
+                    <RadioGroupItem
+                      value={String(i)}
+                      id={`answer-${index}-${i}`}
+                    />
+                    <FieldContent className="min-w-0 break-words">
+                      {option}
+                    </FieldContent>
+                  </Field>
+                </FieldLabel>
+              ))}
+            </RadioGroup>
+          </FieldSet>
+          {answer !== null ? (
+            <Alert className="text-success">
+              <CheckCircle2Icon />
+              <AlertTitle>
+                Your answer is confirmed and cannot change.
+              </AlertTitle>
+            </Alert>
+          ) : null}
+        </CardContent>
+        {answer === null && poll.status === 1n ? (
+          <CardFooter className="flex-col items-start gap-3">
+            <p className="text-muted-foreground">
               {connected
                 ? "Choose one option. Your submitted answer is final."
                 : "Connect your wallet to answer this question."}
             </p>
-            <button
-              type="button"
-              className="primary"
+            <Button
               disabled={disabled || selected === null}
               onClick={() => {
                 if (
@@ -294,41 +401,49 @@ function Question({
               }}
             >
               Submit answer
-            </button>
-          </>
+            </Button>
+          </CardFooter>
         ) : null}
-      </section>
-      <section className="results">
-        <p className="eyebrow">
-          {poll.status === 2n ? "Final results" : "Live results"}
-        </p>
-        <h2>{total.toString()} answers</h2>
-        <ul role="list">
-          {q.options.map((option, i) => {
-            const count = totals[i] ?? 0n;
-            const percent = percentage(count, total);
-            return (
-              <li key={i}>
-                <div className="section-heading">
-                  <p>{option}</p>
-                  <p className="mono">
-                    {count.toString()} · {percent}%
-                  </p>
-                </div>
-                <progress
-                  value={Number(percent)}
-                  max={100}
-                  aria-label={`${option}: ${percent}%`}
-                />
-              </li>
-            );
-          })}
-        </ul>
-        <p className="muted">
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardDescription>
+            {poll.status === 2n ? "Final results" : "Live results"}
+          </CardDescription>
+          <CardTitle role="heading" aria-level={2}>
+            {total.toString()} answers
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ul role="list" className="flex flex-col gap-4">
+            {q.options.map((option, i) => {
+              const count = totals[i] ?? 0n;
+              const percent = percentage(count, total);
+              return (
+                <li key={i} className="flex flex-col gap-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words">{option}</p>
+                    <p className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                      {count.toString()} · {percent}%
+                    </p>
+                  </div>
+                  <Progress
+                    value={Number(percent)}
+                    // The stock Progress does not pass value to Radix, so set
+                    // the value for assistive technology here.
+                    aria-valuenow={Number(percent)}
+                    aria-label={`${option}: ${percent}%`}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </CardContent>
+        <CardFooter className="text-muted-foreground">
           Public on-chain votes. One wallet does not necessarily mean one
           person.
-        </p>
-      </section>
+        </CardFooter>
+      </Card>
     </div>
   );
 }

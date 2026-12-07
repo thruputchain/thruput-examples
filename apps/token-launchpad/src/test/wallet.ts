@@ -41,12 +41,15 @@ export function testAccount(nonce = 1n) {
   };
 }
 
-export function testWallet(networkHash: string) {
+export function testWallet(
+  networkHash: string,
+  info = { id: "test", name: "Test Wallet" },
+) {
   let session: WalletSession = { networkHash, accounts: [testAccount()] };
   const listeners = new Set<(value: WalletSession) => void>();
   const request = vi.fn<WalletProvider["request"]>(async () => session);
   const unregister = registerWalletProvider({
-    info: { id: "test", name: "Test Wallet", version: "2.0.0" },
+    info: { ...info, version: "2.0.0" },
     request,
     on(_event, listener) {
       listeners.add(listener);

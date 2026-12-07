@@ -1,15 +1,15 @@
-use super::contract_test::{erc20_admin_test, erc20_test, erc20_test_setup};
+use super::contract_test::{Token, erc20_admin_test, erc20_test, erc20_test_setup};
 use super::model;
-use thruput_sdk::{ContractAddress, Named, SHA256Hash, TestEnvironmentHandle};
+use thruput_sdk::{CodeHash, ContractAddress, Named, TestEnvironmentHandle};
 
-pub fn test_erc20_contract(env: TestEnvironmentHandle, test_contract_hash: &SHA256Hash) {
-    let test_contract_hash = *test_contract_hash;
+pub fn test_erc20_contract(env: TestEnvironmentHandle, code: &CodeHash<Token>) {
+    let code = *code;
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("erc20_test")).run(move || {
-            let deployed_addr = erc20_test_setup(&test_contract_hash);
+            let deployed_addr = erc20_test_setup(&code);
             let model = erc20_test(&deployed_addr);
-            erc20_admin_test(&test_contract_hash, &deployed_addr);
+            erc20_admin_test(&code, &deployed_addr);
             // The model itself isn't XDR-able; its expected event log is,
             // and it's all the post-commit check needs.
             model.events

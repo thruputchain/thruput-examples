@@ -1,4 +1,5 @@
-use oracle_consumer::oracle::{PriceRecord, PriceUpdate};
+use oracle_consumer::OracleConsumerClient;
+use oracle_consumer::oracle::{OracleClient, PriceRecord, PriceUpdate};
 use thruput_sdk::{storage::Value, *};
 
 // Test-only publisher: deliberately accepts invalid data to exercise the consumer.
@@ -25,7 +26,7 @@ impl OracleFixture {
         self.record
             .try_get()
             .none_if_missing()
-            .unwrap_or_else(|| throw(FixtureError::MissingPrice))
+            .or_throw(FixtureError::MissingPrice)
     }
 }
 
@@ -43,18 +44,26 @@ pub fn price() -> PriceRecord {
     }
 }
 
+/// The fixture serves the relay's interface, and the setter only tests call.
+pub type FixtureClients = (OracleClient, OracleFixtureClient);
+
 pub fn setup(
     env: &TestEnvironmentHandle,
-    consumer_hash: SHA256Hash,
-) -> (ContractAddress, ContractAddress) {
-    let oracle_hash = *env.register_mock(OracleFixture::__mock).as_hash();
+    consumer_hash: CodeHash<OracleConsumerClient>,
+) -> (Address<OracleClient>, Address<OracleConsumerClient>) {
+    let oracle_hash =
+        CodeHash::<FixtureClients>::of_mock(&env.register_mock(OracleFixture::__mock));
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("oracle-consumer-tests"))
             .run(|| {
-                let oracle = deploy_contract(&sha256_static!("oracle"), &oracle_hash);
-                let consumer = deploy_contract(&sha256_static!("consumer"), &consumer_hash);
-                OracleFixtureClient::new(&oracle).set_price(price());
-                (oracle, consumer, get_block_timepoint())
+                let oracle = oracle_hash.deploy(&DeployNonce::new(sha256_static!("oracle")));
+                let consumer = consumer_hash.deploy(&DeployNonce::new(sha256_static!("consumer")));
+                OracleFixtureClient::at(&oracle).set_price(price());
+                (
+                    oracle.narrow::<OracleClient, _>(),
+                    consumer,
+                    get_block_timepoint(),
+                )
             })
     });
     result.assert_success();

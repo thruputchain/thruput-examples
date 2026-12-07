@@ -15,12 +15,13 @@ against it run one at a time. Here each bucket's contents are a
 [`CapacityConstraint`](src/bucket.rs): a sum the runtime checks across a
 block's transactions, which each spend only subtracts from.
 
-Read [Counter](../counter/README.md) and [Waitlist](../waitlist/README.md) first.
+Read [Counter](../counter/README.md) and [Waitlist](../waitlist/README.md)
+first.
 
 ## Run
 
-Complete the [Rust setup](../../README.md#rust-and-cli).
-From the repo root, without a node or npm:
+From the repository root, after [setup](../../README.md#setup), without a node
+or npm:
 
 ```sh
 cargo test -p budget --locked --test test
@@ -35,7 +36,8 @@ revoke lands in the same block as the spender's spends, in either order. A
 spender bound to a payee can pay no one else. Changing limits never conflicts
 with spends. Only the owner manages the budget, and bad arguments are refused.
 Under the network's default storage prices, spends store nothing new. Expected
-exceptions can appear in the output; the final result is what determines success.
+exceptions can appear in the output; the final result is what determines
+success.
 
 With the CLI installed, `thruput test -p budget` builds the contract and runs it
 in the RV32 guest: spends the shared limit trims, an exact refill at an
@@ -82,11 +84,12 @@ credited twice, however often or rarely the bucket refills.
   grant, which spends only read, so it never conflicts with them. If it deleted
   the bucket too, it would conflict with every spend in its block, and a
   spender with a stolen key could hold the revoke out of block after block, for
-  as long as its limit let it spend a single unit in each. The same goes for changing a limit: the owner writes only the
-  grant or the budget's configuration, never what spends write.
-- **Spends store nothing new.** A grant creates its bucket, and the shared bucket
-  exists from the start, so spends only rewrite them. A block of spends costs
-  the budget no storage deposits; the test checks this under the network's
+  as long as its limit let it spend a single unit in each. The same goes for
+  changing a limit: the owner writes only the grant or the budget's
+  configuration, never what spends write.
+- **Spends store nothing new.** A grant creates its bucket, and the shared
+  bucket exists from the start, so spends only rewrite them. A block of spends
+  costs the budget no storage deposits; the test checks this under the network's
   default storage prices. `forget` deletes a revoked spender's bucket and
   returns its deposits.
 - **No step can be clogged.** A spend does a constant amount of work: two
