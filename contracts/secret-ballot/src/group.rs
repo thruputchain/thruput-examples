@@ -41,7 +41,8 @@ pub const fn from_u64(n: u64) -> Scalar {
 
 /// Whether `s` is below ℓ: the runtime refuses any other scalar, and `neg` and `add` assume it.
 pub const fn is_reduced(s: &Scalar) -> bool {
-    sub(to_limbs(s), L).1
+    let (_, borrow) = sub(to_limbs(s), L);
+    borrow
 }
 
 /// `-s` modulo ℓ, for a reduced `s`.
@@ -157,6 +158,7 @@ pub struct Transcript(Hasher);
 impl Transcript {
     pub fn new(kind: &[u8], who: &ContractAddress) -> Self {
         let mut hasher = Hasher::new();
+        // `update` takes a reference to a sized value, so a slice goes in as `&&[u8]`.
         hasher.update(&kind);
         hasher.update(&get_current_address().into_inner());
         hasher.update(&who.into_inner());

@@ -164,7 +164,7 @@ pub fn ballot(
     ballot_of(rng, poll, voter, key, &votes)
 }
 
-/// A ballot that encrypts `votes`, one number an option, with each proof made as an honest
+/// A ballot that encrypts `votes`, one number per option, with each proof made as an honest
 /// voter's would be. Unless each vote is a 0 or a 1 and they add up to 1, some proof is made for
 /// a statement that is false, and the contract refuses the ballot.
 pub fn ballot_of(

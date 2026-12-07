@@ -403,8 +403,7 @@ impl Fixture {
 }
 
 // Commit `txs` in order, and return how each fared.
-fn commit_all(txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
-    let mut txs = txs;
+fn commit_all(mut txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
     let results = txs
         .iter_mut()
         .map(|tx| tx.try_commit_transaction())
@@ -463,7 +462,9 @@ fn a_poll_counts_ballots_that_nobody_can_read() {
 // station. A count takes at most a batch, so a box with more waits for the next block.
 #[test]
 fn a_crowd_votes_in_one_block() {
-    let voters = names("voter", 260);
+    // A box's worth of ballots, and ten more.
+    let full = BOX_BLOCK_LIMIT as usize;
+    let voters = names("voter", full + 10);
     let f = Fixture::open(2, 1, &voters);
     let ballots: Vec<_> = voters.iter().map(|v| f.ballot(v, 0)).collect();
     let txs = voters
@@ -472,16 +473,16 @@ fn a_crowd_votes_in_one_block() {
         .map(|(voter, ballot)| f.pending_cast(voter, 0, ballot))
         .collect();
     let results = commit_all(txs);
-    assert_eq!(admitted(&results), 250);
+    assert_eq!(admitted(&results), full);
     assert!(
-        results[250..]
+        results[full..]
             .iter()
             .all(|r| matches!(r, TryCommitResult::TxNonDeterministicError(_)))
     );
 
     // The voters left out are still free to vote. The same ballots land at another station, or
     // at the same one in the next block.
-    let late: Vec<_> = voters.iter().zip(ballots).skip(250).collect();
+    let late: Vec<_> = voters.iter().zip(ballots).skip(full).collect();
     for (voter, ballot) in &late[..5] {
         f.call(voter, |c| c.cast(1, ballot.clone()));
     }
@@ -490,7 +491,7 @@ fn a_crowd_votes_in_one_block() {
         f.call(voter, |c| c.cast(0, ballot.clone()));
     }
     f.env.advance_block();
-    assert_eq!(f.call("viewer", |c| c.turnout()), 260);
+    assert_eq!(f.call("viewer", |c| c.turnout()), voters.len() as i128);
 
     // Station 0's box now holds more than one count takes: the rest wait for the next block.
     f.close();
@@ -501,7 +502,7 @@ fn a_crowd_votes_in_one_block() {
     f.env.advance_block();
     f.call("anyone", |c| c.finish_count());
     f.env.advance_block();
-    assert_eq!(f.decrypt_and_publish(), vec![260, 0]);
+    assert_eq!(f.decrypt_and_publish(), vec![voters.len() as u64, 0]);
 }
 
 // One count a station commits in a block, since it takes from the station's box. Counts at
@@ -578,13 +579,13 @@ fn a_ballot_must_choose_exactly_one_option() {
 fn a_copied_ballot_is_refused() {
     let voters = names("voter", 2);
     let f = Fixture::open(2, 2, &voters);
-    let alices = f.ballot("voter-0", 1);
-    let copy = alices.clone();
+    let original = f.ballot("voter-0", 1);
+    let copy = original.clone();
     assert_eq!(
         f.refused("voter-1", |c| c.try_cast(0, copy).err()),
         BallotError::InvalidProof
     );
-    f.call("voter-0", |c| c.cast(0, alices));
+    f.call("voter-0", |c| c.cast(0, original));
 }
 
 // A voter votes once. Two ballots from one voter in a block cannot both commit, and a ballot in a

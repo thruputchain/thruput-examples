@@ -47,7 +47,7 @@ const SHARE: &[u8] = b"secret-ballot:share";
 ///
 /// Without this check, the last trustee to submit a key could submit `x·G` minus the others',
 /// and the poll's key, their sum, would be `x·G`: one it alone could decrypt.
-pub fn key_is_known(trustee: &ContractAddress, key: &Point, proof: &Proof) -> bool {
+pub fn is_known_key(trustee: &ContractAddress, key: &Point, proof: &Proof) -> bool {
     // R = s·G − c·key
     let Some(r) = commitment(proof, &G, key) else {
         return false;

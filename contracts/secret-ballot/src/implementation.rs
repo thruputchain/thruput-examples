@@ -14,13 +14,17 @@ pub const MAX_OPTIONS: u32 = 4;
 /// decrypt the totals.
 pub const MAX_TRUSTEES: u32 = 7;
 
-/// How many polling stations a poll has. Each is a ballot box that concurrent ballots go into, and
-/// a box takes at most 250 ballots a block (the protocol's `kRetrocausalQueueBlockEntriesMaxLen`),
-/// so a poll takes up to 2,000 a block.
+/// The most ballots a station's box takes in one block: the protocol's
+/// `kRetrocausalQueueBlockEntriesMaxLen`, the most entries one queue takes in a block.
+pub const BOX_BLOCK_LIMIT: u32 = 250;
+
+/// How many polling stations a poll has. Each is a ballot box that concurrent ballots go into, so a
+/// poll takes up to `STATIONS * BOX_BLOCK_LIMIT`, 2,000 ballots, a block.
 pub const STATIONS: u32 = 8;
 
-/// The most ballots one `count` takes out of a station's box.
-pub const COUNT_BATCH: u32 = 250;
+/// The most ballots one `count` takes out of a station's box: a full block's worth, so that one
+/// count a block keeps up with a box however fast it fills.
+pub const COUNT_BATCH: u32 = BOX_BLOCK_LIMIT;
 
 /// The most voters one `register` adds.
 pub const MAX_REGISTER: u32 = 64;
@@ -112,7 +116,7 @@ pub struct Choice {
     pub proof: BitProof,
 }
 
-/// A ballot: one choice an option, and a proof that exactly one of them is a 1.
+/// A ballot: one choice per option, and a proof that exactly one of them is a 1.
 #[contract_type]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ballot {
@@ -120,7 +124,7 @@ pub struct Ballot {
     pub proof: Proof,
 }
 
-/// A ciphertext an option. This is what a station's box holds for each ballot, with the proofs
+/// One ciphertext per option. This is what a station's box holds for each ballot, with the proofs
 /// left behind once they are checked. It is also what a running total is: adding ballots adds
 /// their ciphertexts. Options a poll does not offer stay at the encryption of zero, `(0, 0)`.
 pub type Ciphertexts = [Ciphertext; OPTIONS];
@@ -210,8 +214,8 @@ pub struct Failed {
 /// A polling station: a box that ballots go into, and the running total of those taken out.
 #[derive(Storage)]
 pub struct Station {
-    // Inserts commute, so any number of ballots can go in at once, up to 250 a block. Only one
-    // transaction a block can take from it.
+    // Inserts commute, so any number of ballots can go in at once, up to `BOX_BLOCK_LIMIT` a
+    // block. Only one transaction a block can take from it.
     ballots: RCQ<Ciphertexts>,
     total: Value<Ciphertexts>,
     counted: Value<u64>,
@@ -374,7 +378,7 @@ impl SecretBallot {
             BallotError::AlreadySubmitted,
         );
         ensure(
-            key != IDENTITY && key_is_known(&trustee, &key, &proof),
+            key != IDENTITY && is_known_key(&trustee, &key, &proof),
             BallotError::InvalidProof,
         );
         slot.key.set_exclusive(&key);
@@ -415,9 +419,10 @@ impl SecretBallot {
     /// Cast the caller's ballot into `station`'s box. Registered voters only, once each, while
     /// the poll is open.
     ///
-    /// Any station will do, since they are all counted. A box takes at most 250 ballots a block,
-    /// and a ballot past that is left out of its block at commit, with nothing written: a client
-    /// should pick a station at random, and send a ballot that was left out again to another.
+    /// Any station will do, since they are all counted. A box takes at most [`BOX_BLOCK_LIMIT`]
+    /// ballots a block, and a ballot past that is left out of its block at commit, with nothing
+    /// written: a client should pick a station at random, and send a ballot that was left out
+    /// again to another.
     pub fn cast(&mut self, station: u32, ballot: Ballot) {
         let poll = self.load();
         let state = self.require(Phase::Voting);
@@ -610,8 +615,9 @@ impl SecretBallot {
             BallotError::WrongCounts,
         );
         let trustees = poll.terms.trustees.len();
+        // One row per trustee, one share per option.
         let mut shares = [[IDENTITY; OPTIONS]; TRUSTEES];
-        for (index, shares) in shares.iter_mut().enumerate().take(trustees) {
+        for (index, row) in shares.iter_mut().enumerate().take(trustees) {
             let submitted = self
                 .trustees
                 .at(index as u32)
@@ -619,14 +625,14 @@ impl SecretBallot {
                 .try_get()
                 .none_if_missing()
                 .or_throw(BallotError::SharesMissing);
-            shares[..options].copy_from_slice(&submitted);
+            row[..options].copy_from_slice(&submitted);
         }
         let totals = self.totals.get();
         for (option, count) in counts.iter().enumerate() {
             let mut check = Sum::<{ TRUSTEES + 2 }>::new();
             check.add(&ONE, &totals[option].b);
-            for shares in &shares[..trustees] {
-                check.add(&MINUS_ONE, &shares[option]);
+            for row in &shares[..trustees] {
+                check.add(&MINUS_ONE, &row[option]);
             }
             check.add(&neg(&from_u64(*count)), &G);
             ensure(check.eval() == Some(IDENTITY), BallotError::WrongCounts);
