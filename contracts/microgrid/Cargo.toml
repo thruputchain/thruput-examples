@@ -1,0 +1,31 @@
+[package]
+name = "microgrid"
+version = "0.1.0"
+description = "A power market on a grid the contract models: trades merge, and the runtime keeps every line within its limit"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "microgrid"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if = { workspace = true }
+
+[dev-dependencies]
+microgrid = { path = ".", features = ["dev"] }

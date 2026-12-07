@@ -144,7 +144,7 @@ jobs:
       # computes U256 division only inside a transaction.
       - name: Run U256 crates on the native executor
         run: |
-          for p in oracle-consumer swap-pair swap-driver swap-router swap-factory swap-gsr-driver swap-clvr-driver; do
+          for p in microgrid oracle-consumer swap-pair swap-driver swap-router swap-factory swap-gsr-driver swap-clvr-driver; do
               cargo test -p "$p" --locked
           done
 
@@ -175,7 +175,7 @@ jobs:
 
       - name: Run `test_r32` tests
         run: |
-          for p in erc20 counter speedex commitment-merge payment-change; do
+          for p in erc20 counter speedex commitment-merge payment-change microgrid; do
               thruput test -p "$p"
           done
 

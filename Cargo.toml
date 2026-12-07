@@ -17,6 +17,7 @@ members = [
     "contracts/error-handling-caller",
     "contracts/events",
     "contracts/fibonacci",
+    "contracts/microgrid",
     "contracts/mixed-impl",
     "contracts/multi-impl",
     "contracts/multi-impl-if",
@@ -91,3 +92,7 @@ opt-level = "s"
 
 [profile.release.package.payment-change]
 opt-level = "z"
+
+# Microgrid's code is 61,000 bytes at opt-level 3, close to the cap, and 49,100 optimized for size.
+[profile.release.package.microgrid]
+opt-level = "s"
