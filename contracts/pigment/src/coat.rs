@@ -24,16 +24,19 @@
 //! The low 32 bits hold the epoch the coat is from, and strokes never add to them. A coat from an
 //! earlier epoch is stale, and the first stroke on it in a new epoch starts it over.
 
+use thruput_sdk::TimeSpan;
+
 /// The most paint, in units, that a pixel holds from one epoch: the largest depth the top lane
 /// holds without overflowing an `i128`.
 pub const MAX_DEPTH: u32 = (1 << 17) - 1;
 
+// Where each lane starts, and how wide the colour lanes are.
 const LANE_BITS: u32 = 26;
-const LANE: u128 = (1 << LANE_BITS) - 1;
-const RED: u32 = 32;
-const GREEN: u32 = RED + LANE_BITS;
-const BLUE: u32 = GREEN + LANE_BITS;
-const DEPTH: u32 = BLUE + LANE_BITS;
+const LANE_MASK: u128 = (1 << LANE_BITS) - 1;
+const RED_SHIFT: u32 = 32;
+const GREEN_SHIFT: u32 = RED_SHIFT + LANE_BITS;
+const BLUE_SHIFT: u32 = GREEN_SHIFT + LANE_BITS;
+const DEPTH_SHIFT: u32 = BLUE_SHIFT + LANE_BITS;
 
 /// A coat, unpacked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,17 +63,20 @@ impl Coat {
     pub fn stroke(color: u32, amount: u32) -> i128 {
         let amount = u128::from(amount);
         let channel = |shift: u32| u128::from((color >> shift) & 0xFF) * amount;
-        ((amount << DEPTH) | (channel(0) << BLUE) | (channel(8) << GREEN) | (channel(16) << RED))
-            as i128
+        ((amount << DEPTH_SHIFT)
+            | (channel(0) << BLUE_SHIFT)
+            | (channel(8) << GREEN_SHIFT)
+            | (channel(16) << RED_SHIFT)) as i128
     }
 
+    /// The coat a packed integer holds.
     pub fn unpack(packed: i128) -> Self {
         let packed = packed as u128;
-        let lane = |shift: u32| ((packed >> shift) & LANE) as u32;
+        let lane = |shift: u32| ((packed >> shift) & LANE_MASK) as u32;
         Coat {
             epoch: packed as u32,
-            depth: (packed >> DEPTH) as u32,
-            sums: [lane(RED), lane(GREEN), lane(BLUE)],
+            depth: (packed >> DEPTH_SHIFT) as u32,
+            sums: [lane(RED_SHIFT), lane(GREEN_SHIFT), lane(BLUE_SHIFT)],
         }
     }
 
@@ -84,14 +90,15 @@ impl Coat {
     }
 }
 
-/// What a pixel shows, given its wet coat at full weight, and its fading coat at `left` parts in
-/// `whole`. Returns the colour, as `0xRRGGBB`, and the alpha: how much of the paint has not yet
-/// faded, from 0 (none, or no paint at all) to 255.
+/// What a pixel shows, given its wet coat at full weight, and its fading coat at `left` out of
+/// `whole`: the time left in the epoch, out of the epoch's length. Returns the colour, as
+/// `0xRRGGBB`, and the alpha: how much of the paint has not yet faded, from 0 (none, or no paint
+/// at all) to 255.
 ///
 /// The colour is the mean of every stroke's, each weighted by its amount and by how much of it is
 /// left. A blank pixel is black, with an alpha of 0.
-pub fn mix(wet: &Coat, fading: &Coat, left: u64, whole: u64) -> (u32, u32) {
-    let (left, whole) = (u128::from(left), u128::from(whole));
+pub fn mix(wet: &Coat, fading: &Coat, left: TimeSpan, whole: TimeSpan) -> (u32, u32) {
+    let (left, whole) = (u128::from(*left), u128::from(*whole));
     // Under 2^17 units times a weight under 2^64, and lanes under 2^25 times one, so nothing here
     // comes near 2^128.
     let weigh = |wet: u32, fading: u32| u128::from(wet) * whole + u128::from(fading) * left;

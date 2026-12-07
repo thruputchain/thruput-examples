@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::{Map, NNInt, Value};
+use thruput_sdk::time::{Period, period_at};
 use thruput_sdk::*;
 
 /// The widest and tallest a canvas can be. It bounds what `initialize` lays out (two integers a
@@ -12,8 +13,8 @@ pub const MAX_SIDE: u32 = 64;
 /// The most strokes one `paint` can make.
 pub const MAX_STROKES: u32 = 64;
 
-/// The shortest an epoch can be: a second, in nanoseconds.
-pub const MIN_EPOCH: u64 = 1_000_000_000;
+/// The shortest an epoch can be.
+pub const MIN_EPOCH: TimeSpan = TimeSpan::from_secs(1);
 
 /// The largest colour: white, every channel full.
 const WHITE: u32 = 0xFF_FFFF;
@@ -28,9 +29,9 @@ pub struct Terms {
     /// Pixels down, from 1 to [`MAX_SIDE`].
     pub height: u32,
 
-    /// How long an epoch lasts, in nanoseconds: at least [`MIN_EPOCH`]. Paint is wet through the
-    /// epoch it is applied in, and fades away through the next.
-    pub epoch: u64,
+    /// How long an epoch lasts: at least [`MIN_EPOCH`]. Paint is wet through the epoch it is
+    /// applied in, and fades away through the next.
+    pub epoch: TimeSpan,
 
     /// What a unit of paint costs, in native-token base units. Positive.
     pub price: i128,
@@ -49,16 +50,20 @@ pub struct Terms {
 pub struct Canvas {
     pub terms: Terms,
 
-    /// The timepoint epochs are counted from: the block that laid the canvas out, in Unix
-    /// nanoseconds. Epoch `n` starts at `origin + n * terms.epoch`.
-    pub origin: u64,
+    /// The timepoint epochs are counted from: the block that laid the canvas out. Epoch `n`
+    /// starts at `origin + n * terms.epoch`.
+    pub origin: TimePoint,
 }
 
 impl Canvas {
-    // The epoch `now` falls in, and how far into it, in nanoseconds.
-    fn epoch_at(&self, now: u64) -> (u64, u64) {
-        let since = now.saturating_sub(self.origin);
-        (since / self.terms.epoch, since % self.terms.epoch)
+    // The epoch this block is in, and how far into it.
+    fn now(&self) -> Period {
+        // `period_at` is `None` only before the origin, which no later block is, or for an epoch of
+        // zero, which `initialize` refuses.
+        period_at(self.origin, self.terms.epoch, get_block_timepoint()).unwrap_or(Period {
+            index: 0,
+            elapsed: TimeSpan::ZERO,
+        })
     }
 
     // Where pixel (x, y) is, counting along rows from the top left.
@@ -165,14 +170,10 @@ impl Pigment {
         self.canvas
             .try_get()
             .none_if_missing()
-            .unwrap_or_else(|| throw(PigmentError::NotInitialized))
+            .or_throw(PigmentError::NotInitialized)
     }
 
-    fn now() -> u64 {
-        get_block_timepoint().into_inner()
-    }
-
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         (1..=MAX_SIDE).contains(&terms.width)
             && (1..=MAX_SIDE).contains(&terms.height)
             && terms.epoch >= MIN_EPOCH
@@ -191,16 +192,16 @@ impl Pigment {
         }
     }
 
-    // What pixel `pixel` shows `into` nanoseconds into `epoch`.
-    fn show(&self, canvas: &Canvas, pixel: u32, (epoch, into): (u64, u64)) -> Pixel {
-        let wet = self.coat(pixel, epoch);
-        let fading = match epoch.checked_sub(1) {
+    // What pixel `pixel` shows at `now`.
+    fn show(&self, canvas: &Canvas, pixel: u32, now: Period) -> Pixel {
+        let wet = self.coat(pixel, now.index);
+        let fading = match now.index.checked_sub(1) {
             Some(last) => self.coat(pixel, last),
             None => Coat::default(),
         };
         // The fading coat has as much left as the epoch has left to run.
         let whole = canvas.terms.epoch;
-        let (color, alpha) = mix(&wet, &fading, whole - into, whole);
+        let (color, alpha) = mix(&wet, &fading, whole - now.elapsed, whole);
         Pixel {
             color,
             alpha,
@@ -232,16 +233,16 @@ impl Pigment {
             self.canvas.try_get().none_if_missing().is_none(),
             PigmentError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), PigmentError::InvalidTerms);
+        ensure(Self::is_valid(&terms), PigmentError::InvalidTerms);
 
         // Exclusive, so that of two `initialize` calls in one block, only one can commit.
         self.canvas.set_exclusive(&Canvas {
             terms,
-            origin: Self::now(),
+            origin: get_block_timepoint(),
         });
         // Zero is an empty coat for epoch 0, which is where the canvas starts.
-        for slot in 0..2 * terms.width * terms.height {
-            self.coats.at_mut(&slot).set(0);
+        for index in 0..2 * terms.width * terms.height {
+            self.coats.at_mut(&index).set(0);
         }
     }
 
@@ -256,7 +257,7 @@ impl Pigment {
     pub fn paint(&mut self, strokes: VecM<Stroke, MAX_STROKES>) -> i128 {
         let canvas = self.load();
         ensure(!strokes.is_empty(), PigmentError::NoPaint);
-        let (epoch, _) = canvas.epoch_at(Self::now());
+        let epoch = canvas.now().index;
         let painter = get_caller();
 
         let mut units: i128 = 0;
@@ -265,22 +266,22 @@ impl Pigment {
             ensure(stroke.color <= WHITE, PigmentError::InvalidColor);
             ensure(stroke.amount > 0, PigmentError::NoPaint);
 
-            let mut slot = self.coats.at_mut(&slot(pixel, epoch));
-            let mut held = Coat::unpack(slot.get());
+            let mut cell = self.coats.at_mut(&slot(pixel, epoch));
+            let mut held = Coat::unpack(cell.get());
             if !held.is_from(epoch) {
                 // The slot holds paint from two epochs ago, or none. Every transaction painting
                 // this pixel in this block reads the slot as of the block's start, finds the same,
                 // and sets the same fresh coat. Identical sets of one key do not conflict, so they
                 // all land, and their additions all count. A transaction in a later block finds
                 // this epoch's coat, and only adds to it.
-                slot.set(Coat::fresh(epoch));
+                cell.set(Coat::fresh(epoch));
                 held = Coat::default();
             }
             ensure(
                 u64::from(held.depth) + u64::from(stroke.amount) <= u64::from(MAX_DEPTH),
                 PigmentError::PixelFull,
             );
-            slot.inc(Coat::stroke(stroke.color, stroke.amount));
+            cell.inc(Coat::stroke(stroke.color, stroke.amount));
 
             units += i128::from(stroke.amount);
             log_event(&Painted {
@@ -294,7 +295,7 @@ impl Pigment {
 
         let fee = units
             .checked_mul(canvas.terms.price)
-            .unwrap_or_else(|| throw(PigmentError::TooLarge));
+            .or_throw(PigmentError::TooLarge);
         ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer_from(
             &painter,
             &canvas.terms.beneficiary,
@@ -310,7 +311,7 @@ impl Pigment {
     /// What pixel (`x`, `y`) shows in this block, and the paint behind it.
     pub fn pixel(&self, x: u32, y: u32) -> Pixel {
         let canvas = self.load();
-        self.show(&canvas, canvas.index(x, y), canvas.epoch_at(Self::now()))
+        self.show(&canvas, canvas.index(x, y), canvas.now())
     }
 
     /// What every pixel of row `y` shows in this block, left to right, each as `0xRRGGBBAA`: its
@@ -319,7 +320,7 @@ impl Pigment {
     pub fn row(&self, y: u32) -> VecM<u32, MAX_SIDE> {
         let canvas = self.load();
         let start = canvas.index(0, y);
-        let now = canvas.epoch_at(Self::now());
+        let now = canvas.now();
         VecM(
             (start..start + canvas.terms.width)
                 .map(|pixel| {

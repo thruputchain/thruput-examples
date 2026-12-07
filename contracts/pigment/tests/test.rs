@@ -1,14 +1,20 @@
 use pigment::*;
 use std::panic::AssertUnwindSafe;
-use std::time::Duration;
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
-// Blocks are a second apart, from START, when the canvas is laid out. An epoch is a minute.
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
-const EPOCH: u64 = 60 * SECOND;
+// Blocks are a second apart, from `start()`, when the canvas is laid out. An epoch is a minute.
+const SECOND: TimeSpan = TimeSpan::from_secs(1);
+const EPOCH: TimeSpan = TimeSpan::from_mins(1);
+
+// A quarter and a half of the way through an epoch.
+const QUARTER: TimeSpan = TimeSpan::from_secs(15);
+const HALF: TimeSpan = TimeSpan::from_secs(30);
+
+fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
 
 // What a unit of paint costs, in native-token base units.
 const PRICE: i128 = 3;
@@ -65,7 +71,7 @@ struct Fixture {
 }
 
 impl Fixture {
-    // A `width` by `height` canvas, laid out at START, with each of `painters` funded and its
+    // A `width` by `height` canvas, laid out at `start()`, with each of `painters` funded and its
     // allowance granted. Returns two blocks into epoch 0.
     fn new(width: u32, height: u32, painters: &[String]) -> Self {
         Self::with_storage(width, height, painters, Storage::Free)
@@ -81,7 +87,7 @@ impl Fixture {
         for painter in &painters {
             env.setup_grant_storage_tokens(painter, FUNDS as i64);
         }
-        if let Storage::Priced = storage {
+        if matches!(storage, Storage::Priced) {
             // The native token pays for its own allowance rows, like any token. A native balance
             // pays for its own row, so the beneficiary needs one before payments of a few units
             // can reach it.
@@ -89,8 +95,8 @@ impl Fixture {
                 env.setup_grant_storage_tokens(who, NATIVE as i64);
             }
         }
-        env.advance_block_at(START.into());
-        env.set_block_time_step(Some(Duration::from_secs(1)));
+        env.advance_block_at(start());
+        env.set_block_time_step(Some(SECOND));
 
         let code = register_mock_contract(&env);
         let mut canvas = deployer;
@@ -99,7 +105,7 @@ impl Fixture {
                 // Deploy and lay out the canvas in one transaction, so nobody can lay it out
                 // first. Under priced storage, the canvas pays deposits for what it lays out.
                 canvas = deploy_contract(&sha256_static!("canvas"), code.as_hash());
-                if let Storage::Priced = storage {
+                if matches!(storage, Storage::Priced) {
                     ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer(&canvas, NATIVE / 2);
                 }
                 PigmentClient::new(&canvas).initialize(terms(width, height));
@@ -194,16 +200,14 @@ impl Fixture {
         r.assert_return_as::<i128>()
     }
 
-    // Move to a block `into` nanoseconds into epoch `epoch`.
-    fn at(&self, epoch: u64, into: u64) {
-        self.env
-            .advance_block_at((START + epoch * EPOCH + into).into());
+    // Move to a block `into` epoch `epoch`.
+    fn at(&self, epoch: u64, into: TimeSpan) {
+        self.env.advance_block_at(start() + EPOCH * epoch + into);
     }
 }
 
 // Commit `txs` in order, and return how each fared.
-fn commit_all(txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
-    let mut txs = txs;
+fn commit_all(mut txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
     let results = txs
         .iter_mut()
         .map(|tx| tx.try_commit_transaction())
@@ -313,7 +317,7 @@ fn crowd_paints(order: impl Iterator<Item = usize> + Clone) -> Fixture {
     let f = Fixture::new(2, 2, &painters);
     // Something to start over: last epoch's coat in the slot epoch 1 reuses would be two epochs
     // old by now, but slot 1 has only the zero it was laid out with, from epoch 0.
-    f.at(1, 0);
+    f.at(1, TimeSpan::ZERO);
 
     for _ in 0..2 {
         let mut txs: Vec<_> = (0..CROWD)
@@ -376,7 +380,7 @@ fn paint_is_wet_for_its_epoch_then_fades() {
 
     // At the start of epoch 1 the red begins to fade; a quarter of the way in, a quarter of it
     // is gone.
-    f.at(1, 0);
+    f.at(1, TimeSpan::ZERO);
     assert_eq!(
         f.pixel(0, 0),
         Pixel {
@@ -386,13 +390,14 @@ fn paint_is_wet_for_its_epoch_then_fades() {
             fading: 4,
         }
     );
-    f.at(1, EPOCH / 4);
+    f.at(1, QUARTER);
     assert_eq!(f.pixel(0, 0).alpha, 191);
 
     // Halfway, four units of blue go on, wet, over the two units of red that are left.
-    f.at(1, EPOCH / 2);
+    f.at(1, HALF);
     f.paint("painter-0", &[stroke(0, 0, BLUE, 4)]);
-    f.env.advance_block_at((START + EPOCH + EPOCH / 2).into());
+    // The next block, at the same moment, sees it.
+    f.at(1, HALF);
     assert_eq!(
         f.pixel(0, 0),
         Pixel {
@@ -405,7 +410,7 @@ fn paint_is_wet_for_its_epoch_then_fades() {
     );
 
     // In epoch 2 the red is gone, and the blue fading.
-    f.at(2, 0);
+    f.at(2, TimeSpan::ZERO);
     assert_eq!(
         f.pixel(0, 0),
         Pixel {
@@ -415,7 +420,7 @@ fn paint_is_wet_for_its_epoch_then_fades() {
             fading: 4,
         }
     );
-    f.at(3, 0);
+    f.at(3, TimeSpan::ZERO);
     assert_eq!(f.pixel(0, 0), blank());
 }
 
@@ -434,7 +439,7 @@ fn a_new_epoch_starts_the_coat_over() {
     );
 
     // Epoch 2 reuses epoch 0's slot. Before anyone paints, the pixel is blank.
-    f.at(2, 0);
+    f.at(2, TimeSpan::ZERO);
     assert_eq!(f.pixel(0, 0), blank());
     f.paint("painter-0", &[stroke(0, 0, BLUE, 1)]);
     f.env.advance_block();
@@ -499,7 +504,7 @@ fn a_full_pixel_takes_no_more_paint() {
 fn a_row_packs_each_pixel() {
     let f = Fixture::new(5, 3, &names("painter", 1));
     f.paint("painter-0", &[stroke(0, 2, RED, 1), stroke(4, 2, GREEN, 2)]);
-    f.at(1, EPOCH / 2);
+    f.at(1, HALF);
     assert_eq!(f.row(2), vec![rgba(RED, 127), 0, 0, 0, rgba(GREEN, 127)]);
     assert_eq!(f.row(0), vec![0; 5]);
     assert_eq!(
@@ -582,7 +587,7 @@ fn bad_terms_are_refused() {
                     terms(MAX_SIDE + 1, 2),
                     terms(2, MAX_SIDE + 1),
                     Terms {
-                        epoch: MIN_EPOCH - 1,
+                        epoch: MIN_EPOCH - TimeSpan::new(1),
                         ..terms(2, 2)
                     },
                     Terms {

@@ -15,9 +15,11 @@ fn artifact() -> PathBuf {
     workspace.join(target).join("thruput/pigment.rv32a")
 }
 
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
-const EPOCH: u64 = 60 * SECOND;
+const EPOCH: TimeSpan = TimeSpan::from_mins(1);
+
+fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
 
 // The most gas one transaction may budget, on a network that does not configure it.
 const MAX_TX_GAS: u64 = 1_000_000_000;
@@ -58,7 +60,7 @@ fn the_largest_canvas_fits_the_guest() {
     let painter = ContractAddress::named("painter");
     let artist = ContractAddress::named("artist");
     env.setup_grant_storage_tokens(&painter, 10_000_000);
-    env.advance_block_at(START.into());
+    env.advance_block_at(start());
 
     let (canvas, laid_out) = metered(&env, "deployer", || {
         let canvas = deploy_contract(&sha256_static!("canvas"), &code);
@@ -82,7 +84,7 @@ fn the_largest_canvas_fits_the_guest() {
     .assert_success();
 
     // Every slot epoch 1 uses holds the zero it was laid out with, for epoch 0: stale.
-    env.advance_block_at((START + EPOCH).into());
+    env.advance_block_at(start() + EPOCH);
     let y = MAX_SIDE - 1;
     let mut strokes: Vec<_> = (0..MAX_STROKES - 1)
         .map(|x| Stroke {
@@ -99,20 +101,14 @@ fn the_largest_canvas_fits_the_guest() {
         amount: 1,
     });
     let units: i128 = strokes.iter().map(|s| i128::from(s.amount)).sum();
-    let (fee, painted) = env
-        .transact(|tx| {
-            tx.call(&painter).run(AssertUnwindSafe(|| {
-                let before = gas_remaining();
-                let fee = PigmentClient::new(&canvas).paint(VecM(strokes.clone()));
-                (fee, before - gas_remaining())
-            }))
-        })
-        .assert_return_as::<(i128, u64)>();
+    let (fee, painted) = metered(&env, "painter", || {
+        PigmentClient::new(&canvas).paint(VecM(strokes))
+    });
     eprintln!("paint, {MAX_STROKES} strokes: {painted} gas");
     assert_eq!(fee, units);
     assert!(painted < MAX_TX_GAS);
 
-    env.advance_block_at((START + EPOCH + EPOCH / 2).into());
+    env.advance_block_at(start() + EPOCH + TimeSpan::from_secs(30));
     let (row, read) = metered(&env, "viewer", || PigmentClient::new(&canvas).row(y));
     eprintln!("row, {MAX_SIDE} pixels: {read} gas");
     let row = row.0;
