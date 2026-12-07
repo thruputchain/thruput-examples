@@ -1,4 +1,5 @@
 import { MinusIcon, PlusIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Direction } from "../transactions/engine";
 
 export function CounterControls({
@@ -12,22 +13,23 @@ export function CounterControls({
 }) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      <button
+      <Button
         type="button"
-        className="counter-button border-border bg-secondary hover:bg-accent"
+        variant="outline"
         disabled={disabled || value === 0n}
         onClick={() => send("decrement")}
       >
-        <MinusIcon aria-hidden="true" className="size-6 shrink-0" /> Decrement
-      </button>
-      <button
+        <MinusIcon data-icon="inline-start" aria-hidden="true" />
+        Decrement
+      </Button>
+      <Button
         type="button"
-        className="counter-button border-signal bg-signal text-primary-foreground hover:bg-primary-hover"
         disabled={disabled}
         onClick={() => send("increment")}
       >
-        <PlusIcon aria-hidden="true" className="size-6 shrink-0" /> Increment
-      </button>
+        <PlusIcon data-icon="inline-start" aria-hidden="true" />
+        Increment
+      </Button>
     </div>
   );
 }

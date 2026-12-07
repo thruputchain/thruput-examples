@@ -19,6 +19,12 @@ import { EXPIRY_BLOCKS, readSavedOutcome } from "./saved-outcome";
 
 export const GAS = gasAmount(20_000_000n);
 
+/** A message for the user. The tone selects how the app shows it. */
+export interface Status {
+  tone: "info" | "success" | "warning" | "error";
+  text: string;
+}
+
 /**
  * The claim saved before broadcast. The Voting app explains the pattern:
  * `expiresAt` is the last block that can include the transaction.
@@ -61,7 +67,7 @@ export function useClaim(config: PublicConfig) {
   const [pending, setPending] = useState(() => readPending(key));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<Status | null>(null);
   // Refs, not state: a second click before the next render must see them.
   const sending = useRef(false);
   const checking = useRef(false);
@@ -101,8 +107,11 @@ export function useClaim(config: PublicConfig) {
     const execution = transactionReceipt.execution;
     setMessage(
       "result" in execution && execution.result === "return"
-        ? "Claim confirmed."
-        : "The claim committed, but execution failed. No tokens moved.",
+        ? { tone: "success", text: "Airdrop claimed." }
+        : {
+            tone: "error",
+            text: "The claim committed, but execution failed. No tokens moved.",
+          },
     );
   }
 
@@ -115,7 +124,7 @@ export function useClaim(config: PublicConfig) {
     sending.current = true;
     setBusy(true);
     setError("");
-    setMessage("");
+    setMessage(null);
     let saved: PendingClaim | null = null;
     // The account that signs. The user can switch before the receipt arrives.
     const savedKey = key;
@@ -179,20 +188,23 @@ export function useClaim(config: PublicConfig) {
       if (outcome === "observe") {
         await receipt.refetch();
       } else if (outcome === "notIndexed") {
-        setMessage(
-          `The node has not indexed block ${expiresAt} yet, so it cannot tell whether the claim committed. Check again shortly.`,
-        );
+        setMessage({
+          tone: "info",
+          text: `The node has not indexed block ${expiresAt} yet, so it cannot tell whether the claim committed. Check again shortly.`,
+        });
       } else if (outcome === "unknown") {
         // It may have committed: keep the record until the user decides.
         setUnknownHash(checked.hash);
-        setMessage(
-          `The node no longer keeps the blocks that could hold the claim, so it cannot tell whether it committed. Look up ${checked.hash} in an explorer. If it did not commit, forget it and claim again.`,
-        );
+        setMessage({
+          tone: "warning",
+          text: `The node no longer keeps the blocks that could hold the claim, so it cannot tell whether it committed. Look up ${checked.hash} in an explorer. If it did not commit, forget it and claim again.`,
+        });
       } else {
         forget(checkedKey, checked);
-        setMessage(
-          `The claim expired without committing (${checked.hash}). You can claim again.`,
-        );
+        setMessage({
+          tone: "info",
+          text: `The claim expired without committing (${checked.hash}). You can claim again.`,
+        });
         void queries.invalidateQueries({ queryKey: ["airdrop"] });
       }
     } catch (error) {
@@ -206,7 +218,7 @@ export function useClaim(config: PublicConfig) {
   function forgetUnknown() {
     if (!pending || pending.hash !== unknownHash) return;
     forget(key, pending);
-    setMessage("");
+    setMessage(null);
   }
 
   return {
