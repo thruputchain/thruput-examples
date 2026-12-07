@@ -6,7 +6,6 @@
 
 use crate::cfg::*;
 use batch_driver::{CrankPolicy, Queue};
-use swap_if::Address;
 use swap_if::*;
 use thruput_sdk::storage::*;
 use thruput_sdk::*;
@@ -37,8 +36,8 @@ pub const fn process_requests_gas(batch_size: u32) -> u64 {
 impl SwapDriver for Driver {
     fn initialize(
         &mut self,
-        handler: &Address,
-        router: &Address,
+        handler: &Address<SwapHandlerClient>,
+        router: &ContractAddress,
         max_queue_len: u32,
         min_crank_batch: u32,
     ) {

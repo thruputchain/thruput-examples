@@ -3,7 +3,7 @@ use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 use waitlist::{WaitlistClient, WaitlistError, register_mock_contract};
 
-static NONCE: SHA256Hash = thruput_sdk::sha256_static!("WAITLIST_NONCE");
+static NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("WAITLIST_NONCE"));
 
 // The backlog the fee steers toward. Small, so a test can exceed it.
 const TARGET: u32 = 2;
@@ -17,48 +17,42 @@ fn addr(name: &str) -> ContractAddress {
 
 // Deploy and start a waitlist, and give each user some native tokens to pay fees with. Returns the
 // waitlist's address, in the block after it started.
-fn setup() -> (TestEnvironmentHandle, ContractAddress) {
+fn setup() -> (TestEnvironmentHandle, Address<WaitlistClient>) {
     let env = TestEnvironment::no_cost();
-    let hash = *register_mock_contract(&env).as_hash();
+    let code = CodeHash::<WaitlistClient>::of_mock(&register_mock_contract(&env));
     for user in ["alice", "bob", "carol"] {
         env.setup_grant_storage_tokens(&addr(user), 1_000);
     }
 
     let deployed = env.transact(|tx| {
         tx.call(&addr("deployer")).run(move || {
-            let list = deploy_contract(&NONCE, &hash);
-            WaitlistClient::new(&list).initialize(TARGET, MAX_FEE);
+            let list = code.deploy(&NONCE);
+            list.client().initialize(TARGET, MAX_FEE);
             list
         })
     });
     deployed.assert_success();
-    let list = deployed.assert_return_as::<ContractAddress>();
+    let list = deployed.assert_return_as::<Address<WaitlistClient>>();
 
     env.advance_block();
     (env, list)
 }
 
-fn join(env: &TestEnvironmentHandle, user: &str, list: ContractAddress) -> TransactResult {
-    env.transact(|tx| {
-        tx.call(&addr(user))
-            .run(move || WaitlistClient::new(&list).join())
-    })
+fn join(env: &TestEnvironmentHandle, user: &str, list: Address<WaitlistClient>) -> TransactResult {
+    env.transact(|tx| tx.call(&addr(user)).run(move || list.client().join()))
 }
 
-fn serve(env: &TestEnvironmentHandle, list: ContractAddress, count: u32) -> u32 {
+fn serve(env: &TestEnvironmentHandle, list: Address<WaitlistClient>, count: u32) -> u32 {
     let r = env.transact(|tx| {
         tx.call(&addr("server"))
-            .run(move || WaitlistClient::new(&list).serve(count))
+            .run(move || list.client().serve(count))
     });
     r.assert_success();
     r.assert_return_as::<u32>()
 }
 
-fn fee(env: &TestEnvironmentHandle, list: ContractAddress) -> u64 {
-    let r = env.transact(|tx| {
-        tx.call(&addr("viewer"))
-            .run(move || WaitlistClient::new(&list).fee())
-    });
+fn fee(env: &TestEnvironmentHandle, list: Address<WaitlistClient>) -> u64 {
+    let r = env.transact(|tx| tx.call(&addr("viewer")).run(move || list.client().fee()));
     r.assert_success();
     r.assert_return_as::<u64>()
 }
@@ -168,9 +162,7 @@ fn initializing_twice_is_refused() {
 
     let refused = env.transact(|tx| {
         tx.call(&addr("mallory")).run(move || {
-            let err = WaitlistClient::new(&list)
-                .try_initialize(TARGET, MAX_FEE)
-                .unwrap_err();
+            let err = list.client().try_initialize(TARGET, MAX_FEE).unwrap_err();
             err.try_as() == Some(WaitlistError::AlreadyInitialized)
         })
     });

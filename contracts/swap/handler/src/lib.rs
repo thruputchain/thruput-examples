@@ -11,7 +11,7 @@ extern crate alloc;
 
 // Interface (defined in `swap-if`), re-exported for convenience.
 pub use swap_if::{
-    AddLiquidityRequest, Address, Amount, Amounts, REQUEST_GAS_MAX, RemoveLiquidityRequest,
+    AddLiquidityRequest, Amount, Amounts, REQUEST_GAS_MAX, RemoveLiquidityRequest,
     SwapExactInRequest, SwapExactOutRequest, SwapHandler, SwapHandlerClient, SwapLibraryError,
     SwapRequest, SwapRequestError,
 };

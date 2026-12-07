@@ -386,23 +386,27 @@ fn master_weight_zero_disables_slot_zero_but_the_master_key_is_unchanged() {
     assert_eq!(weights(&env)[0], 4);
 }
 
-const FACTORY: ContractAddress = ContractAddress::new([0x50; 32]);
+const FACTORY: Address<stellar_account_factory::StellarAccountFactoryClient> =
+    Address::new(ContractAddress::new([0x50; 32]));
 const STARTING_BALANCE: i128 = 300;
 
 /// A factory whose native token is `TOKEN`, so the account's `MINTED`
 /// balance is what funds a new account. `account_hash` comes from
 /// `setup_with_hash()`; the account package is registered only there.
-fn setup_factory(env: &TestEnvironmentHandle, account_hash: SHA256Hash) {
+fn setup_factory(
+    env: &TestEnvironmentHandle,
+    account_hash: CodeHash<stellar_account_factory::StellarAccountInitializerClient>,
+) {
     stellar_account_factory::register_mock_contract(env).deploy_contract_to(&FACTORY);
     env.transact(|tx| {
         tx.call(&ROOT).run(move || {
-            stellar_account_factory::StellarAccountFactoryClient::new(&FACTORY).initialize(
-                stellar_account_factory::FactoryConfig {
+            FACTORY
+                .client()
+                .initialize(stellar_account_factory::FactoryConfig {
                     account_code_hash: account_hash,
                     native_token: TOKEN,
                     required_funding: STARTING_BALANCE,
-                },
-            )
+                })
         })
     })
     .assert_success();

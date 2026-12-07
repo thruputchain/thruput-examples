@@ -1,3 +1,5 @@
+import { ArrowUpRightIcon } from "lucide-react";
+
 export function BlockchainIdentifier({
   value,
   kind,
@@ -15,9 +17,10 @@ export function BlockchainIdentifier({
       rel="noopener noreferrer"
       title={value}
       aria-label={`${kind === "tx" ? "Transaction" : "Contract"} ${value} (opens in new tab)`}
-      className="font-mono underline decoration-border underline-offset-4 hover:text-primary"
+      className="inline-flex items-center gap-1 font-mono underline decoration-dotted underline-offset-4 hover:text-foreground"
     >
-      {short} <span aria-hidden="true">↗</span>
+      {short}
+      <ArrowUpRightIcon aria-hidden="true" className="size-3.5" />
     </a>
   ) : (
     <span title={value} className="font-mono">

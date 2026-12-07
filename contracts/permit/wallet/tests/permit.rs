@@ -40,14 +40,14 @@ const GRANTED: i128 = 250;
 /// `advance_block`s a test needs to observe its own effects.
 const HORIZON: i64 = 8;
 
-fn wallet() -> ContractAddress {
-    ContractAddress::named("alice-wallet")
+fn wallet() -> Address<(PermitWalletClient, SignedOpClient)> {
+    ContractAddress::named("alice-wallet").into()
 }
-fn token() -> ContractAddress {
-    ContractAddress::named("token")
+fn token() -> Address<(ERC20Client, ERC20PermitClient)> {
+    ContractAddress::named("token").into()
 }
-fn relayer() -> ContractAddress {
-    ContractAddress::named("relayer")
+fn relayer() -> Address<PermitRelayerClient> {
+    ContractAddress::named("relayer").into()
 }
 fn admin() -> ContractAddress {
     ContractAddress::named("admin")
@@ -74,8 +74,8 @@ fn setup() -> TestEnvironmentHandle {
 
     env.transact(|tx| {
         tx.call(&admin()).run(|| {
-            PermitWalletClient::new(&wallet()).initialize(&admin(), &public_key(&ALICE_SEED));
-            let erc20 = ERC20Client::new(&token());
+            PermitWalletClient::at(&wallet()).initialize(&admin(), &public_key(&ALICE_SEED));
+            let erc20 = ERC20Client::at(&token());
             erc20.initialize(&admin());
             erc20.mint(&wallet(), MINTED);
         })
@@ -130,7 +130,7 @@ fn sign(
 /// `token()`, spendable by `spender()`.
 fn standard_request() -> WalletRequest {
     WalletRequest::Permit(PermitRequest {
-        token: token(),
+        token: token().into(),
         spender: spender(),
         amount: GRANTED,
     })
@@ -139,7 +139,7 @@ fn standard_request() -> WalletRequest {
 /// Alice's request to revoke `spender()`'s allowance on `token()`.
 fn clear_request() -> WalletRequest {
     WalletRequest::DeleteAllowance(DeleteAllowanceRequest {
-        token: token(),
+        token: token().into(),
         spender: spender(),
     })
 }
@@ -162,7 +162,7 @@ fn mint_grant<T: thruput_sdk::mintable::MintableType>(
     op: Operation,
     signature: &Ed25519Signature,
 ) -> Signed<T> {
-    SignedOpClient::new(&wallet())
+    SignedOpClient::at(&wallet())
         .execute_signed_op(op, signature)
         .assume()
 }
@@ -197,7 +197,9 @@ fn relay(
 ) -> TransactResult {
     env.transact(|tx| {
         tx.call(&spender()).run(move || {
-            PermitRelayerClient::new(&relayer()).relay(&wallet(), &token(), op, &signature);
+            relayer()
+                .client()
+                .relay(&wallet().narrow(), &token().narrow(), op, &signature);
         })
     })
 }
@@ -210,7 +212,7 @@ macro_rules! assert_wallet_refuses {
         let (op, signature) = ($op, $signature);
         $env.transact(|tx| {
             tx.call(&spender()).run(move || {
-                let result = SignedOpClient::new(&wallet()).try_execute_signed_op(op, &signature);
+                let result = SignedOpClient::at(&wallet()).try_execute_signed_op(op, &signature);
                 assert_eq!(result.unwrap_err().try_as(), Some($expected));
             })
         })
@@ -221,7 +223,7 @@ macro_rules! assert_wallet_refuses {
 fn balance_of(env: &TestEnvironmentHandle, who: ContractAddress) -> i128 {
     let result = env.transact(|tx| {
         tx.call(&admin())
-            .run(move || ERC20Client::new(&token()).get_balance_of(&who))
+            .run(move || ERC20Client::at(&token()).get_balance_of(&who))
     });
     result.assert_success();
     result.assert_return_as::<i128>()
@@ -230,7 +232,7 @@ fn balance_of(env: &TestEnvironmentHandle, who: ContractAddress) -> i128 {
 fn allowance(env: &TestEnvironmentHandle) -> i128 {
     let result = env.transact(|tx| {
         tx.call(&admin())
-            .run(|| ERC20Client::new(&token()).allowance(&wallet(), &spender()))
+            .run(|| ERC20Client::at(&token()).allowance(&wallet(), &spender()))
     });
     result.assert_success();
     result.assert_return_as::<i128>()
@@ -243,7 +245,7 @@ fn rotate_owner_as(
 ) -> TransactResult {
     env.transact(|tx| {
         tx.call(&caller).run(move || {
-            PermitWalletClient::new(&wallet()).rotate_owner(&new_owner);
+            PermitWalletClient::at(&wallet()).rotate_owner(&new_owner);
         })
     })
 }
@@ -261,14 +263,14 @@ fn a_relayed_permit_records_an_allowance_the_spender_draws_on() {
 
     env.transact(|tx| {
         tx.call(&spender()).run(|| {
-            ERC20Client::new(&token()).transfer_from(&wallet(), &receiver(), GRANTED);
+            ERC20Client::at(&token()).transfer_from(&wallet(), &receiver(), GRANTED);
         })
     })
     .assert_success();
     env.advance_block();
 
     assert_eq!(balance_of(&env, receiver()), GRANTED);
-    assert_eq!(balance_of(&env, wallet()), MINTED - GRANTED);
+    assert_eq!(balance_of(&env, wallet().into()), MINTED - GRANTED);
     assert_eq!(allowance(&env), 0);
 }
 
@@ -282,14 +284,14 @@ fn transfer_from_signed_moves_the_balance_and_leaves_no_allowance() {
     env.transact(|tx| {
         tx.call(&spender()).run(move || {
             let grant = mint_grant(op, &signature);
-            ERC20PermitClient::new(&token()).transfer_from_signed(grant, &receiver(), GRANTED);
+            ERC20PermitClient::at(&token()).transfer_from_signed(grant, &receiver(), GRANTED);
         })
     })
     .assert_success();
     env.advance_block();
 
     assert_eq!(balance_of(&env, receiver()), GRANTED);
-    assert_eq!(balance_of(&env, wallet()), MINTED - GRANTED);
+    assert_eq!(balance_of(&env, wallet().into()), MINTED - GRANTED);
     // The capability was spent, not copied into storage where it would
     // outlive the transfer.
     assert_eq!(allowance(&env), 0);
@@ -302,13 +304,13 @@ fn transfer_from_signed_moves_up_to_the_granted_amount() {
     let env = setup();
     submit_signed(&env, 0, standard_request(), |op, signature| {
         let grant = mint_grant(op, &signature);
-        ERC20PermitClient::new(&token()).transfer_from_signed(grant, &receiver(), GRANTED - 50);
+        ERC20PermitClient::at(&token()).transfer_from_signed(grant, &receiver(), GRANTED - 50);
     })
     .assert_success();
     env.advance_block();
 
     assert_eq!(balance_of(&env, receiver()), GRANTED - 50);
-    assert_eq!(balance_of(&env, wallet()), MINTED - GRANTED + 50);
+    assert_eq!(balance_of(&env, wallet().into()), MINTED - GRANTED + 50);
     assert_eq!(allowance(&env), 0, "the remainder is not kept as allowance");
 }
 
@@ -317,7 +319,7 @@ fn transfer_from_signed_refuses_more_than_the_grant() {
     let env = setup();
     submit_signed(&env, 0, standard_request(), |op, signature| {
         let grant = mint_grant(op, &signature);
-        let result = ERC20PermitClient::new(&token()).try_transfer_from_signed(
+        let result = ERC20PermitClient::at(&token()).try_transfer_from_signed(
             grant,
             &receiver(),
             GRANTED + 1,
@@ -331,7 +333,7 @@ fn transfer_from_signed_refuses_more_than_the_grant() {
     env.advance_block();
 
     assert_eq!(balance_of(&env, receiver()), 0);
-    assert_eq!(balance_of(&env, wallet()), MINTED);
+    assert_eq!(balance_of(&env, wallet().into()), MINTED);
 }
 
 /// The grant names who may spend it. Someone else presenting a genuine grant
@@ -344,7 +346,7 @@ fn only_the_named_spender_may_redeem_a_grant_directly() {
     env.transact(|tx| {
         tx.call(&receiver()).run(move || {
             let grant = mint_grant(op, &signature);
-            let result = ERC20PermitClient::new(&token()).try_transfer_from_signed(
+            let result = ERC20PermitClient::at(&token()).try_transfer_from_signed(
                 grant,
                 &receiver(),
                 GRANTED,
@@ -394,7 +396,9 @@ fn the_relayer_refuses_a_body_that_is_not_a_wallet_request() {
     env.transact(|tx| {
         tx.call(&spender()).run(move || {
             let result =
-                PermitRelayerClient::new(&relayer()).try_relay(&wallet(), &token(), op, &signature);
+                relayer()
+                    .client()
+                    .try_relay(&wallet().narrow(), &token().narrow(), op, &signature);
             assert_eq!(
                 result.unwrap_err().try_as(),
                 Some(permit_relayer::RelayError::NotAWalletRequest)
@@ -418,7 +422,7 @@ fn delete_allowance_signed_revokes_a_standing_allowance() {
 
     submit_signed(&env, 1, clear_request(), |op, signature| {
         let grant = mint_grant::<DeleteAllowanceGrant>(op, &signature);
-        ERC20PermitClient::new(&token()).delete_allowance_signed(grant);
+        ERC20PermitClient::at(&token()).delete_allowance_signed(grant);
     })
     .assert_success();
     env.advance_block();
@@ -426,7 +430,7 @@ fn delete_allowance_signed_revokes_a_standing_allowance() {
 
     env.transact(|tx| {
         tx.call(&spender()).run(|| {
-            let result = ERC20Client::new(&token()).try_transfer_from(&wallet(), &receiver(), 1);
+            let result = ERC20Client::at(&token()).try_transfer_from(&wallet(), &receiver(), 1);
             assert_eq!(result.unwrap_err().try_as(), Some(ERC20Error::TooLarge));
         })
     })
@@ -442,14 +446,14 @@ fn a_grant_cannot_be_redeemed_for_a_different_operation() {
     let env = setup();
     submit_signed(&env, 0, standard_request(), |op, signature| {
         let grant = mint_grant::<DeleteAllowanceGrant>(op, &signature);
-        ERC20PermitClient::new(&token()).delete_allowance_signed(grant);
+        ERC20PermitClient::at(&token()).delete_allowance_signed(grant);
     })
     .assert_abort();
     env.advance_block();
 
     submit_signed(&env, 1, clear_request(), |op, signature| {
         let grant = mint_grant::<PermitGrant>(op, &signature);
-        ERC20PermitClient::new(&token()).transfer_from_signed(grant, &receiver(), 0);
+        ERC20PermitClient::at(&token()).transfer_from_signed(grant, &receiver(), 0);
     })
     .assert_abort();
     env.advance_block();
@@ -510,7 +514,7 @@ fn rotating_the_owner_key_refuses_outstanding_permits() {
 
     env.advance_block();
     assert_eq!(allowance(&env), 0);
-    assert_eq!(balance_of(&env, wallet()), MINTED);
+    assert_eq!(balance_of(&env, wallet().into()), MINTED);
 }
 
 /// A rotation and a permit under the outgoing key can share a block: every

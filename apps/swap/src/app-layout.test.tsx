@@ -20,10 +20,10 @@ it("keeps one shell through route changes and closes navigation on history chang
       <AppLayout>
         <Navigation />
         <Routes>
-          <Route path="/pools" element={<main>Pools content</main>} />
+          <Route path="/pools" element={<p>Pools content</p>} />
           <Route
             path="/pending"
-            element={<main role="status">Loading pool</main>}
+            element={<p role="status">Loading pool</p>}
           />
         </Routes>
       </AppLayout>

@@ -17,6 +17,7 @@ test = false # suppress output from our zero unit-tests
 [dependencies]
 thruput-sdk = { workspace = true }
 thruput-erc20-if = { workspace = true }
+thruput-erc20-controls-if = { workspace = true }
 batch-driver = { path = "../batch-driver" }
 thruput-u256 = { workspace = true }
 

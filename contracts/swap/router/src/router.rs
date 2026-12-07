@@ -5,7 +5,6 @@
 //! are dequeued and performed.
 
 use crate::cfg::*;
-use swap_if::Address;
 use swap_if::*;
 use thruput_sdk::storage::*;
 use thruput_sdk::*;
@@ -21,7 +20,7 @@ impl SwapRouter for Router {
     // Initialize the router with the factory it resolves pairs through. Every operation resolves
     // its pair against that factory's registry, and is refused if the pair is not in it (see
     // `Cfg::get_existing_pair`).
-    fn initialize(&mut self, factory: &Address) {
+    fn initialize(&mut self, factory: &Address<SwapFactoryClient>) {
         if self.cfg.try_get().none_if_missing().is_some() {
             throw(SwapRouterError::AlreadyInitialized);
         }
@@ -36,11 +35,11 @@ impl SwapRouter for Router {
     // (typically `amounts_desired`).
     fn add_liquidity(
         &self,
-        token_a: &Address,
-        token_b: &Address,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
         amounts_desired: Amounts,
         amounts_min: Amounts,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> RequestId {
         let cfg = self.cfg.get();
         let driver = cfg.get_existing_pair(token_a, token_b);
@@ -61,11 +60,11 @@ impl SwapRouter for Router {
     // LP tokens.
     fn remove_liquidity(
         &self,
-        token_a: &Address,
-        token_b: &Address,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
         liquidity: Amount,
         amounts_min: Amounts,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> RequestId {
         let cfg = self.cfg.get();
         let driver = cfg.get_existing_pair(token_a, token_b);
@@ -89,9 +88,9 @@ impl SwapRouter for Router {
         &self,
         amount_in: Amount,
         amount_out_min: Amount,
-        token_in: &Address,
-        token_out: &Address,
-        recipient: &Address,
+        token_in: &Address<ERC20Client>,
+        token_out: &Address<ERC20Client>,
+        recipient: &ContractAddress,
     ) -> RequestId {
         let cfg = self.cfg.get();
         let (driver, in_index) = cfg.get_pair_directed(token_in, token_out);
@@ -115,9 +114,9 @@ impl SwapRouter for Router {
         &self,
         amount_out: Amount,
         amount_in_max: Amount,
-        token_in: &Address,
-        token_out: &Address,
-        recipient: &Address,
+        token_in: &Address<ERC20Client>,
+        token_out: &Address<ERC20Client>,
+        recipient: &ContractAddress,
     ) -> RequestId {
         let cfg = self.cfg.get();
         let (driver, in_index) = cfg.get_pair_directed(token_in, token_out);

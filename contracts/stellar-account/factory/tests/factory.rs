@@ -11,8 +11,9 @@ use thruput_sdk::call::RawCallError;
 use thruput_sdk::*;
 
 const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
-const FACTORY: ContractAddress = ContractAddress::new([0x50; 32]);
-const NATIVE: ContractAddress = ContractAddress::new([0x60; 32]);
+const FACTORY: Address<StellarAccountFactoryClient> =
+    Address::new(ContractAddress::new([0x50; 32]));
+const NATIVE: Address<erc20::ERC20Client> = Address::new(ContractAddress::new([0x60; 32]));
 const REQUIRED_FUNDING: i128 = 100;
 
 fn key(seed: u8) -> Ed25519PublicKey {
@@ -25,20 +26,20 @@ fn key(seed: u8) -> Ed25519PublicKey {
 
 struct Setup {
     env: TestEnvironmentHandle,
-    account_hash: SHA256Hash,
+    account_hash: CodeHash<StellarAccountInitializerClient>,
 }
 
 fn setup() -> Setup {
     let env = TestEnvironment::no_cost();
-    let account_hash = *stellar_account::register_mock_contract(&env).as_hash();
+    let account_hash = CodeHash::of_mock(&stellar_account::register_mock_contract(&env));
     stellar_account_factory::register_mock_contract(&env).deploy_contract_to(&FACTORY);
     erc20::register_mock_contract(&env).deploy_contract_to(&NATIVE);
     env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let native = erc20::ERC20Client::new(&NATIVE);
+            let native = NATIVE.client();
             native.initialize(&ROOT);
             native.mint(&ROOT, 1_000_000);
-            StellarAccountFactoryClient::new(&FACTORY).initialize(FactoryConfig {
+            FACTORY.client().initialize(FactoryConfig {
                 account_code_hash: account_hash,
                 native_token: NATIVE,
                 required_funding: REQUIRED_FUNDING,
@@ -53,7 +54,7 @@ fn setup() -> Setup {
 fn address_of(s: &Setup, master: Ed25519PublicKey) -> ContractAddress {
     let r = s.env.transact(|tx| {
         tx.call(&ROOT)
-            .run(move || StellarAccountFactoryClient::new(&FACTORY).address_of(&master))
+            .run(move || FACTORY.client().address_of(&master))
     });
     r.assert_success();
     r.assert_return_as()
@@ -63,7 +64,7 @@ fn fund(s: &Setup, to: ContractAddress, amount: i128) {
     s.env
         .transact(|tx| {
             tx.call(&ROOT)
-                .run(move || erc20::ERC20Client::new(&NATIVE).transfer(&to, amount))
+                .run(move || NATIVE.client().transfer(&to, amount))
         })
         .assert_success();
     s.env.advance_block();
@@ -72,7 +73,7 @@ fn fund(s: &Setup, to: ContractAddress, amount: i128) {
 fn create(s: &Setup, master: Ed25519PublicKey) -> TransactResult {
     s.env.transact(|tx| {
         tx.call(&ROOT)
-            .run(move || StellarAccountFactoryClient::new(&FACTORY).create_account(&master))
+            .run(move || FACTORY.client().create_account(&master))
     })
 }
 
@@ -195,7 +196,7 @@ fn factory_initialize_validates_and_runs_once() {
     let s = setup();
     let again = s.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            StellarAccountFactoryClient::new(&FACTORY).initialize(FactoryConfig {
+            FACTORY.client().initialize(FactoryConfig {
                 account_code_hash: s.account_hash,
                 native_token: NATIVE,
                 required_funding: 1,

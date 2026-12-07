@@ -3,20 +3,20 @@ use super::*;
 // Contract context tracked in swap tests
 #[derive(Copy, Clone)]
 pub struct Ctx {
-    pub router_addr: Address,
-    pub driver_addr: Address,
+    pub router_addr: Address<SwapRouterClient>,
+    pub driver_addr: Address<SwapDriverClient>,
     // The request handler: the contract users must allow to spend their tokens.
-    pub request_handler_addr: Address,
-    pub liquidity_token: Address,
+    pub request_handler_addr: Address<SwapHandlerClient>,
+    pub liquidity_token: Address<LiquidityToken>,
     pub token_addrs: Addresses,
 }
 
 impl Ctx {
     pub fn token0(&self) -> ERC20Client {
-        ERC20Client::new(&self.token_addrs[0])
+        self.token_addrs[0].client()
     }
     pub fn token1(&self) -> ERC20Client {
-        ERC20Client::new(&self.token_addrs[1])
+        self.token_addrs[1].client()
     }
     pub fn token0_meta(&self) -> ERC20MetadataClient {
         ERC20MetadataClient::new(&self.token_addrs[0])
@@ -27,16 +27,16 @@ impl Ctx {
     // The pool: the handler performs the pair's operations and holds its reserves, so it is what
     // answers for them.
     pub fn pair(&self) -> SwapHandlerClient {
-        SwapHandlerClient::new(&self.request_handler_addr)
+        self.request_handler_addr.client()
     }
     pub fn lp(&self) -> ERC20Client {
-        ERC20Client::new(&self.liquidity_token)
+        ERC20Client::at(&self.liquidity_token)
     }
     pub fn driver(&self) -> SwapDriverClient {
-        SwapDriverClient::new(&self.driver_addr)
+        self.driver_addr.client()
     }
     pub fn router(&self) -> SwapRouterClient {
-        SwapRouterClient::new(&self.router_addr)
+        self.router_addr.client()
     }
 }
 

@@ -185,7 +185,7 @@ try {
     .waitFor();
   assert.equal(page.url(), url, "Launchpad handoff must survive a disconnected visit");
   await page.getByRole("button", { name: "Open navigation" }).click();
-  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Create Pool" }).getAttribute("href"), "/pools/new");
+  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Create pool" }).getAttribute("href"), "/pools/new");
   await page.getByRole("button", { name: "Close navigation" }).click();
   await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
   await page.getByRole("button", { name: "Disconnect" }).waitFor();

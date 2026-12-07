@@ -63,8 +63,8 @@ order, in three tiers:
 - **Intermediate:** ERC20, Voting, Airdrop, an oracle consumer, and a
   mutual-credit network.
 - **Advanced projects:** groups of crates that work together: Token factory,
-  Swap, Permit, Stellar account, Waitlist, and Speedex. Swap and Speedex include
-  benchmarks.
+  Swap, Permit, Stellar account, Waitlist, Canary, and Speedex. Swap and Speedex
+  include benchmarks.
 
 ## Applications
 

@@ -2,12 +2,7 @@ import { useState } from "react";
 import { addressFromBase58, toBase58 } from "@thruputchain/client";
 import { useWallet } from "@thruputchain/react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { PageHeader } from "@/components/app-shell";
 import type { AppConfig } from "@/config";
 import { CreatePage } from "@/launch/create-page";
 import { TokensPage } from "@/tokens/tokens-page";
@@ -67,16 +62,9 @@ export function AppRoutes({ config }: { config: AppConfig }) {
 
 function ConnectPrompt() {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-12">
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>Connect your wallet</EmptyTitle>
-          <EmptyDescription>
-            Connect a wallet above to create tokens or view your tokens. Public
-            token browsing does not require a wallet.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    </main>
+    <PageHeader
+      title="Connect your wallet"
+      description="Connect a wallet above to create tokens or view your tokens. Public token browsing does not require a wallet."
+    />
   );
 }
