@@ -44,6 +44,16 @@ pub struct Terms {
     pub beneficiary: ContractAddress,
 }
 
+impl Terms {
+    fn is_valid(&self) -> bool {
+        (1..=MAX_SIDE).contains(&self.width)
+            && (1..=MAX_SIDE).contains(&self.height)
+            && self.epoch >= MIN_EPOCH
+            && self.price > 0
+            && self.beneficiary != ContractAddress::default()
+    }
+}
+
 /// A canvas's terms, and when it was laid out.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,14 +183,6 @@ impl Pigment {
             .or_throw(PigmentError::NotInitialized)
     }
 
-    fn is_valid(terms: &Terms) -> bool {
-        (1..=MAX_SIDE).contains(&terms.width)
-            && (1..=MAX_SIDE).contains(&terms.height)
-            && terms.epoch >= MIN_EPOCH
-            && terms.price > 0
-            && terms.beneficiary != ContractAddress::default()
-    }
-
     // Pixel `pixel`'s coat for `epoch`, unpacked, or an empty one if the slot holds an older
     // epoch's.
     fn coat(&self, pixel: u32, epoch: u64) -> Coat {
@@ -233,7 +235,7 @@ impl Pigment {
             self.canvas.try_get().none_if_missing().is_none(),
             PigmentError::AlreadyInitialized,
         );
-        ensure(Self::is_valid(&terms), PigmentError::InvalidTerms);
+        ensure(terms.is_valid(), PigmentError::InvalidTerms);
 
         // Exclusive, so that of two `initialize` calls in one block, only one can commit.
         self.canvas.set_exclusive(&Canvas {
@@ -274,14 +276,14 @@ impl Pigment {
                 // and sets the same fresh coat. Identical sets of one key do not conflict, so they
                 // all land, and their additions all count. A transaction in a later block finds
                 // this epoch's coat, and only adds to it.
-                cell.set(Coat::fresh(epoch));
+                cell.set(Coat::packed_fresh(epoch));
                 held = Coat::default();
             }
             ensure(
                 u64::from(held.depth) + u64::from(stroke.amount) <= u64::from(MAX_DEPTH),
                 PigmentError::PixelFull,
             );
-            cell.inc(Coat::stroke(stroke.color, stroke.amount));
+            cell.inc(Coat::packed_stroke(stroke.color, stroke.amount));
 
             units += i128::from(stroke.amount);
             log_event(&Painted {

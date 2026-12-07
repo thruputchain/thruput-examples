@@ -8,9 +8,11 @@
 //!
 //! ```text
 //! bit 127     110       84        58        32         0
-//!      | depth |  blue   |  green  |   red   |  epoch   |
+//!    |s| depth |  blue   |  green  |   red   |  epoch   |
 //!      17 bits  26 bits   26 bits   26 bits   32 bits
 //! ```
+//!
+//! `s` is the sign bit of the `i128`, which a coat never sets.
 //!
 //! That is what lets strokes on one pixel merge rather than conflict. Each stroke is an increment
 //! to the coat's integer, and any number of transactions in a block can increment one key.
@@ -38,6 +40,11 @@ const GREEN_SHIFT: u32 = RED_SHIFT + LANE_BITS;
 const BLUE_SHIFT: u32 = GREEN_SHIFT + LANE_BITS;
 const DEPTH_SHIFT: u32 = BLUE_SHIFT + LANE_BITS;
 
+// Where each channel's byte is in a colour, `0xRRGGBB`.
+const RED_BYTE: u32 = 16;
+const GREEN_BYTE: u32 = 8;
+const BLUE_BYTE: u32 = 0;
+
 /// A coat, unpacked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Coat {
@@ -53,20 +60,20 @@ pub struct Coat {
 
 impl Coat {
     /// An empty coat for `epoch`, packed. A slot is set to this when its pixel starts a new epoch.
-    pub fn fresh(epoch: u64) -> i128 {
+    pub fn packed_fresh(epoch: u64) -> i128 {
         i128::from(epoch as u32)
     }
 
     /// What a stroke of `amount` units of `color` (`0xRRGGBB`) adds to a packed coat.
     ///
     /// `amount` must be at most [`MAX_DEPTH`]; more does not fit the depth lane.
-    pub fn stroke(color: u32, amount: u32) -> i128 {
+    pub fn packed_stroke(color: u32, amount: u32) -> i128 {
         let amount = u128::from(amount);
-        let channel = |shift: u32| u128::from((color >> shift) & 0xFF) * amount;
+        let channel = |byte: u32| u128::from((color >> byte) & 0xFF) * amount;
         ((amount << DEPTH_SHIFT)
-            | (channel(0) << BLUE_SHIFT)
-            | (channel(8) << GREEN_SHIFT)
-            | (channel(16) << RED_SHIFT)) as i128
+            | (channel(RED_BYTE) << RED_SHIFT)
+            | (channel(GREEN_BYTE) << GREEN_SHIFT)
+            | (channel(BLUE_BYTE) << BLUE_SHIFT)) as i128
     }
 
     /// The coat a packed integer holds.
@@ -107,10 +114,14 @@ pub fn mix(wet: &Coat, fading: &Coat, left: TimeSpan, whole: TimeSpan) -> (u32, 
     if depth == 0 {
         return (0, 0);
     }
-    let color = (0..3).fold(0, |color, i| {
-        // A weighted mean of values at most 255, so at most 255.
-        (color << 8) | (weigh(wet.sums[i], fading.sums[i]) / depth) as u32
-    });
+    // Red, then green, then blue, each a weighted mean of values at most 255, so at most 255.
+    let color = wet
+        .sums
+        .iter()
+        .zip(&fading.sums)
+        .fold(0, |color, (&wet, &fading)| {
+            (color << 8) | (weigh(wet, fading) / depth) as u32
+        });
     let unfaded = (u128::from(wet.depth) + u128::from(fading.depth)) * whole;
     (color, (depth * 255 / unfaded) as u32)
 }

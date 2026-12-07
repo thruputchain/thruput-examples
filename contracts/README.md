@@ -36,7 +36,7 @@ These combine several concepts. Read a basic example first.
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
-| [Pigment](pigment/README.md) | A shared canvas whose strokes are additions, so many painters on one pixel in one block mix instead of conflicting |
+| [Pigment](pigment/README.md) | A shared canvas whose strokes add, so painters on one pixel mix instead of conflicting |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
 apps run on these contracts.

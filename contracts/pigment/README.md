@@ -14,7 +14,8 @@ that another stroke in its block writes. So any number of strokes on one pixel,
 in one block, all commit and mix. The block ends with the same colour whatever
 order they were in. Strokes do not collide; they blend.
 
-Read [Counter](../counter/README.md) and [Waitlist](../waitlist/README.md) first.
+Read [Counter](../counter/README.md) and [Waitlist](../waitlist/README.md)
+first.
 
 ## Run
 
@@ -29,8 +30,9 @@ Expected: **11 tests pass**. A stroke colours its pixel, and its painter pays
 the beneficiary for each unit. Strokes mix by amount. Sixty painters paint one
 pixel together, in the first block of an epoch and again in a later block, and
 every stroke commits, in either order. Paint fades through the next epoch and
-is gone after it. A pixel reused two epochs later starts over. A pixel holds a limited amount of paint
-each epoch, and a block that asks for more is trimmed. A row comes back packed.
+is gone after it. A pixel reused two epochs later starts over. A pixel holds a
+limited amount of paint each epoch, and a block that asks for more is trimmed.
+A row comes back packed.
 Under the network's default storage prices, painting never costs the canvas a
 deposit, and a canvas that cannot pay for its storage cannot be laid out. Bad
 terms and strokes are refused. Expected exceptions can appear in the output;
@@ -78,8 +80,8 @@ The mixed colour is each channel's sum divided by the amount. See
   `i128`. A coat that held more than `MAX_DEPTH` (131,071) units would overflow
   the integer. The runtime checks the merged total of a block's strokes and
   refuses a transaction that would take it past that, with `BoundsExceeded`.
-  Each colour sum is at most 255 times the amount, so it cannot overflow into the
-  next lane. One stroke over the limit by itself is refused with `PixelFull`.
+  Each colour sum is at most 255 times the amount, so it cannot overflow into
+  the next lane. One stroke over the limit by itself is refused with `PixelFull`.
 - **Painting never grows storage.** `initialize` lays out both coats of every
   pixel, and the canvas pays the deposits then. A stroke only rewrites a coat.
   However much anyone paints, the canvas stores the same amount of data, and no
@@ -105,8 +107,8 @@ What it does not protect against:
   past its limit causes the over-limit transactions to fail at commit. Their
   painters can send them again in a later epoch. Filling a pixel costs the
   full amount of paint.
-- **Block producers set the clock.** A block's timepoint decides its epoch, and a
-  producer chooses which strokes to include.
+- **Block producers set the clock.** A block's timepoint decides its epoch, and
+  a producer chooses which strokes to include.
 - **Epochs are tracked modulo 2^32.** A coat untouched for exactly 2^32 epochs,
   more than a century at the shortest epoch, would be taken for current.
 - **The beneficiary needs a native balance.** A native balance pays for its own
