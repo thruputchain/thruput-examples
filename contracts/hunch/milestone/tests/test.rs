@@ -348,7 +348,7 @@ fn the_funder_pays_for_what_the_grant_stores() {
     let survey = f.survey();
     let (funder, contract) = (f.native(&addr("funder")), f.native(&f.milestone));
     let id = f.grant(survey, MET);
-    let fees = f.prices.item(GRANT_BYTES) + f.prices.item(hunch::FLAG_BYTES);
+    let fees = f.prices.item_cost(GRANT_BYTES) + f.prices.item_cost(hunch::FLAG_BYTES);
     assert_eq!(funder - f.native(&addr("funder")), GRANT + fees);
     f.answer(survey, [Some(MET), Some(MET), Some(MET)]);
     f.settle(id);

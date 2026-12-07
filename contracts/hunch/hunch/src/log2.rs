@@ -8,8 +8,11 @@
 //! contract uses: `log2(1)` is exactly zero, and `log2` never decreases. The serum's bound on what
 //! a respondent can lose rests on them, not on the last bit of precision.
 
+/// The fractional bits in [`log2`]'s result.
+pub const FRACTION_BITS: u32 = 32;
+
 /// One bit, in the units [`log2`] returns.
-pub const ONE: i128 = 1 << 32;
+pub const ONE: i128 = 1 << FRACTION_BITS;
 
 /// `log2(x)` in units of 2^-32 bits, for `x ≥ 1`. Within two units of the true value.
 ///
@@ -23,7 +26,7 @@ pub fn log2(x: u32) -> i128 {
     // The mantissa, with 63 fractional bits: in [2^63, 2^64).
     let mut m = u128::from(x) << (63 - whole);
     let mut fraction = 0u64;
-    for bit in (0..32).rev() {
+    for bit in (0..FRACTION_BITS).rev() {
         // Below 2^128, since m is below 2^64.
         m = (m * m) >> 63;
         if m >> 64 != 0 {
@@ -31,5 +34,5 @@ pub fn log2(x: u32) -> i128 {
             fraction |= 1 << bit;
         }
     }
-    (i128::from(whole) << 32) | i128::from(fraction)
+    (i128::from(whole) << FRACTION_BITS) | i128::from(fraction)
 }

@@ -25,11 +25,11 @@ dev = ["thruput-sdk/dev"]
 
 [dependencies]
 thruput-sdk = { workspace = true, features = ["alloc"] }
-thruput-erc20-if = { workspace = true }
+thruput-erc20-if.workspace = true
 heapless.workspace = true
 
 [target.'cfg(not(target_arch = "riscv32"))'.dependencies]
-sha2 = { workspace = true }
+sha2.workspace = true
 
 [dev-dependencies]
 hunch = { path = ".", features = ["dev"] }

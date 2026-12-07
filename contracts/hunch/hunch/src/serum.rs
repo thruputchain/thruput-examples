@@ -37,7 +37,8 @@ pub const BASIS: u32 = 10_000;
 /// The most options a question can offer.
 pub const MAX_OPTIONS: u32 = 8;
 
-const OPTIONS: usize = MAX_OPTIONS as usize;
+/// [`MAX_OPTIONS`], as an array length.
+pub const OPTIONS: usize = MAX_OPTIONS as usize;
 
 /// Whether `prediction` is a prediction for a question with `options` options, and `answer` one
 /// of them.

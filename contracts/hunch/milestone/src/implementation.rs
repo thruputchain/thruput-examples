@@ -124,7 +124,7 @@ impl Milestone {
         // flag.
         let prices = hunch.prices();
         let due = amount
-            .checked_add(prices.item(GRANT_BYTES) + prices.item(FLAG_BYTES))
+            .checked_add(prices.item_cost(GRANT_BYTES) + prices.item_cost(FLAG_BYTES))
             .or_throw(MilestoneError::InvalidGrant);
         ensure(
             get_block_timepoint() < terms.closes_at,

@@ -76,8 +76,8 @@ panel of 256:
 | `create`, 256 panelists | 10.3M |
 | `commit` | 254,000 |
 | `reveal` | 137,000 |
-| `verdict` | 794,000 |
-| `claim` | 912,000 |
+| `verdict` | 793,000 |
+| `claim` | 911,000 |
 
 Only `create` grows with the panel. The other calls are the same for any panel,
 and the test checks that each stays under 1.5M.

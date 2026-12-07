@@ -1,4 +1,4 @@
-use crate::serum::{self, MAX_OPTIONS, Totals};
+use crate::serum::{self, MAX_OPTIONS, OPTIONS, Totals};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::{Array, Balance, Map, NNInt, Node, Value};
@@ -19,8 +19,6 @@ pub type Label = heapless::String<40>;
 pub type Options = VecM<Label, MAX_OPTIONS>;
 pub type Panel = VecM<ContractAddress, MAX_PANEL>;
 pub type Prediction = VecM<u32, MAX_OPTIONS>;
-
-const OPTIONS: usize = MAX_OPTIONS as usize;
 
 /// What a survey asks, what it costs to answer, and when.
 #[contract_type]
@@ -108,7 +106,7 @@ pub const FLAG_BYTES: u32 = 1;
 
 impl Prices {
     /// What storing one item of up to `bytes` bytes costs.
-    pub fn item(&self, bytes: u32) -> i128 {
+    pub fn item_cost(&self, bytes: u32) -> i128 {
         i128::from(self.item) + i128::from(self.per_byte) * i128::from(bytes)
     }
 
@@ -117,15 +115,15 @@ impl Prices {
     /// a flag for a reclaim.
     pub fn creation(&self, options: u32, panel: u32) -> i128 {
         let tally = 2 + 2 * i128::from(options);
-        self.item(SURVEY_BYTES)
-            + i128::from(panel) * self.item(FLAG_BYTES)
-            + tally * self.item(0)
-            + self.item(FLAG_BYTES)
+        self.item_cost(SURVEY_BYTES)
+            + i128::from(panel) * self.item_cost(FLAG_BYTES)
+            + tally * self.item_cost(0)
+            + self.item_cost(FLAG_BYTES)
     }
 
     /// What a panelist pays to store their entry, besides their bond.
     pub fn entry(&self) -> i128 {
-        self.item(ENTRY_BYTES)
+        self.item_cost(ENTRY_BYTES)
     }
 }
 
@@ -235,7 +233,7 @@ pub fn commitment(
         &id.to_be_bytes(),
         panelist.as_ref(),
         &response.answer.to_be_bytes(),
-        &(response.prediction.len() as u32).to_be_bytes(),
+        &(count as u32).to_be_bytes(),
         &shares[..4 * count],
         &**salt,
     ])
@@ -315,7 +313,7 @@ impl Hunch {
             .none_if_missing()
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         let options = &terms.options;
         !terms.question.trim().is_empty()
             && (2..=OPTIONS).contains(&options.len())
@@ -407,7 +405,7 @@ impl Hunch {
     /// [`Prices::creation`].
     pub fn create(&mut self, terms: Terms, panel: Panel) -> u64 {
         let prices = self.load_prices();
-        ensure(Self::valid(&terms), HunchError::InvalidTerms);
+        ensure(Self::is_valid(&terms), HunchError::InvalidTerms);
         ensure(!panel.is_empty(), HunchError::InvalidPanel);
 
         let id = self.count();
