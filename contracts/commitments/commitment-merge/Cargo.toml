@@ -1,0 +1,36 @@
+[package]
+name = "commitment-merge"
+version = "0.1.0"
+description = "Merge two Pedersen commitments directly or with a fresh blinding"
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "commitment_merge"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+remote = ["thruput-sdk/remote"]
+
+[dependencies]
+thruput-sdk = { workspace = true }
+curve25519-dalek = { version = "=5.1.0", default-features = false }
+hex-literal.workspace = true
+
+[dev-dependencies]
+getrandom = "0.4"
+sha2.workspace = true
+thruput-trace.workspace = true
+commitment-merge = { path = ".", features = ["dev"] }

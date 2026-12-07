@@ -9,6 +9,7 @@ import {
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
 import { App } from "./app";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import {
   address,
   hash,
@@ -53,11 +54,11 @@ async function main() {
 }
 main().catch((error) =>
   root.render(
-    <main>
-      <h1>Airdrop setup</h1>
-      <p role="alert">
+    <AppShell product="Airdrop">
+      <PageHeader title="Airdrop setup" />
+      <p role="alert" className="text-destructive">
         {error instanceof Error ? error.message : "Could not load Airdrop."}
       </p>
-    </main>,
+    </AppShell>,
   ),
 );
