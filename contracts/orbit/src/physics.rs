@@ -2,7 +2,7 @@
 //!
 //! Every node that runs a crank must reach the same sky, so nothing here uses floating point.
 //! Positions are `i64` distances, velocities are distances per substep, and gravity is computed
-//! with 128-bit integer arithmetic that rounds the same way on every machine. A client that wants
+//! with 64-bit integer arithmetic that rounds the same way on every machine. A client that wants
 //! to show where a satellite is going runs these same functions; see [`advance`].
 //!
 //! The integrator is semi-implicit (symplectic) Euler: each substep pulls a satellite's velocity

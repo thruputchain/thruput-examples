@@ -647,7 +647,7 @@ fn stored_values_fit_their_fees() {
         body: extreme,
     };
     let flight = Flight {
-        satellites: [satellite; FLIGHT],
+        satellites: [satellite; FLIGHT_SIZE],
     };
     assert!(encode_xdr(&flight).unwrap().len() <= FLIGHT_BYTES as usize);
     let config = Config {

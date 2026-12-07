@@ -18,9 +18,10 @@ fn owners() -> Vec<String> {
 // What each call spent, by name.
 type Gas = [(&'static str, u64); 6];
 
-// Queue a full sky, each satellite with its own owner, and let it wait so that one crank places it and integrates as many ticks as a
-// crank does. Then push every satellite in every tick the next crank integrates, and crank those,
-// and then one more tick. Then push, launch and claim. Return the sky and the gas each call spent.
+// Queue a full sky, each satellite with its own owner, and let it wait so that one crank places it
+// and integrates as many ticks as a crank does. Then push every satellite in every tick the next
+// crank integrates, and crank those, and then one more tick. Then push, launch and claim. Return
+// the sky and the gas each call spent.
 fn heaviest(code: Code) -> ([Option<Satellite>; MAX_SATELLITES], Gas) {
     let owners = owners();
     let players: Vec<&str> = owners.iter().map(String::as_str).collect();

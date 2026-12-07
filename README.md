@@ -61,7 +61,7 @@ order, in three tiers:
 - **Basics:** Counter, Fibonacci, Events, Cross-call, error handling, and
   interfaces.
 - **Intermediate:** ERC20, Voting, Airdrop, an oracle consumer, and Orbit, a
-  shared sky the contract simulates.
+  shared sky the chain simulates.
 - **Advanced projects:** groups of crates that work together: Token factory,
   Swap, Permit, Stellar account, Waitlist, and Speedex. Swap and Speedex include
   benchmarks.

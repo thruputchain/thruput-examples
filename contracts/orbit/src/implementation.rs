@@ -16,10 +16,10 @@ pub const RING: u64 = 8;
 /// million gas; with no pushes, about 11 million. See the README's table.
 pub const MAX_TICKS_PER_CRANK: u64 = 8;
 
-/// Satellites are stored eight to an item, a flight, because the crank reads and writes every
-/// one of them, and each item read or written costs about as much gas as a satellite's physics
-/// for a tick.
-pub const FLIGHT: usize = 8;
+/// How many satellites a flight holds. Satellites are stored eight to an item, a flight, because
+/// the crank reads and writes every one of them, and each item read or written costs about as much
+/// gas as a satellite's physics for a tick.
+pub const FLIGHT_SIZE: usize = 8;
 
 /// A push unit, in velocity: 1/1,600 of the speed of a circular orbit at a quarter of the edge.
 pub const PUSH_UNIT: i64 = 1 << 10;
@@ -59,7 +59,7 @@ pub const MAX_LAUNCH_FEE: i128 = 1 << 100;
 pub const MAX_PUSH_PRICE: i128 = 1 << 80;
 
 const SLOTS: usize = MAX_SATELLITES;
-const FLIGHTS: usize = SLOTS / FLIGHT;
+const FLIGHTS: usize = SLOTS / FLIGHT_SIZE;
 const RING_LEN: usize = RING as usize;
 
 /// The network's storage prices, in native token units: `item` for each item stored, `per_byte`
@@ -82,7 +82,7 @@ pub const HEADER_BYTES: u32 = 80;
 
 impl Prices {
     /// What storing one item of `bytes` bytes costs. An integer is an item of no bytes.
-    pub fn item(&self, bytes: u32) -> i128 {
+    pub fn item_cost(&self, bytes: u32) -> i128 {
         i128::from(self.item) + i128::from(self.per_byte) * i128::from(bytes)
     }
 
@@ -90,16 +90,16 @@ impl Prices {
     /// launch may be the first in its block to need, its own entry, and the integer that holds
     /// its owner's earnings.
     pub fn launch(&self) -> i128 {
-        2 * self.item(0) + i128::from(self.queue_entry)
+        2 * self.item_cost(0) + i128::from(self.queue_entry)
     }
 
     /// What starting a world stores: its config and world, every flight of satellites, every
     /// push cell and push count, and the count of free seats.
     pub fn world(&self) -> i128 {
         let integers = (SLOTS * RING_LEN * 2 + RING_LEN + 1) as i128;
-        2 * self.item(HEADER_BYTES)
-            + FLIGHTS as i128 * self.item(FLIGHT_BYTES)
-            + integers * self.item(0)
+        2 * self.item_cost(HEADER_BYTES)
+            + FLIGHTS as i128 * self.item_cost(FLIGHT_BYTES)
+            + integers * self.item_cost(0)
     }
 }
 
@@ -167,7 +167,7 @@ impl Satellite {
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Flight {
-    pub satellites: [Satellite; FLIGHT],
+    pub satellites: [Satellite; FLIGHT_SIZE],
 }
 
 /// A launch waiting in the queue for its tick.
@@ -281,7 +281,7 @@ pub struct Claimed {
 pub struct Orbit {
     config: Value<Config>,
     world: Value<World>,
-    // Slot s is satellite s % FLIGHT of flight s / FLIGHT.
+    // Slot s is satellite s % FLIGHT_SIZE of flight s / FLIGHT_SIZE.
     flights: Array<Value<Flight>, FLIGHTS>,
     // [slot][tick % RING][axis]: the pushes on a satellite in a tick. See `cell`.
     pushes: Array<Array<Array<NNInt, 2>, RING_LEN>, SLOTS>,
@@ -328,11 +328,14 @@ impl Orbit {
     }
 
     fn satellite_at(&self, slot: usize) -> Satellite {
-        self.flights.at((slot / FLIGHT) as u32).get().satellites[slot % FLIGHT]
+        self.flights
+            .at((slot / FLIGHT_SIZE) as u32)
+            .get()
+            .satellites[slot % FLIGHT_SIZE]
     }
 
     // Add `amount` to a cell for `tick` and satellite `id`.
-    fn add(cell: &mut NNInt, tick: u64, id: u32, amount: i128) {
+    fn add_to_cell(cell: &mut NNInt, tick: u64, id: u32, amount: i128) {
         if cell::label_of(cell.get()) != cell::label(tick, id) {
             // Start the cell over for this tick and satellite. Every push in this block sees the
             // same old label and sets the same value, so the sets do not conflict.
@@ -344,7 +347,7 @@ impl Orbit {
     fn add_push(&mut self, slot: u32, tick: u64, id: u32, axis: u32, units: i32) {
         let mut ring = self.pushes.at_mut(slot);
         let mut cells = ring.at_mut((tick % RING) as u32);
-        Self::add(&mut cells.at_mut(axis), tick, id, i128::from(units));
+        Self::add_to_cell(&mut cells.at_mut(axis), tick, id, i128::from(units));
     }
 
     // Whether any push lands in `tick`.
@@ -398,7 +401,7 @@ impl Orbit {
         });
         for flight in 0..FLIGHTS as u32 {
             self.flights.at_mut(flight).set(&Flight {
-                satellites: [Satellite::EMPTY; FLIGHT],
+                satellites: [Satellite::EMPTY; FLIGHT_SIZE],
             });
         }
         // Every cell starts at 0: labelled for tick 0 and id 0, which no push ever has.
@@ -485,7 +488,7 @@ impl Orbit {
                 self.add_push(slot, tick, id, axis, units);
             }
         }
-        Self::add(&mut self.pushed.at_mut((tick % RING) as u32), tick, 0, 1);
+        Self::add_to_cell(&mut self.pushed.at_mut((tick % RING) as u32), tick, 0, 1);
         log_event(&Pushed {
             id,
             pusher: get_caller(),
@@ -519,7 +522,7 @@ impl Orbit {
         let before: [Flight; FLIGHTS] =
             core::array::from_fn(|flight| self.flights.at(flight as u32).get());
         let mut sky: [Satellite; SLOTS] =
-            core::array::from_fn(|slot| before[slot / FLIGHT].satellites[slot % FLIGHT]);
+            core::array::from_fn(|slot| before[slot / FLIGHT_SIZE].satellites[slot % FLIGHT_SIZE]);
         let pot_before = self.pot.get();
         let mut pot = pot_before;
         let mut paid: Vec<(ContractAddress, i128)> = Vec::new();
@@ -627,11 +630,11 @@ impl Orbit {
         }
 
         for (flight, was) in before.iter().enumerate() {
-            let now = Flight {
-                satellites: core::array::from_fn(|i| sky[flight * FLIGHT + i]),
+            let updated = Flight {
+                satellites: core::array::from_fn(|i| sky[flight * FLIGHT_SIZE + i]),
             };
-            if now != *was {
-                self.flights.at_mut(flight as u32).set(&now);
+            if updated != *was {
+                self.flights.at_mut(flight as u32).set(&updated);
             }
         }
         // The lock: of two cranks in one block, the second conflicts here and is left out.
@@ -700,7 +703,7 @@ impl Orbit {
             let satellites = self.flights.at(flight as u32).get().satellites;
             for (i, s) in satellites.iter().enumerate().filter(|(_, s)| s.id != 0) {
                 sightings.push(Sighting {
-                    slot: (flight * FLIGHT + i) as u32,
+                    slot: (flight * FLIGHT_SIZE + i) as u32,
                     id: s.id,
                     body: s.body,
                 });
