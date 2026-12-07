@@ -40,8 +40,8 @@ pub const NOT: u8 = b'N';
 /// The variables, each one letter.
 pub const VARIABLES: RangeInclusive<u8> = b'p'..=b'z';
 
-/// How many variables there are.
-pub const MAX_VARIABLES: usize = 11;
+/// How many variables there are: eleven.
+pub const VARIABLE_COUNT: usize = (*VARIABLES.end() - *VARIABLES.start()) as usize + 1;
 
 /// The most symbols a theorem may have. A formula in a proof may be longer.
 pub const MAX_FORMULA: usize = 256;
@@ -122,7 +122,7 @@ pub fn is_formula(symbols: &[u8]) -> bool {
 /// It reads `pattern` once, and each symbol of `formula` at most twice: once to find the formula a
 /// variable stands for, and once to compare it with what the variable stood for before.
 pub fn instance_of(pattern: &[u8], formula: &[u8]) -> bool {
-    let mut stands_for: [Option<&[u8]>; MAX_VARIABLES] = [None; MAX_VARIABLES];
+    let mut stands_for: [Option<&[u8]>; VARIABLE_COUNT] = [None; VARIABLE_COUNT];
     let mut at = 0;
     for &symbol in pattern {
         let rest = &formula[at..];
@@ -164,7 +164,7 @@ pub fn modus_ponens<'a>(minor: &[u8], major: &'a [u8]) -> Option<&'a [u8]> {
 /// Formulas that differ only in the names of their variables have one canonical form, and the
 /// library keeps each theorem in it.
 pub fn canonicalize(formula: &mut [u8]) {
-    let mut names = [None; MAX_VARIABLES];
+    let mut names = [None; VARIABLE_COUNT];
     let mut next = *VARIABLES.start();
     for symbol in formula.iter_mut() {
         if let Some(var) = variable(*symbol) {

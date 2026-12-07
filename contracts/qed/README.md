@@ -57,18 +57,22 @@ operator first, instances replace each variable by one formula, and modus
 ponens compares bytes. Truth tables computed 32 rows at a time agree with ones
 computed row by row, over 3,000 random formulas. The identity proof proves
 identity, each flaw in a proof has a name, and a proof's `mp` steps compare a
-bounded number of bytes. Over hundreds of random proofs
-from the axioms, and twenty random changes of a byte in each, whatever the
-checker accepts is a tautology. [`tests/test.rs`](tests/test.rs) runs the contract. A proof adds its
-theorem in canonical form, and the library builds on its own theorems up to
-double negation, which wins a bounty. A proof needs a commitment from an
-earlier block, and a copied proof proves nothing for the copier. A flawed proof
-is refused with the reason. Two proofs of one theorem in one block conflict,
-and a crowd citing one theorem lands in one block, with storage free and
-priced. A bounty must be for a tautology, pays once, belongs to a proof before
-its expiry, and goes back to its sponsor if nobody wins it. A library starts
-only on sound axioms. Callers pay for what they store. Expected exceptions can
-appear in the output; the final result is what determines success.
+bounded number of bytes. Over hundreds of random proofs from the axioms, and
+twenty random changes of a byte in each, whatever the checker accepts is a
+tautology.
+
+[`tests/test.rs`](tests/test.rs) runs the contract. A proof adds its theorem in
+canonical form, and the library builds on its own theorems up to double
+negation, which wins a bounty. A proof needs a commitment from an earlier
+block, and a copied proof proves nothing for the copier. A flawed proof is
+refused with the reason. Two proofs of one theorem in one block conflict, and a
+crowd citing one theorem lands in one block, with storage free and priced. A
+bounty must be for a tautology, pays once, belongs to a proof before its
+expiry, and goes back to its sponsor if nobody wins it. A library starts only
+on sound axioms. Callers pay for what they store.
+
+Expected exceptions can appear in the output; the final result is what
+determines success.
 
 With the CLI installed, build the two RV32 artifacts the guest tests load, and
 run them:

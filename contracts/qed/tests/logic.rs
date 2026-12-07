@@ -53,7 +53,7 @@ fn eval(formula: &[u8], row: u32) -> (bool, usize) {
 }
 
 fn tautology_by_rows(formula: &[u8]) -> bool {
-    (0..1u32 << MAX_VARIABLES).all(|row| eval(formula, row).0)
+    (0..1u32 << VARIABLE_COUNT).all(|row| eval(formula, row).0)
 }
 
 fn canonical(formula: &[u8]) -> Vec<u8> {
@@ -189,7 +189,7 @@ fn truth_tables_agree_with_a_row_by_row_evaluation() {
     let mut rng = Rng(1);
     let mut tautologies = 0;
     for round in 0..3_000 {
-        let variables = 1 + round % MAX_VARIABLES;
+        let variables = 1 + round % VARIABLE_COUNT;
         let formula = rng.formula(variables, 1 + (round % 7) as u32);
         if formula.len() > MAX_FORMULA {
             continue;

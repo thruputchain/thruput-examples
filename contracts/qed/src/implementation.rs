@@ -143,16 +143,18 @@ pub enum QedError {
     Claimable = 22,
 }
 
-fn flawed(flaw: Flaw) -> QedError {
-    match flaw {
-        Flaw::Syntax => QedError::Syntax,
-        Flaw::NotAFormula => QedError::NotAFormula,
-        Flaw::NoSuchCite => QedError::NoSuchCite,
-        Flaw::NoSuchStep => QedError::NoSuchStep,
-        Flaw::NotAnInstance => QedError::NotAnInstance,
-        Flaw::NotModusPonens => QedError::NotModusPonens,
-        Flaw::TooLong => QedError::TooLong,
-        Flaw::UnusedCite => QedError::UnusedCite,
+impl From<Flaw> for QedError {
+    fn from(flaw: Flaw) -> Self {
+        match flaw {
+            Flaw::Syntax => QedError::Syntax,
+            Flaw::NotAFormula => QedError::NotAFormula,
+            Flaw::NoSuchCite => QedError::NoSuchCite,
+            Flaw::NoSuchStep => QedError::NoSuchStep,
+            Flaw::NotAnInstance => QedError::NotAnInstance,
+            Flaw::NotModusPonens => QedError::NotModusPonens,
+            Flaw::TooLong => QedError::TooLong,
+            Flaw::UnusedCite => QedError::UnusedCite,
+        }
     }
 }
 
@@ -272,7 +274,7 @@ impl Library {
             .or_throw(QedError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         let currency = terms.currency;
         currency != ContractAddress::default()
             && currency != get_current_address()
@@ -281,8 +283,8 @@ impl Library {
             && terms.item_fee.checked_mul(1 + MAX_CITES as i128).is_some()
     }
 
-    // `formula` in canonical form, and its id, if it is a formula of at most `MAX_FORMULA`
-    // symbols.
+    // `formula` in canonical form, and its id. Throws if it is not a formula of at most
+    // `MAX_FORMULA` symbols.
     fn identify(mut formula: Vec<u8>) -> (Formula, TheoremId) {
         ensure(logic::is_formula(&formula), QedError::NotAFormula);
         ensure(formula.len() <= MAX_FORMULA, QedError::TooLong);
@@ -306,12 +308,12 @@ impl Library {
         formulas
     }
 
-    // What `proof` proves, if it is a proof: the conclusion of its last step, in canonical form,
-    // and its id.
+    // What `proof` proves: the conclusion of its last step, in canonical form, and its id. Throws
+    // the proof's flaw if it is not a proof.
     fn conclusion(&self, proof: &Proof) -> (Formula, TheoremId) {
         let cites = self.cited(&proof.cites);
         let conclusion =
-            logic::check(&proof.text, &cites).unwrap_or_else(|flaw| throw(flawed(flaw)));
+            logic::check(&proof.text, &cites).unwrap_or_else(|flaw| throw(QedError::from(flaw)));
         Self::identify(conclusion.to_vec())
     }
 
@@ -351,7 +353,7 @@ impl Library {
             QedError::AlreadyInitialized,
         );
         ensure(
-            Self::valid(&terms) && !axioms.is_empty(),
+            Self::is_valid(&terms) && !axioms.is_empty(),
             QedError::InvalidTerms,
         );
         let now = get_block_timepoint();

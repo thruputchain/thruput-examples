@@ -88,7 +88,7 @@ fn identity_steps(x: &[u8], first: usize) -> String {
 
 // A formula of `len` symbols, using all eleven variables: an implication chain through them, then
 // negations of the last.
-fn eleven(len: usize) -> Vec<u8> {
+fn with_every_variable(len: usize) -> Vec<u8> {
     let mut formula = Vec::new();
     for var in b'p'..b'z' {
         formula.extend([IMPLIES, var]);
@@ -206,7 +206,7 @@ fn the_largest_proof_fits_the_guest_rv32() {
     let mut cites = vec![a1, a2];
     let mut cited = Vec::new();
     for k in 1..=MAX_CITES - 2 {
-        let x = [&b"N".repeat(k)[..], &eleven(127 - k)].concat();
+        let x = [&b"N".repeat(k)[..], &with_every_variable(127 - k)].concat();
         let theorem = [&[IMPLIES][..], &x, &x].concat();
         assert_eq!(theorem.len(), MAX_FORMULA - 1);
         library.prove(&[identity], &format!("use 0 {}", text(&theorem)));
@@ -222,7 +222,7 @@ fn the_largest_proof_fits_the_guest_rv32() {
         .map(|(k, theorem)| format!("use {} {}\n", k + 2, text(theorem)))
         .collect();
     let mut steps = cited.len();
-    let x = eleven(127);
+    let x = with_every_variable(127);
     loop {
         let more = identity_steps(&[&b"NN"[..], &x].concat(), steps + 1);
         let last = identity_steps(&x, steps + 1 + 5);
@@ -295,7 +295,7 @@ fn the_most_comparing_fits_the_guest_rv32() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn the_largest_offer_fits_the_guest_rv32() {
     let library = Library::new();
-    let x = eleven(127);
+    let x = with_every_variable(127);
     let formula = BytesM([&[IMPLIES][..], &x, &x].concat());
     let (_, cost) = run(&library.env, "founder", || {
         library
