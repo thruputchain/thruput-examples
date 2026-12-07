@@ -51,13 +51,12 @@ the boundary wins its point; the strongest attack the terms allow fails on a
 point far from it. A claim needs a commitment from an earlier block. A copied
 claim pays only its finder, even one that commits and claims in a single
 transaction. A claim stays within reach of its point. A point pays once, and
-claims on different points land in one block. A change to the model and a
-point conflict, so no point is checked against a model about to change. The
-deadline
+claims on different points land in one block. A change to the model and a point
+conflict, so no point is checked against a model about to change. The deadline
 returns the rest to the publisher, who can take nothing back before it. Under
 the network's storage prices, commitments and claims leave the bounty's native
-tokens where they were. Expected exceptions can appear in the output; the
-final result is what determines success.
+tokens where they were. Expected exceptions can appear in the output; the final
+result is what determines success.
 
 With the CLI installed, build the two RV32 artifacts the guest tests load, and
 run them:

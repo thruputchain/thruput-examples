@@ -447,7 +447,8 @@ fn a_copied_claim_pays_only_its_finder() {
     f.env.advance_block();
 
     // In the same block as Alice's claim, Mallory submits it as her own, with Alice's salt.
-    let (copy, alice_salt) = (BytesM(input.clone()), salt("alice"));
+    let alice_salt = salt("alice");
+    let copy = BytesM(input.clone());
     let mut copying = f.pending("mallory", move |c| {
         let error = c.try_claim(HAZE, copy, alice_salt).unwrap_err();
         assert_eq!(
@@ -455,9 +456,9 @@ fn a_copied_claim_pays_only_its_finder() {
             Some(AdversaryError::NotCommitted)
         );
     });
-    let (claim, alices_salt) = (BytesM(input.clone()), salt("alice"));
+    let claim = BytesM(input.clone());
     let mut claiming = f.pending("alice", move |c| {
-        c.claim(HAZE, claim, alices_salt);
+        c.claim(HAZE, claim, alice_salt);
     });
     // In one transaction, she commits to it in her own name and claims it. The transaction sees
     // its own commitment, but the commitment is from this block, not an earlier one.
@@ -500,7 +501,7 @@ fn a_claim_stays_within_reach_of_its_point() {
     let mut too_long = strongest(haze, BOTTOM);
     too_long.push(0);
 
-    for (claimant, input) in [("a", &too_far), ("b", &too_many), ("c", &too_long)] {
+    for (claimant, input) in [("far", &too_far), ("many", &too_many), ("long", &too_long)] {
         f.commit(claimant, HAZE, input);
         f.env.advance_block();
         f.claim_refused(claimant, HAZE, input, AdversaryError::TooFar);
@@ -511,9 +512,9 @@ fn a_claim_stays_within_reach_of_its_point() {
     for pixel in &mut too_weak[32..36] {
         *pixel += EPSILON as u8;
     }
-    f.commit("d", HAZE, &too_weak);
+    f.commit("weak", HAZE, &too_weak);
     f.env.advance_block();
-    f.claim_refused("d", HAZE, &too_weak, AdversaryError::NotFooled);
+    f.claim_refused("weak", HAZE, &too_weak, AdversaryError::NotFooled);
     assert_eq!(f.fooled_by(HAZE), None);
 }
 

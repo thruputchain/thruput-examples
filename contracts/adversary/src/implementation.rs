@@ -18,6 +18,9 @@ pub type Upload = BytesM<MAX_UPLOAD>;
 /// of 64 and 10 classes. See `tests/test_rv32.rs`.
 pub const CLAIM_GAS: u64 = 18_000_000;
 
+// The contract types derive `Debug`, except on a guest build for those that hold an `Address`,
+// which implements `Debug` on hosts only: `Prize`, and the `Terms` and `Bounty` that hold it.
+
 /// What each point pays the first account to fool the model on it.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -6,8 +6,11 @@
 //! model, and shows that the model runs in the guest's memory, a chunk at a time. Run it with
 //! `thruput test -p adversary`, after building `adversary` and `erc20`.
 
+mod common;
+
 use adversary::model::{self, CHUNK, Chunk, Layer, MAX_INPUTS, MAX_LAYERS, MAX_WIDTH, Model};
 use adversary::*;
+use common::Rng;
 use std::sync::{Arc, Mutex};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
@@ -16,25 +19,8 @@ fn start() -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
 }
 
-// A small deterministic generator (SplitMix64), so every run measures the same models.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    fn bytes(&mut self, len: usize) -> Vec<u8> {
-        (0..len).map(|_| self.next() as u8).collect()
-    }
-}
-
-// Run `f` as `who` in a transaction of its own, require it to succeed, and return what it
-// returned and the gas it took.
+// Run `f` as `who` in a transaction of its own, and require it to succeed. Returns what `f`
+// returned, the gas it took, and the deepest the stack went in any call to a contract, in bytes.
 fn run<T: Send + 'static>(
     env: &TestEnvironmentHandle,
     who: &str,

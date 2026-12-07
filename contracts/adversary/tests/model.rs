@@ -1,25 +1,10 @@
 //! The model's arithmetic, checked against a plain reimplementation of it.
 
+mod common;
+
 use adversary::model::*;
+use common::Rng;
 use thruput_sdk::*;
-
-// A small deterministic generator (SplitMix64), so every run checks the same cases.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    // A number in `low..=high`.
-    fn range(&mut self, low: i64, high: i64) -> i64 {
-        low + (self.next() % (high - low + 1) as u64) as i64
-    }
-}
 
 // A model as nested lists: for each layer, each output's weight for each input, and its biases.
 struct Network {
@@ -288,15 +273,15 @@ fn shapes_are_checked() {
 fn reach_is_checked_pixel_by_pixel() {
     let reference = [100, 100, 100, 100];
     // Each pixel may move by up to 10, and two pixels may move.
-    let within = |candidate: &[u8]| within(&reference, candidate, 10, 2);
-    assert!(within(&[100, 100, 100, 100]));
-    assert!(within(&[90, 110, 100, 100]));
-    assert!(!within(&[89, 100, 100, 100]));
-    assert!(!within(&[100, 111, 100, 100]));
-    assert!(!within(&[99, 101, 99, 100]));
+    let in_reach = |candidate: &[u8]| within(&reference, candidate, 10, 2);
+    assert!(in_reach(&[100, 100, 100, 100]));
+    assert!(in_reach(&[90, 110, 100, 100]));
+    assert!(!in_reach(&[89, 100, 100, 100]));
+    assert!(!in_reach(&[100, 111, 100, 100]));
+    assert!(!in_reach(&[99, 101, 99, 100]));
     // A different size is never within reach.
-    assert!(!within(&[100, 100, 100]));
+    assert!(!in_reach(&[100, 100, 100]));
     // A pixel cannot wrap around: 0 and 255 are 255 apart.
-    assert!(!adversary::model::within(&[0], &[255], 254, 1));
-    assert!(adversary::model::within(&[0], &[255], 255, 1));
+    assert!(!within(&[0], &[255], 254, 1));
+    assert!(within(&[0], &[255], 255, 1));
 }
