@@ -5,18 +5,18 @@ use thruput_sdk::storage::deletable::Deletable;
 use thruput_sdk::storage::{Map, NNInt, Node, Value};
 use thruput_sdk::*;
 
-const NANOS_PER_SECOND: u64 = 1_000_000_000;
-
 /// The data items a payee's running totals take: [`Payee`]'s four integers. The first stream to a
 /// payee creates them.
 const PAYEE_ITEMS: i128 = 4;
 
 /// What a stream contract is, fixed when it starts.
 #[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+// `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Terms {
     /// The token every stream here pays in. The native token works like any other.
-    pub token: ContractAddress,
+    pub token: Address<ERC20Client>,
 
     /// The native tokens a payer deposits for each data item its stream creates in this
     /// contract's storage.
@@ -31,25 +31,27 @@ pub struct Terms {
     pub item_bond: i128,
 }
 
-/// The contract's settings: its terms, and the second its clock starts at.
+/// The contract's settings: its terms, and the moment its clock starts at.
 #[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Config {
     pub terms: Terms,
 
-    /// The block time `initialize` ran at, in Unix seconds. A payee's schedule counts seconds from
-    /// here, and holds 2^32 - 1 of them, about 136 years.
-    pub origin: u64,
+    /// The block time `initialize` ran at. A payee's schedule counts whole seconds from here, and
+    /// holds 2^32 - 1 of them, about 136 years.
+    pub origin: TimePoint,
 }
 
-/// One stream: `rate` tokens a second, to `payee`, from `start` until `end`, in Unix seconds.
+/// One stream: `rate` tokens a second, to `payee`, from `start` until `end`, a whole number of
+/// seconds later.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Flow {
     pub payee: ContractAddress,
     pub rate: u64,
-    pub start: u64,
-    pub end: u64,
+    pub start: TimePoint,
+    pub end: TimePoint,
 }
 
 /// What cancelling a stream did.
@@ -159,28 +161,29 @@ impl Payee {
     /// What the payee has earned by second `at`, the withdrawn amounts included. `at` must be no
     /// earlier than any stream's start.
     fn earned(&self, at: u32) -> i128 {
-        let at_ = I256::from(i128::from(at));
+        let at_i256 = I256::from(i128::from(at));
 
         // As if no stream ended: each has paid `rate * (at - start)`.
-        let running = I256::from(read(&self.rates)) * at_ - I256::from(read(&self.starts));
+        let running =
+            I256::from(read_total(&self.rates)) * at_i256 - I256::from(read_total(&self.starts));
         // Each that has ended by `at` overcounts that by `rate * (at - end)`.
-        let ended = self.ends.prefix_sum(at) * at_ - self.end_weights.prefix_sum(at);
+        let ended = self.ends.prefix_sum(at) * at_i256 - self.end_weights.prefix_sum(at);
 
         // Every term is under 2^170, so none overflows. The total is no more than was paid in, so
         // it fits an `i128`.
-        i128::try_from(I256::from(read(&self.settled)) + running - ended)
+        i128::try_from(I256::from(read_total(&self.settled)) + running - ended)
             .or_throw(StreamError::TooLarge)
     }
 
     /// The sum of the rates of the streams still running at second `at`. No more than `rates`, so
     /// it fits.
     fn rate(&self, at: u32) -> i128 {
-        i128::try_from(I256::from(read(&self.rates)) - self.ends.prefix_sum(at))
+        i128::try_from(I256::from(read_total(&self.rates)) - self.ends.prefix_sum(at))
             .or_throw(StreamError::TooLarge)
     }
 
     fn owed(&self, at: u32) -> i128 {
-        self.earned(at) - read(&self.withdrawn)
+        self.earned(at) - read_total(&self.withdrawn)
     }
 
     fn exists(&self) -> bool {
@@ -190,7 +193,7 @@ impl Payee {
 
 // A total, as of the block's start plus this transaction's changes. One that has never been
 // written is zero.
-fn read(total: &NNInt) -> i128 {
+fn read_total(total: &NNInt) -> i128 {
     total.try_get().none_if_missing().unwrap_or(0)
 }
 
@@ -221,14 +224,10 @@ impl Stream {
             .or_throw(StreamError::NotInitialized)
     }
 
-    fn now() -> u64 {
-        get_block_timepoint().into_inner() / NANOS_PER_SECOND
-    }
-
-    // `time`, in seconds since the origin: an index into a payee's schedule.
-    fn second(config: &Config, time: u64) -> u32 {
-        // Blocks only move forward in time, so the origin is never in the future.
-        u32::try_from(time - config.origin)
+    // `time`, in whole seconds since the origin: an index into a payee's schedule. Blocks only move
+    // forward in time, so no block is before the origin.
+    fn second(config: &Config, time: TimePoint) -> u32 {
+        u32::try_from(time.duration_since(&config.origin).as_secs())
             .ok()
             .filter(|s| *s <= fenwick::MAX_INDEX)
             .or_throw(StreamError::TooLong)
@@ -282,7 +281,7 @@ impl Stream {
 
         self.config.set_exclusive(&Config {
             terms,
-            origin: Self::now(),
+            origin: get_block_timepoint(),
         });
     }
 
@@ -304,11 +303,14 @@ impl Stream {
             .and_then(|d| i128::try_from(d).ok())
             .or_throw(StreamError::TooLarge);
 
-        let start = Self::now();
-        let end = start.checked_add(seconds).or_throw(StreamError::TooLong);
+        let start = get_block_timepoint();
+        let end = TimeSpan::from_secs(1)
+            .checked_mul(seconds)
+            .and_then(|span| start.checked_add(span))
+            .or_throw(StreamError::TooLong);
         let first = Self::second(&config, start);
         let last = Self::second(&config, end);
-        let rate_ = i128::from(rate);
+        let rate_i128 = i128::from(rate);
 
         let payer = get_caller();
         let flow = Flow {
@@ -327,7 +329,7 @@ impl Stream {
             StreamError::IdInUse,
         );
         record.set_exclusive(&flow);
-        let mut items = 1;
+        let mut items: i128 = 1;
 
         let mut to = self.payees.at_mut(payee);
         if !to.exists() {
@@ -347,14 +349,18 @@ impl Stream {
 
         // The rise, now, and the fall, at the end. Each is a sum of deltas, and reads nothing, so
         // it merges with every other stream's, to this payee or any other.
-        to.rates.inc(rate_);
-        to.starts.inc(rate_ * i128::from(first));
-        to.ends.add(last, rate_).or_throw(StreamError::TooLong);
+        to.rates.inc(rate_i128);
+        to.starts.inc(rate_i128 * i128::from(first));
+        to.ends.add(last, rate_i128).or_throw(StreamError::TooLong);
         to.end_weights
-            .add(last, rate_ * i128::from(last))
+            .add(last, rate_i128 * i128::from(last))
             .or_throw(StreamError::TooLong);
 
-        ERC20Client::new(&config.terms.token).transfer_from(&payer, &here, deposit);
+        config
+            .terms
+            .token
+            .client()
+            .transfer_from(&payer, &here, deposit);
         Self::native_from(&payer, items.saturating_mul(config.terms.item_bond));
 
         log_event(&Opened {
@@ -384,7 +390,7 @@ impl Stream {
         // (A plain delete would not do: two deletes of one key do not conflict.)
         record.delete_exclusive();
 
-        let now = Self::now();
+        let now = get_block_timepoint();
         let mut cancellation = Cancellation::default();
         if now < flow.end {
             let rate = i128::from(flow.rate);
@@ -409,7 +415,11 @@ impl Stream {
                 .or_throw(StreamError::TooLong);
 
             if cancellation.refund > 0 {
-                ERC20Client::new(&config.terms.token).transfer(&payer, cancellation.refund);
+                config
+                    .terms
+                    .token
+                    .client()
+                    .transfer(&payer, cancellation.refund);
             }
         }
         Self::native_to(&payer, config.terms.item_bond);
@@ -433,14 +443,14 @@ impl Stream {
     pub fn withdraw(&mut self) -> i128 {
         let config = self.load();
         let payee = get_caller();
-        let now = Self::second(&config, Self::now());
+        let now = Self::second(&config, get_block_timepoint());
 
         let mut mine = self.payees.at_mut_exclusive(&payee);
         let amount = mine.owed(now);
         ensure(amount > 0, StreamError::NothingOwed);
         mine.withdrawn.inc(amount);
 
-        ERC20Client::new(&config.terms.token).transfer(&payee, amount);
+        config.terms.token.client().transfer(&payee, amount);
         log_event(&Withdrawn { payee, amount });
         amount
     }
@@ -454,14 +464,14 @@ impl Stream {
         let config = self.load();
         self.payees
             .at(payee)
-            .owed(Self::second(&config, Self::now()))
+            .owed(Self::second(&config, get_block_timepoint()))
     }
 
-    /// What `payee` could withdraw at `time`, in Unix seconds, if no stream to it were opened or
-    /// cancelled before then.
-    pub fn owed_at(&self, payee: &ContractAddress, time: u64) -> i128 {
+    /// What `payee` could withdraw at `time`, if no stream to it were opened or cancelled before
+    /// then.
+    pub fn owed_at(&self, payee: &ContractAddress, time: TimePoint) -> i128 {
         let config = self.load();
-        ensure(time >= Self::now(), StreamError::InThePast);
+        ensure(time >= get_block_timepoint(), StreamError::InThePast);
         self.payees.at(payee).owed(Self::second(&config, time))
     }
 
@@ -471,7 +481,7 @@ impl Stream {
         let config = self.load();
         self.payees
             .at(payee)
-            .rate(Self::second(&config, Self::now()))
+            .rate(Self::second(&config, get_block_timepoint()))
     }
 
     /// `payer`'s stream `id`, if it is open.

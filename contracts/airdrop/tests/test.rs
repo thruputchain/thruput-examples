@@ -3,6 +3,9 @@ use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::*;
 
+/// A reward token's clients: the test mints it and sets its metadata, and the airdrop transfers it.
+type Token = (ERC20Client, ERC20MetadataClient);
+
 struct Fixture {
     env: TestEnvironmentHandle,
     _code: MockContract,
@@ -10,8 +13,8 @@ struct Fixture {
     admin: ContractAddress,
     alice: ContractAddress,
     bob: ContractAddress,
-    address: ContractAddress,
-    tokens: [ContractAddress; 2],
+    address: Address<AirdropClient>,
+    tokens: [Address<Token>; 2],
 }
 
 impl Fixture {
@@ -22,24 +25,26 @@ impl Fixture {
         let admin = ContractAddress::named("admin");
         let alice = ContractAddress::named("alice");
         let bob = ContractAddress::named("bob");
-        let mut address = admin;
-        let mut tokens = [admin; 2];
+        let mut address = Address::<AirdropClient>::default();
+        let mut tokens = [Address::<Token>::default(); 2];
         env.transact(|tx| {
             tx.call(&admin).run(AssertUnwindSafe(|| {
-                address = deploy_contract(&sha256_static!("airdrop"), code.as_hash());
-                tokens[0] = deploy_contract(&sha256_static!("first"), token_code.as_hash());
-                tokens[1] = deploy_contract(&sha256_static!("second"), token_code.as_hash());
+                let token_hash = CodeHash::<Token>::of_mock(&token_code);
+                address =
+                    CodeHash::of_mock(&code).deploy(&DeployNonce::new(sha256_static!("airdrop")));
+                tokens[0] = token_hash.deploy(&DeployNonce::new(sha256_static!("first")));
+                tokens[1] = token_hash.deploy(&DeployNonce::new(sha256_static!("second")));
                 for (index, token) in tokens.iter().enumerate() {
-                    ERC20MetadataClient::new(token).initialize(&admin, None, None, Some(6));
-                    ERC20Client::new(token)
+                    ERC20MetadataClient::at(token).initialize(&admin, None, None, Some(6));
+                    ERC20Client::at(token)
                         .mint(&address, if index == 0 { 1000 } else { second_balance });
                 }
-                AirdropClient::new(&address).initialize(
+                address.client().initialize(
                     VecM(
                         tokens
                             .iter()
                             .map(|token| Reward {
-                                token: *token,
+                                token: token.narrow(),
                                 amount: 100,
                             })
                             .collect(),
@@ -64,9 +69,8 @@ impl Fixture {
     fn call(&self, caller: ContractAddress, action: impl FnOnce(AirdropClient)) {
         self.env
             .transact(|tx| {
-                tx.call(&caller).run(AssertUnwindSafe(|| {
-                    action(AirdropClient::new(&self.address))
-                }))
+                tx.call(&caller)
+                    .run(AssertUnwindSafe(|| action(self.address.client())))
             })
             .assert_success();
         self.env.advance_block();
@@ -82,7 +86,7 @@ fn empty_allowlist_allows_each_wallet_once() {
             c.claim();
             assert!(c.has_claimed(&recipient));
             for token in f.tokens {
-                assert_eq!(ERC20Client::new(&token).get_balance_of(&recipient), 100);
+                assert_eq!(ERC20Client::at(&token).get_balance_of(&recipient), 100);
             }
             assert_eq!(
                 c.try_claim().unwrap_err().try_as(),
@@ -112,10 +116,10 @@ fn failed_transfer_rolls_back_all_rewards_and_claim_marker() {
     f.call(f.alice, |c| {
         assert!(c.try_claim().is_err());
         assert!(!c.has_claimed(&f.alice));
-        assert_eq!(ERC20Client::new(&f.tokens[0]).get_balance_of(&f.alice), 0);
+        assert_eq!(ERC20Client::at(&f.tokens[0]).get_balance_of(&f.alice), 0);
     });
     f.call(f.admin, |_| {
-        ERC20Client::new(&f.tokens[1]).mint(&f.address, 100)
+        ERC20Client::at(&f.tokens[1]).mint(&f.address, 100)
     });
     f.call(f.alice, |c| c.claim());
 }
@@ -138,10 +142,8 @@ fn concurrent_duplicate_claims_cannot_both_commit() {
     let f = Fixture::new(false, 1000);
     let mut a = f.env.transaction().build();
     let mut b = f.env.transaction().build();
-    a.call(&f.alice)
-        .run(|| AirdropClient::new(&f.address).claim());
-    b.call(&f.alice)
-        .run(|| AirdropClient::new(&f.address).claim());
+    a.call(&f.alice).run(|| f.address.client().claim());
+    b.call(&f.alice).run(|| f.address.client().claim());
     assert_eq!(a.try_commit_transaction(), TryCommitResult::Ok);
     assert!(matches!(
         b.try_commit_transaction(),
@@ -154,10 +156,8 @@ fn concurrent_distinct_wallets_can_both_claim() {
     let f = Fixture::new(false, 1000);
     let mut a = f.env.transaction().build();
     let mut b = f.env.transaction().build();
-    a.call(&f.alice)
-        .run(|| AirdropClient::new(&f.address).claim());
-    b.call(&f.bob)
-        .run(|| AirdropClient::new(&f.address).claim());
+    a.call(&f.alice).run(|| f.address.client().claim());
+    b.call(&f.bob).run(|| f.address.client().claim());
     assert_eq!(a.try_commit_transaction(), TryCommitResult::Ok);
     assert_eq!(b.try_commit_transaction(), TryCommitResult::Ok);
 }
@@ -169,10 +169,11 @@ fn invalid_rewards_do_not_initialize_the_contract() {
     let admin = ContractAddress::named("admin");
     env.transact(|tx| {
         tx.call(&admin).run(AssertUnwindSafe(|| {
-            let address = deploy_contract(&sha256_static!("invalid"), code.as_hash());
-            let c = AirdropClient::new(&address);
+            let c = CodeHash::<AirdropClient>::of_mock(&code)
+                .deploy(&DeployNonce::new(sha256_static!("invalid")))
+                .client();
             let reward = Reward {
-                token: ContractAddress::named("token"),
+                token: ContractAddress::named("token").into(),
                 amount: 1,
             };
             for rewards in [

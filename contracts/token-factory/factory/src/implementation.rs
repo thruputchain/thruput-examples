@@ -1,8 +1,9 @@
 use standard_token_factory_if::{
-    Amount, FactoryConfig, Name, StandardTokenFactory, StandardTokenInitializerClient, Symbol,
-    TokenCreated, TokenFactoryError, deployment_nonce, predicted_token,
+    Amount, FactoryConfig, Name, StandardTokenClients, StandardTokenFactory,
+    StandardTokenInitializerClient, Symbol, TokenCreated, TokenFactoryError, deployment_nonce,
+    predicted_token,
 };
-use thruput_erc20_if::{CONTRACT_ADDR_ZERO, ERC20Client};
+use thruput_erc20_if::CONTRACT_ADDR_ZERO;
 use thruput_sdk::storage::Value;
 use thruput_sdk::*;
 
@@ -23,7 +24,7 @@ impl StandardTokenFactoryContract {
         };
 
         ensure(
-            config.token_code_hash != SHA256Hash::new([0; 32])
+            config.token_code_hash != CodeHash::default()
                 && config.native_token != *CONTRACT_ADDR_ZERO
                 && config.required_token_funding > 0
                 && config.creation_fee >= 0
@@ -37,7 +38,7 @@ impl StandardTokenFactoryContract {
         config: &FactoryConfig,
         creator: &ContractAddress,
         nonce: &SHA256Hash,
-    ) -> ContractAddress {
+    ) -> Address<StandardTokenClients> {
         predicted_token(
             &get_current_address(),
             creator,
@@ -67,7 +68,7 @@ impl StandardTokenFactory for StandardTokenFactoryContract {
         decimals: Option<u32>,
         initial_holder: &ContractAddress,
         initial_supply: Amount,
-    ) -> ContractAddress {
+    ) -> Address<StandardTokenClients> {
         let creator = get_caller();
         ensure(
             *administrator != *CONTRACT_ADDR_ZERO
@@ -78,7 +79,7 @@ impl StandardTokenFactory for StandardTokenFactoryContract {
 
         let config = self.config.get();
         let predicted = self.token_address(&config, &creator, nonce);
-        let native_token = ERC20Client::new(&config.native_token);
+        let native_token = config.native_token.client();
         ensure(
             native_token.get_balance_of(&predicted) >= config.required_token_funding,
             TokenFactoryError::InsufficientTokenFunding,
@@ -88,10 +89,12 @@ impl StandardTokenFactory for StandardTokenFactoryContract {
             native_token.transfer_from(&creator, &fee_recipient, config.creation_fee);
         }
 
-        let token = deploy_contract(&deployment_nonce(&creator, nonce), &config.token_code_hash);
+        let token = config
+            .token_code_hash
+            .deploy(&deployment_nonce(&creator, nonce));
         ensure(token == predicted, TokenFactoryError::InvalidConfig);
 
-        StandardTokenInitializerClient::new(&token).initialize_from_factory(
+        StandardTokenInitializerClient::at(&token).initialize_from_factory(
             administrator,
             name.clone(),
             symbol.clone(),
@@ -115,7 +118,11 @@ impl StandardTokenFactory for StandardTokenFactoryContract {
         token
     }
 
-    fn predict_token(&self, creator: &ContractAddress, nonce: &SHA256Hash) -> ContractAddress {
+    fn predict_token(
+        &self,
+        creator: &ContractAddress,
+        nonce: &SHA256Hash,
+    ) -> Address<StandardTokenClients> {
         self.token_address(&self.config.get(), creator, nonce)
     }
 

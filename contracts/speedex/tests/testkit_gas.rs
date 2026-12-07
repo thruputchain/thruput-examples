@@ -335,7 +335,6 @@ async fn fund(ctx: &AgentContext, target: ContractAddress, amount: u128) -> Resu
 fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
     Agent::new("bench", move |mut ctx| async move {
         let me = ctx.address();
-        let zero = ContractAddress::from([0u8; 32]);
         let mut wallet = Account::of(&ctx).await?;
         fund(&ctx, wallet.address(), CLEARING_FUNDING).await?;
         // The guest memory the artifact under test declares, which bounds a batch.
@@ -370,9 +369,9 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                 println!("-- {n} assets, {offers} offers");
                 let address = deploy(&mut ctx, "speedex", EXCHANGE_FUNDING).await?;
                 let exchange = SpeedexRemote::new(ctx.caller().clone(), &address);
-                let mut assets = [zero; MAX_ASSETS];
+                let mut assets = speedex::Assets::default();
                 for (a, token) in assets.iter_mut().zip(&tokens).take(n) {
-                    *a = token.address();
+                    *a = token.address().into();
                 }
                 let initialize = exchange.initialize(
                     n as u32,

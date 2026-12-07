@@ -15,8 +15,12 @@ fn artifact() -> PathBuf {
     workspace.join(target).join("thruput/stream.rv32a")
 }
 
-const SECOND: u64 = 1_000_000_000;
 const START: u64 = 4_000_000_000;
+
+// The moment `secs` seconds after START.
+fn at(secs: u64) -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(START + secs)
+}
 
 // The most gas one transaction may budget, on a network that does not configure it.
 const MAX_TX_GAS: u64 = 1_000_000_000;
@@ -66,7 +70,7 @@ fn the_deepest_paths_fit_the_guest() {
     for who in [deployer, alice] {
         env.setup_grant_storage_tokens(&who, 10_000_000);
     }
-    env.advance_block_at((START * SECOND).into());
+    env.advance_block_at(at(0));
 
     let (mut stream, mut token) = (deployer, deployer);
     env.transact(|tx| {
@@ -77,13 +81,13 @@ fn the_deepest_paths_fit_the_guest() {
             stream = deploy_contract(&sha256_static!("stream"), &code);
             ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer(&stream, reserve_needed(BOND));
             StreamClient::new(&stream).initialize(Terms {
-                token,
+                token: Address::new(token),
                 item_bond: BOND,
             });
         }))
     })
     .assert_success();
-    env.advance_block_at(((START + 1) * SECOND).into());
+    env.advance_block_at(at(1));
     env.transact(|tx| {
         tx.call(&alice).run(move || {
             ERC20Client::new(&token).adjust_allowance(&stream, FUNDS);
@@ -91,7 +95,7 @@ fn the_deepest_paths_fit_the_guest() {
         })
     })
     .assert_success();
-    env.advance_block_at(((START + 2) * SECOND).into());
+    env.advance_block_at(at(2));
 
     // Ending at second 1024 is node 1025, whose path is 1025, 1026, 1028, ..., 1536, 2048, ...,
     // 2^31: 31 nodes. So is second 2^20's.
@@ -101,7 +105,7 @@ fn the_deepest_paths_fit_the_guest() {
     let (_, opened) = metered(&env, "alice", || client.open(&bob, 1, 3, 1_024 - 2));
     eprintln!("open, a new payee, 62 new nodes: {opened} gas");
     assert!(opened < MAX_TX_GAS);
-    env.advance_block_at(((START + 3) * SECOND).into());
+    env.advance_block_at(at(3));
     assert_eq!(
         native_before - native(&env, alice),
         (1 + 4 + 2 * 31) * BOND,
@@ -109,7 +113,7 @@ fn the_deepest_paths_fit_the_guest() {
     );
 
     metered(&env, "alice", || client.open(&bob, 2, 5, (1 << 20) - 3));
-    env.advance_block_at(((START + 500) * SECOND).into());
+    env.advance_block_at(at(500));
     let (cancellation, cancelled) = metered(&env, "alice", || client.cancel(2));
     eprintln!("cancel, 62 nodes: {cancelled} gas");
     assert!(cancelled < MAX_TX_GAS);
@@ -123,7 +127,7 @@ fn the_deepest_paths_fit_the_guest() {
 
     // Second `MAX_INDEX` is node 2^32 - 1, every bit set: a prefix sum there reads a node at every
     // level.
-    env.advance_block_at(((START + u64::from(fenwick::MAX_INDEX)) * SECOND).into());
+    env.advance_block_at(at(u64::from(fenwick::MAX_INDEX)));
     let (owed, read) = metered(&env, "viewer", || client.owed(&bob));
     eprintln!("owed, 64 nodes: {read} gas");
     assert_eq!(owed, 3 * 1_022 + 5 * 497);

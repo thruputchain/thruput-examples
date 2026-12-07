@@ -13,11 +13,11 @@ hash_ident! { static TEST: ContractAddress; }
 hash_ident! { static ALICE: ContractAddress; }
 hash_ident! { static BOB: ContractAddress; }
 hash_ident! { static CAROL: ContractAddress; }
-hash_ident! { static TOKEN_A_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_B_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_C_NONCE: SHA256Hash; }
-hash_ident! { static EXCHANGE_NONCE: SHA256Hash; }
-hash_ident! { static BIG_EXCHANGE_NONCE: SHA256Hash; }
+hash_ident! { static TOKEN_A_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_B_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_C_NONCE: DeployNonce; }
+hash_ident! { static EXCHANGE_NONCE: DeployNonce; }
+hash_ident! { static BIG_EXCHANGE_NONCE: DeployNonce; }
 
 const UNIT: u128 = 1_000_000;
 
@@ -38,24 +38,26 @@ fn run<T>(env: &TestEnvironmentHandle, who: &ContractAddress, f: impl Fn() -> T)
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn ring_trade_rv32() {
     let env = TestEnvironment::no_cost();
-    let token_hash =
-        env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a"));
-    let exchange_hash =
-        env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a"));
+    let token_hash = CodeHash::<ERC20Client>::new(
+        env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a")),
+    );
+    let exchange_hash = CodeHash::<SpeedexClient>::new(
+        env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a")),
+    );
 
     let (exchange, tokens) = run(&env, &TEST, || {
         let tokens = [
-            deploy_contract(&TOKEN_A_NONCE, &token_hash),
-            deploy_contract(&TOKEN_B_NONCE, &token_hash),
-            deploy_contract(&TOKEN_C_NONCE, &token_hash),
+            token_hash.deploy(&TOKEN_A_NONCE),
+            token_hash.deploy(&TOKEN_B_NONCE),
+            token_hash.deploy(&TOKEN_C_NONCE),
         ];
         for t in &tokens {
-            ERC20Client::new(t).initialize(&TEST);
+            t.client().initialize(&TEST);
         }
-        let exchange = deploy_contract(&EXCHANGE_NONCE, &exchange_hash);
-        let mut assets = [ContractAddress::new([0; 32]); MAX_ASSETS];
+        let exchange = exchange_hash.deploy(&EXCHANGE_NONCE);
+        let mut assets = [Address::default(); MAX_ASSETS];
         assets[..3].copy_from_slice(&tokens);
-        SpeedexClient::new(&exchange).initialize(3, assets, 1, 2, 12, 64);
+        exchange.client().initialize(3, assets, 1, 2, 12, 64);
         (exchange, tokens)
     });
     env.advance_block();
@@ -63,19 +65,22 @@ fn ring_trade_rv32() {
     let users = [(&ALICE, 0u32, 1u32), (&BOB, 1, 2), (&CAROL, 2, 0)];
     run(&env, &TEST, || {
         for (user, sell, _) in users {
-            ERC20Client::new(&tokens[sell as usize]).mint(user, (1000 * UNIT) as i128);
+            tokens[sell as usize]
+                .client()
+                .mint(user, (1000 * UNIT) as i128);
         }
     });
     env.advance_block();
 
     // A ring: A for B, B for C, C for A, all in one block.
-    let client = SpeedexClient::new(&exchange);
+    let client = exchange.client();
     let batch = run(&env, &TEST, || client.current_batch());
     let ids: Vec<OfferId> = users
         .iter()
         .map(|&(user, sell, buy)| {
             run(&env, user, || {
-                ERC20Client::new(&tokens[sell as usize])
+                tokens[sell as usize]
+                    .client()
                     .adjust_allowance(&exchange, (1000 * UNIT) as i128);
                 client.submit_offer(sell, buy, 1000 * UNIT, PRICE_ONE * 9 / 10)
             })
@@ -106,7 +111,7 @@ fn ring_trade_rv32() {
 
     for (user, _, buy) in users {
         let got = run(&env, &TEST, || {
-            ERC20Client::new(&tokens[buy as usize]).get_balance_of(user)
+            tokens[buy as usize].client().get_balance_of(user)
         });
         assert!(got >= (980 * UNIT) as i128, "{got}");
     }
@@ -124,10 +129,12 @@ fn ring_trade_rv32() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn largest_clearing_fits_the_guest_rv32() {
     let env = TestEnvironment::no_cost();
-    let token_hash =
-        env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a"));
-    let exchange_hash =
-        env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a"));
+    let token_hash = CodeHash::<ERC20Client>::new(
+        env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a")),
+    );
+    let exchange_hash = CodeHash::<SpeedexClient>::new(
+        env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a")),
+    );
     let grid = Grid {
         octaves: 2,
         level_bits: 12,
@@ -137,38 +144,33 @@ fn largest_clearing_fits_the_guest_rv32() {
         .map(|v| v.parse().unwrap())
         .unwrap_or(MAX_ASSETS);
     let (exchange, tokens) = run(&env, &TEST, || {
-        let tokens: Vec<ContractAddress> = (0..n as u8)
+        let tokens: Vec<Address<ERC20Client>> = (0..n as u8)
             .map(|i| {
-                let nonce = SHA256Hash::from([i + 1; 32]);
-                let t = deploy_contract(&nonce, &token_hash);
-                ERC20Client::new(&t).initialize(&TEST);
-                ERC20Client::new(&t).mint(&ALICE, i128::MAX / 4);
+                let nonce = DeployNonce::new(SHA256Hash::from([i + 1; 32]));
+                let t = token_hash.deploy(&nonce);
+                t.client().initialize(&TEST);
+                t.client().mint(&ALICE, i128::MAX / 4);
                 t
             })
             .collect();
-        let exchange = deploy_contract(&BIG_EXCHANGE_NONCE, &exchange_hash);
-        let mut assets = [ContractAddress::new([0; 32]); MAX_ASSETS];
+        let exchange = exchange_hash.deploy(&BIG_EXCHANGE_NONCE);
+        let mut assets = [Address::default(); MAX_ASSETS];
         assets[..n].copy_from_slice(&tokens);
-        SpeedexClient::new(&exchange).initialize(
-            n as u32,
-            assets,
-            1,
-            grid.octaves,
-            grid.level_bits,
-            64,
-        );
+        exchange
+            .client()
+            .initialize(n as u32, assets, 1, grid.octaves, grid.level_bits, 64);
         (exchange, tokens)
     });
     env.advance_block();
     run(&env, &ALICE, || {
         for t in &tokens {
-            ERC20Client::new(t).adjust_allowance(&exchange, i128::MAX / 4);
+            t.client().adjust_allowance(&exchange, i128::MAX / 4);
         }
     });
     env.advance_block();
 
     // One offer per cell, spread over every orderbook and a band of levels around one.
-    let client = SpeedexClient::new(&exchange);
+    let client = exchange.client();
     let batch = run(&env, &TEST, || client.current_batch());
     let mut cells: Vec<u32> = Vec::new();
     let mut id = None;

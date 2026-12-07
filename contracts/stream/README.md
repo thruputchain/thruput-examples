@@ -141,7 +141,7 @@ The [crate docs](fenwick/src/lib.rs) cover this, and what a subtract may take.
 | Tokens lost or left over | No rounding: rates are whole tokens a second, and times whole seconds. Each stream's deposit is exactly what its payee is paid plus what its payer gets back | `every_token_comes_out` |
 | Storage griefing | A payer deposits `item_bond` native tokens for each item its stream creates: its record, the payee's four totals for a first stream, and each tree node its end is the first to reach (`missing_nodes`). Cancelling returns the record's bond. Nodes and totals stay, so their bonds do too | `bonded_streams_pay_for_their_own_storage`, `without_a_bond_streams_drain_the_reserve` |
 | A withdrawal blocked by others | Only the payee's own withdrawal writes its withdrawn total, so nobody else can take the lock from it. A payee's first stream creates the total, so no later open has to write it | All of the above |
-| Execution limits | An open reads and writes at most 32 nodes in each tree. A cancel writes at most 64. A withdrawal or `owed` reads at most 64. Nothing loops over streams, and there is no crank | `test_rv32.rs`, in the guest: an open creating 62 nodes **2.7M gas**, a cancel **0.22M**, a withdrawal reading 64 nodes **2.7M** (cap: 1,000M) |
+| Execution limits | An open reads and writes at most 32 nodes in each tree. A cancel writes at most 64. A withdrawal or `owed` reads at most 64. Nothing loops over streams, and there is no crank | `test_rv32.rs`, in the guest: an open creating 62 nodes **2.7M gas**, a cancel **0.23M**, a withdrawal reading 64 nodes **2.7M** (cap: 1,000M) |
 
 Reading a node costs far more gas than adding to one. An open checks every node
 on its path, to bond the ones it creates, so it costs about as much as a

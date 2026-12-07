@@ -47,11 +47,13 @@ README gives its crates in reading order.
 
 | Project | What it shows | Used by |
 | --- | --- | --- |
+| [Commitments and private payments](commitments/README.md) | Merge two notes, then pay a hidden invoice amount and keep the change | |
 | [Token factory](token-factory/README.md) | Tokens created by a factory at predictable addresses | [Launchpad app](../apps/token-launchpad/README.md) |
 | [Swap](swap/README.md) | A UniswapV2 port with queued requests, so a pool is not limited to one swap per block; trader-protecting batch orderings | [Swap app](../apps/swap/README.md); benchmarks |
 | [Permit](permit/README.md) | Approve a token spend with an off-chain signature | |
 | [Stellar account](stellar-account/README.md) | Weighted Ed25519 and ML-DSA-65 signers and thresholds | |
 | [Waitlist](waitlist/README.md) | A fee steered by a backlog, shared by concurrent callers | |
+| [Canary](canary/README.md) | Bounties on discrete logarithms, on curves the contract checks, and an account that drops its Ed25519 key for an ML-DSA-65 one when a curve falls | |
 | [Stream](stream/README.md) | Payment streams paid by the second, kept in a Fenwick tree whose updates never conflict | |
 | [Speedex](speedex/README.md) | Multi-asset batch exchange and clearing (research) | Benchmarks |
 

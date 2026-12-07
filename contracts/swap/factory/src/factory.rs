@@ -14,11 +14,11 @@ pub struct Factory {
     hashes: Value<SwapHashes>,
 
     // The protocol-fee recipient consulted by every pair (`None` disables it).
-    fee_to: Value<Option<Address>>,
+    fee_to: Value<Option<ContractAddress>>,
 
     // The router that fronts this factory's pools: each driver it creates takes requests from that
     // address alone.
-    router: Value<Address>,
+    router: Value<ContractAddress>,
 
     // Registry: sorted token pair -> pair address, and the creation-ordered list of those token
     // pairs (each one a key into `pairs`, and the input `pool_addresses` resolves back to the rest
@@ -29,7 +29,7 @@ pub struct Factory {
     // and lands only if submitted again in a later one. Creation order is inherently serial (a
     // mergeable counter would hand two concurrent creations the same index) and pools are created
     // rarely, so this limit is acceptable.
-    pairs: Map<Addresses, Value<Address>>,
+    pairs: Map<Addresses, Value<Address<SwapHandlerClient>>>,
     all_pairs: Vector<Value<Addresses>>,
 }
 
@@ -79,7 +79,12 @@ pub const POOL_FUNDING: PoolFunding = PoolFunding {
 
 #[contract(exports = "swap_factory_exports")]
 impl SwapFactory for Factory {
-    fn initialize(&mut self, hashes: SwapHashes, fee_to: Option<Address>, router: &Address) {
+    fn initialize(
+        &mut self,
+        hashes: SwapHashes,
+        fee_to: Option<ContractAddress>,
+        router: &ContractAddress,
+    ) {
         if self.hashes.try_get().none_if_missing().is_some() {
             throw(SwapFactoryError::AlreadyInitialized);
         }
@@ -89,7 +94,7 @@ impl SwapFactory for Factory {
         self.router.set(router);
     }
 
-    fn fee_to(&self) -> Option<Address> {
+    fn fee_to(&self) -> Option<ContractAddress> {
         self.fee_to.get()
     }
 
@@ -97,7 +102,12 @@ impl SwapFactory for Factory {
         POOL_FUNDING
     }
 
-    fn create_pair(&mut self, token_a: &Address, token_b: &Address, funding: Amount) -> Pool {
+    fn create_pair(
+        &mut self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+        funding: Amount,
+    ) -> Pool {
         let tokens = TokenPair::new(token_a, token_b);
         let [token0, token1] = tokens.as_refs();
         ensure(
@@ -129,15 +139,19 @@ impl SwapFactory for Factory {
         // and no balance can cover anything above `i128::MAX`.
         let funding = i128::try_from(funding).or_throw(ERC20Error::TooLarge);
 
-        let deploy_funded = |role: Role, hash: &SHA256Hash| -> Address {
-            let nonce = tokens.nonce_for(role);
-            native.transfer_from(&payer, &get_deploy_address(&nonce, hash), funding);
-            deploy_contract(&nonce, hash)
-        };
+        let fund = |address: &ContractAddress| native.transfer_from(&payer, address, funding);
 
-        let liquidity_token = deploy_funded(Role::LP, &hashes.token);
-        let handler = deploy_funded(Role::Handler, &hashes.handler);
-        let driver = deploy_funded(Role::Driver, &hashes.driver);
+        let lp_nonce = tokens.nonce_for(Role::LP);
+        fund(&hashes.token.deploy_address(&lp_nonce));
+        let liquidity_token = hashes.token.deploy(&lp_nonce);
+
+        let handler_nonce = tokens.nonce_for(Role::Handler);
+        fund(&hashes.handler.deploy_address(&handler_nonce));
+        let handler = hashes.handler.deploy(&handler_nonce);
+
+        let driver_nonce = tokens.nonce_for(Role::Driver);
+        fund(&hashes.driver.deploy_address(&driver_nonce));
+        let driver = hashes.driver.deploy(&driver_nonce);
 
         // Initialize and wire them together. A newly deployed contract is callable within this same
         // transaction. These are plain (non-`try`) calls: a callee's failure propagates with its
@@ -157,13 +171,16 @@ impl SwapFactory for Factory {
         // including a failure there. Submitted again, it fails the same way.
         let me = get_current_address();
 
-        SwapHandlerClient::new(&handler).initialize(&me, token0, token1, &liquidity_token, &driver);
-        SwapDriverClient::new(&driver).initialize(
-            &handler,
-            &self.router.get(),
-            MAX_QUEUE_LEN,
-            MIN_CRANK_BATCH,
+        handler.client().initialize(
+            Address::from_ref(&me),
+            token0,
+            token1,
+            &liquidity_token,
+            &driver,
         );
+        driver
+            .client()
+            .initialize(&handler, &self.router.get(), MAX_QUEUE_LEN, MIN_CRANK_BATCH);
 
         // Record the new pair: by tokens (for `get_pair`) and in creation order (for `pair_at`). A
         // pair is its handler: the contract holding its reserves and performing its operations.
@@ -190,17 +207,29 @@ impl SwapFactory for Factory {
 
     // The pool's contract addresses: what `create_pair` would deploy for these tokens, and
     // (deployment being deterministic) what it already did deploy if the pair exists.
-    fn pool_addresses(&self, token_a: &Address, token_b: &Address) -> Pool {
+    fn pool_addresses(
+        &self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+    ) -> Pool {
         let tokens = TokenPair::new(token_a, token_b);
         let hashes = self.hashes.get();
         Pool {
-            liquidity_token: get_deploy_address(&tokens.nonce_for(Role::LP), &hashes.token),
-            handler: get_deploy_address(&tokens.nonce_for(Role::Handler), &hashes.handler),
-            driver: get_deploy_address(&tokens.nonce_for(Role::Driver), &hashes.driver),
+            liquidity_token: hashes.token.deploy_address(&tokens.nonce_for(Role::LP)),
+            handler: hashes
+                .handler
+                .deploy_address(&tokens.nonce_for(Role::Handler)),
+            driver: hashes
+                .driver
+                .deploy_address(&tokens.nonce_for(Role::Driver)),
         }
     }
 
-    fn get_pair(&self, token_a: &Address, token_b: &Address) -> Option<Address> {
+    fn get_pair(
+        &self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+    ) -> Option<Address<SwapHandlerClient>> {
         let tokens = TokenPair::new(token_a, token_b);
         self.pairs.at(tokens.key()).try_get().none_if_missing()
     }
@@ -225,7 +254,7 @@ struct TokenPair {
 }
 
 impl TokenPair {
-    pub fn new(token_a: &Address, token_b: &Address) -> Self {
+    pub fn new(token_a: &Address<ERC20Client>, token_b: &Address<ERC20Client>) -> Self {
         ensure(token_a != token_b, SwapFactoryError::IdenticalTokens);
 
         // Canonical ordering, so the pair is independent of argument order.
@@ -235,7 +264,10 @@ impl TokenPair {
             [*token_b, *token_a]
         };
 
-        ensure(tokens[0] != Address::zero(), SwapFactoryError::ZeroAddress);
+        ensure(
+            tokens[0] != ContractAddress::zero(),
+            SwapFactoryError::ZeroAddress,
+        );
 
         Self { tokens }
     }
@@ -245,13 +277,12 @@ impl TokenPair {
         &self.tokens
     }
 
-    pub fn as_refs(&self) -> [&Address; 2] {
+    pub fn as_refs(&self) -> [&Address<ERC20Client>; 2] {
         [&self.tokens[0], &self.tokens[1]]
     }
 
-    pub fn nonce_for(&self, role: Role) -> SHA256Hash {
-        let preimage = ("swap-factory-token-pair", &self.tokens, role);
-        preimage.hash()
+    pub fn nonce_for(&self, role: Role) -> DeployNonce {
+        DeployNonce::derive(&("swap-factory-token-pair", &self.tokens, role))
     }
 }
 

@@ -28,7 +28,7 @@ use thruput_xdr::transaction::{DecoratedSignature, SignedTransaction};
 
 pub const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
 pub const ACCOUNT: ContractAddress = ContractAddress::new([0x20; 32]);
-pub const TOKEN: ContractAddress = ContractAddress::new([0x30; 32]);
+pub const TOKEN: Address<erc20::ERC20Client> = Address::new(ContractAddress::new([0x30; 32]));
 pub const RECEIVER: ContractAddress = ContractAddress::new([0x40; 32]);
 
 pub const MASTER_SEED: [u8; 32] = [0x11; 32];
@@ -153,10 +153,13 @@ pub fn setup() -> TestEnvironmentHandle {
 /// [`setup`], also returning the account code hash so a factory can be
 /// configured to deploy more accounts of the same code. The mock package is
 /// registered exactly once here.
-pub fn setup_with_hash() -> (TestEnvironmentHandle, SHA256Hash) {
+pub fn setup_with_hash() -> (
+    TestEnvironmentHandle,
+    CodeHash<StellarAccountInitializerClient>,
+) {
     let env = TestEnvironment::no_cost();
     let account = stellar_account::register_mock_contract(&env);
-    let account_hash = *account.as_hash();
+    let account_hash = CodeHash::of_mock(&account);
     account.deploy_contract_to(&ACCOUNT);
     erc20::register_mock_contract(&env).deploy_contract_to(&TOKEN);
 
@@ -165,7 +168,7 @@ pub fn setup_with_hash() -> (TestEnvironmentHandle, SHA256Hash) {
     env.transact(|tx| {
         tx.call(&ROOT).run(|| {
             StellarAccountInitializerClient::new(&ACCOUNT).initialize(&master_key());
-            let token = erc20::ERC20Client::new(&TOKEN);
+            let token = TOKEN.client();
             token.initialize(&ROOT);
             token.mint(&ACCOUNT, MINTED);
         })
@@ -178,7 +181,7 @@ pub fn setup_with_hash() -> (TestEnvironmentHandle, SHA256Hash) {
 pub fn balance_of(env: &TestEnvironmentHandle, who: ContractAddress) -> i128 {
     let result = env.transact(|tx| {
         tx.call(&ROOT)
-            .run(move || erc20::ERC20Client::new(&TOKEN).get_balance_of(&who))
+            .run(move || TOKEN.client().get_balance_of(&who))
     });
     result.assert_success();
     result.assert_return_as::<i128>()

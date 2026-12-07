@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AlertCircleIcon } from "lucide-react";
 import { toBase58 } from "@thruputchain/client";
 import type { AppConfig } from "@/config";
+import { PageHeader } from "@/components/app-shell";
 import { BlockchainIdentifier } from "@/components/blockchain-identifier";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -51,7 +50,7 @@ export function PoolPage({ config }: { config: AppConfig }) {
         text={userErrorMessage(pool.error, "The factory could not be read.")}
       />
     );
-  if (pool.isPending) return <main className="mx-auto max-w-4xl p-6"><Skeleton className="h-64" /></main>;
+  if (pool.isPending) return <Skeleton className="h-64" />;
   if (pool.data === null)
     return (
       <Message title="No pool for these tokens" text="Create it, and add the first liquidity.">
@@ -63,79 +62,77 @@ export function PoolPage({ config }: { config: AppConfig }) {
 
   const { token0, token1 } = pool.data;
   return (
-    <main className="mx-auto grid w-full max-w-4xl gap-6 px-4 py-10 sm:px-6 md:grid-cols-[1fr_1fr]">
-      <div className="flex flex-col gap-6">
-        <div>
-          <h1 className="app-page-title">
-            {token0.symbol} / {token1.symbol}
-          </h1>
-          <p className="mt-2 text-muted-foreground">
-            {token0.name} · {token1.name}
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>Reserves</CardTitle>
-            <CardDescription>Refreshed every few seconds.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2 text-sm">
-            {state.data ? (
-              <>
-                <p>
-                  {formatAmount(state.data.reserves[0], token0.decimals)} {token0.symbol}
-                </p>
-                <p>
-                  {formatAmount(state.data.reserves[1], token1.decimals)} {token1.symbol}
-                </p>
-              </>
-            ) : (
-              <Skeleton className="h-10" />
-            )}
-            <p className="text-muted-foreground">
-              Pool:{" "}
-              <BlockchainIdentifier
-                kind="address"
-                label="Pool handler address"
-                value={toBase58(pool.data.handler)}
-              />
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-      <div className="flex flex-col gap-4">
-        <RequestStatus request={request} />
-        <Card>
-          <CardHeader>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={tab}
-              onValueChange={(value) => value && setTab(value as Tab)}
-              aria-label="Action"
-            >
-              <ToggleGroupItem value="swap">Swap</ToggleGroupItem>
-              <ToggleGroupItem value="add">Add liquidity</ToggleGroupItem>
-              <ToggleGroupItem value="remove">Remove liquidity</ToggleGroupItem>
-            </ToggleGroup>
-          </CardHeader>
-          <CardContent>
-            {!connected ? (
+    <>
+      <PageHeader
+        title={`${token0.symbol} / ${token1.symbol}`}
+        description={`${token0.name} · ${token1.name}`}
+      />
+      <div className="grid gap-6 md:grid-cols-[1fr_1fr]">
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Reserves</CardTitle>
+              <CardDescription>Refreshed every few seconds.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2 text-sm">
+              {state.data ? (
+                <>
+                  <p>
+                    {formatAmount(state.data.reserves[0], token0.decimals)} {token0.symbol}
+                  </p>
+                  <p>
+                    {formatAmount(state.data.reserves[1], token1.decimals)} {token1.symbol}
+                  </p>
+                </>
+              ) : (
+                <Skeleton className="h-10" />
+              )}
               <p className="text-muted-foreground">
-                Connect a wallet to swap or manage liquidity.
+                Pool:{" "}
+                <BlockchainIdentifier
+                  kind="address"
+                  label="Pool handler address"
+                  value={toBase58(pool.data.handler)}
+                />
               </p>
-            ) : !state.data ? (
-              <Skeleton className="h-40" />
-            ) : tab === "swap" ? (
-              <SwapForm {...{ config, reader, account, request }} pool={pool.data} state={state.data} />
-            ) : tab === "add" ? (
-              <AddLiquidityForm {...{ config, reader, account, request }} pool={pool.data} state={state.data} />
-            ) : (
-              <RemoveLiquidityForm {...{ config, reader, account, request }} pool={pool.data} state={state.data} />
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
+        <div className="flex flex-col gap-4">
+          <RequestStatus request={request} />
+          <Card>
+            <CardHeader>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={tab}
+                onValueChange={(value) => value && setTab(value as Tab)}
+                aria-label="Action"
+              >
+                <ToggleGroupItem value="swap">Swap</ToggleGroupItem>
+                <ToggleGroupItem value="add">Add liquidity</ToggleGroupItem>
+                <ToggleGroupItem value="remove">Remove liquidity</ToggleGroupItem>
+              </ToggleGroup>
+            </CardHeader>
+            <CardContent>
+              {!connected ? (
+                <p className="text-muted-foreground">
+                  Connect a wallet to swap or manage liquidity.
+                </p>
+              ) : !state.data ? (
+                <Skeleton className="h-40" />
+              ) : tab === "swap" ? (
+                <SwapForm {...{ config, reader, account, request }} pool={pool.data} state={state.data} />
+              ) : tab === "add" ? (
+                <AddLiquidityForm {...{ config, reader, account, request }} pool={pool.data} state={state.data} />
+              ) : (
+                <RemoveLiquidityForm {...{ config, reader, account, request }} pool={pool.data} state={state.data} />
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
-    </main>
+    </>
   );
 }
 
@@ -149,13 +146,6 @@ function Message({
   children?: React.ReactNode;
 }) {
   return (
-    <main className="mx-auto flex max-w-4xl flex-col items-start gap-4 px-4 py-10">
-      <Alert>
-        <AlertCircleIcon />
-        <AlertTitle>{title}</AlertTitle>
-        <AlertDescription>{text}</AlertDescription>
-      </Alert>
-      {children}
-    </main>
+    <PageHeader title={title} description={text} actions={children} />
   );
 }

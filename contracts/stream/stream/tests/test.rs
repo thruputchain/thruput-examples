@@ -1,12 +1,10 @@
 use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
-use std::time::Duration;
 use stream::*;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
-// Blocks are a second apart from START, unless a test jumps ahead.
-const SECOND: u64 = 1_000_000_000;
+// Blocks are a second apart from START, in Unix seconds, unless a test jumps ahead.
 const START: u64 = 4_000_000_000;
 
 // What each payer starts with, all of which the contract may take.
@@ -18,6 +16,15 @@ const NATIVE: i128 = 100_000_000;
 
 fn addr(name: &str) -> ContractAddress {
     ContractAddress::named(name)
+}
+
+// The moment `secs` Unix seconds in. The tests count time in seconds, as streams do.
+fn time(secs: u64) -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs)
+}
+
+fn secs(time: TimePoint) -> u64 {
+    time.duration_since(&TimePoint::UNIX_EPOCH).as_secs()
 }
 
 fn names(prefix: &str, n: usize) -> Vec<String> {
@@ -61,8 +68,8 @@ impl Fixture {
                 env.setup_grant_storage_tokens(who, NATIVE as i64);
             }
         }
-        env.advance_block_at((START * SECOND).into());
-        env.set_block_time_step(Some(Duration::from_secs(1)));
+        env.advance_block_at(time(START));
+        env.set_block_time_step(Some(TimeSpan::from_secs(1)));
 
         let code = register_mock_contract(&env);
         let token_code = erc20::register_mock_contract(&env);
@@ -90,7 +97,10 @@ impl Fixture {
                 if stream_reserve > 0 {
                     native.transfer(&stream, stream_reserve);
                 }
-                StreamClient::new(&stream).initialize(Terms { token, item_bond });
+                StreamClient::new(&stream).initialize(Terms {
+                    token: Address::new(token),
+                    item_bond,
+                });
             }))
         })
         .assert_success();
@@ -193,9 +203,9 @@ impl Fixture {
         self.call("viewer", |c| c.owed(&payee))
     }
 
-    fn owed_at(&self, payee: &str, time: u64) -> i128 {
+    fn owed_at(&self, payee: &str, at: u64) -> i128 {
         let payee = addr(payee);
-        self.call("viewer", |c| c.owed_at(&payee, time))
+        self.call("viewer", |c| c.owed_at(&payee, time(at)))
     }
 
     fn rate(&self, payee: &str) -> i128 {
@@ -205,17 +215,16 @@ impl Fixture {
 
     // The current block's time, in Unix seconds.
     fn now(&self) -> u64 {
-        let r = self.env.transact(|tx| {
-            tx.call(&addr("viewer"))
-                .run(|| get_block_timepoint().into_inner() / SECOND)
-        });
+        let r = self
+            .env
+            .transact(|tx| tx.call(&addr("viewer")).run(|| secs(get_block_timepoint())));
         r.assert_success();
         r.assert_return_as::<u64>()
     }
 
     // Move to a block at `time`, in Unix seconds.
-    fn at(&self, time: u64) {
-        self.env.advance_block_at((time * SECOND).into());
+    fn at(&self, at: u64) {
+        self.env.advance_block_at(time(at));
     }
 
     fn balance_in(&self, token: ContractAddress, holder: ContractAddress) -> i128 {
@@ -288,8 +297,8 @@ impl Model {
             payee: payee.to_string(),
             id,
             rate: i128::from(flow.rate),
-            start: flow.start,
-            end: flow.end,
+            start: secs(flow.start),
+            end: secs(flow.end),
             open: true,
         });
     }
@@ -344,8 +353,8 @@ fn a_stream_pays_by_the_second() {
         Flow {
             payee: addr("bob"),
             rate: 10,
-            start: t0,
-            end: t0 + 60,
+            start: time(t0),
+            end: time(t0 + 60),
         }
     );
     f.env.advance_block();
@@ -478,8 +487,8 @@ fn a_crowd_streams_to_one_payee_in_one_block_in_any_order() {
         let flow = Flow {
             payee: addr("creator"),
             rate,
-            start: t0,
-            end: t0 + seconds,
+            start: time(t0),
+            end: time(t0 + seconds),
         };
         model.open(&format!("fan-{i}"), "creator", 1, flow);
     }
@@ -801,7 +810,7 @@ fn bad_calls_are_refused() {
         ),
         (
             "viewer",
-            |c| c.try_owed_at(&addr("bob"), 1).err(),
+            |c| c.try_owed_at(&addr("bob"), time(1)).err(),
             StreamError::InThePast,
         ),
     ];
@@ -812,7 +821,7 @@ fn bad_calls_are_refused() {
         f.refused("alice-0", |c| c.try_open(&here, 2, 10, 60).err()),
         StreamError::InvalidPayee
     );
-    let token = f.token;
+    let token = Address::new(f.token);
     assert_eq!(
         f.refused("alice-0", |c| c
             .try_initialize(Terms {
@@ -835,7 +844,7 @@ fn a_contract_starts_once_and_funded() {
     let deployer = addr("deployer");
     env.setup_grant_storage_tokens(&deployer, NATIVE as i64);
     let code = register_mock_contract(&env);
-    let token = addr("token");
+    let token = Address::new(addr("token"));
     let bond = item();
 
     let started = env.transact(|tx| {
@@ -850,11 +859,11 @@ fn a_contract_starts_once_and_funded() {
             };
             let mut errors = vec![
                 start(Terms {
-                    token: ContractAddress::default(),
+                    token: Address::new(ContractAddress::default()),
                     item_bond: bond,
                 }),
                 start(Terms {
-                    token: stream,
+                    token: Address::new(stream),
                     item_bond: bond,
                 }),
                 start(Terms {
@@ -893,8 +902,8 @@ fn item() -> i128 {
     let record = Flow {
         payee: addr("payee"),
         rate: u64::MAX,
-        start: u64::MAX,
-        end: u64::MAX,
+        start: TimePoint::new(u64::MAX),
+        end: TimePoint::new(u64::MAX),
     };
     let len = encode_xdr(&record).expect("encodes").len();
     TestEnvironment::default()

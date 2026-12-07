@@ -2,9 +2,14 @@
 name = "stream"
 version = "0.1.0"
 description = "Example payment streams, paid by the second, whose payees' schedules are Fenwick trees"
-edition = "2024"
+edition.workspace = true
+authors.workspace = true
 license.workspace = true
 publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lib]
 crate-type = ["rlib"]

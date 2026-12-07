@@ -12,8 +12,9 @@
 
 use batch_driver::BatchRequest;
 use swap_if::*;
+use thruput_sdk::ContractAddress;
 
-const SOMEBODY: Address = Address::new([1u8; 32]);
+const SOMEBODY: ContractAddress = ContractAddress::new([1u8; 32]);
 const SOME_AMOUNT: Amount = 1_000;
 
 #[test]

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { errorMessage } from "../config";
 
 function formatNativeToken(raw: bigint, fractionDigits = 7): string {
@@ -78,8 +79,9 @@ export function TopupSigner({
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
       onClick={() => void topup()}
       disabled={disabled || pending}
       aria-busy={pending}
@@ -88,11 +90,11 @@ export function TopupSigner({
           ? "Signer balance unavailable"
           : `Signer balance: ${formatNativeToken(balance)} native tokens`
       }
-      className="flex min-h-12 max-w-full items-center justify-center rounded-md border bg-secondary px-3 py-2 font-mono text-sm tabular-nums hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-9"
+      className="max-w-full"
     >
       <span className="truncate">
         Top up Signer (curr {balanceLabel} native tokens)
       </span>
-    </button>
+    </Button>
   );
 }
