@@ -23,7 +23,7 @@ RUSTFLAGS="-D warnings" \
 cargo test --all
 
 # Run `test_r32` tests
-for p in erc20 counter speedex; do
+for p in erc20 counter speedex commitment-merge payment-change canary; do
     thruput test -p "$p"
 done
 # Built with its own stack size by build-guest.sh, which `thruput test` would undo.

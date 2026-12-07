@@ -38,6 +38,7 @@ import { useSharedQueuedRequest } from "@/transactions/queued-request-provider";
 import { RequestStatus } from "./request-status";
 import { TokenField } from "./token-field";
 import { useReader } from "./use-pool";
+import { PageHeader } from "@/components/app-shell";
 
 interface Review {
   token0: Token;
@@ -187,85 +188,91 @@ export function CreatePoolPage({ config }: { config: AppConfig }) {
   // what the user sees.
   const locked = reviewing || request.busy;
   return (
-    <main className="mx-auto grid w-full max-w-4xl gap-6 px-4 py-10 sm:px-6 md:grid-cols-[3fr_2fr]">
-      <Card>
-        <CardHeader>
-          <CardTitle>Create a pool</CardTitle>
-          <CardDescription>
-            Choose two tokens and the first deposit. The first deposit sets the
-            pool's price.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={(event) => void reviewPool(event)}>
-            <FieldGroup>
-              <TokenField id="token-a" label="Token A" value={tokenA} onChange={edit(setTokenA)} disabled={locked} />
-              <Field>
-                <FieldLabel htmlFor="amount-a">Token A amount</FieldLabel>
-                <Input id="amount-a" inputMode="decimal" placeholder="0.0" value={amountA} disabled={locked} onChange={(event) => edit(setAmountA)(event.target.value.trim())} />
-              </Field>
-              <TokenField id="token-b" label="Token B" value={tokenB} onChange={edit(setTokenB)} disabled={locked} />
-              <Field>
-                <FieldLabel htmlFor="amount-b">Token B amount</FieldLabel>
-                <Input id="amount-b" inputMode="decimal" placeholder="0.0" value={amountB} disabled={locked} onChange={(event) => edit(setAmountB)(event.target.value.trim())} />
-              </Field>
-              <Button type="submit" disabled={reviewing || request.busy}>
-                {reviewing ? "Reviewing…" : "Review pool"}
+    <>
+      <PageHeader
+        title="Create pool"
+        description="Pick two tokens, create their pool, and add the first liquidity."
+      />
+      <div className="grid gap-6 md:grid-cols-[3fr_2fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Create a pool</CardTitle>
+            <CardDescription>
+              Choose two tokens and the first deposit. The first deposit sets the
+              pool's price.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={(event) => void reviewPool(event)}>
+              <FieldGroup>
+                <TokenField id="token-a" label="Token A" value={tokenA} onChange={edit(setTokenA)} disabled={locked} />
+                <Field>
+                  <FieldLabel htmlFor="amount-a">Token A amount</FieldLabel>
+                  <Input id="amount-a" inputMode="decimal" placeholder="0.0" value={amountA} disabled={locked} onChange={(event) => edit(setAmountA)(event.target.value.trim())} />
+                </Field>
+                <TokenField id="token-b" label="Token B" value={tokenB} onChange={edit(setTokenB)} disabled={locked} />
+                <Field>
+                  <FieldLabel htmlFor="amount-b">Token B amount</FieldLabel>
+                  <Input id="amount-b" inputMode="decimal" placeholder="0.0" value={amountB} disabled={locked} onChange={(event) => edit(setAmountB)(event.target.value.trim())} />
+                </Field>
+                <Button type="submit" disabled={reviewing || request.busy}>
+                  {reviewing ? "Reviewing…" : "Review pool"}
+                </Button>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
+        <div className="flex flex-col gap-4">
+          {error ? (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertTitle>Check the pool</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <RequestStatus request={request} />
+          {created ? (
+            <div className="flex flex-col items-start gap-2">
+              {created.deposited ? null : (
+                <p className="text-sm text-muted-foreground">
+                  The pool exists. Add its first liquidity from the pool page.
+                </p>
+              )}
+              <Button asChild>
+                <Link
+                  to={`/pools/${toBase58(created.review.token0.address)}/${toBase58(created.review.token1.address)}`}
+                >
+                  Open the pool
+                </Link>
               </Button>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
-      <div className="flex flex-col gap-4">
-        {error ? (
-          <Alert variant="destructive">
-            <AlertCircleIcon />
-            <AlertTitle>Check the pool</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-        <RequestStatus request={request} />
-        {created ? (
-          <div className="flex flex-col items-start gap-2">
-            {created.deposited ? null : (
-              <p className="text-sm text-muted-foreground">
-                The pool exists. Add its first liquidity from the pool page.
-              </p>
-            )}
-            <Button asChild>
-              <Link
-                to={`/pools/${toBase58(created.review.token0.address)}/${toBase58(created.review.token1.address)}`}
-              >
-                Open the pool
-              </Link>
-            </Button>
-          </div>
-        ) : review ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {review.token0.symbol} / {review.token1.symbol}
-              </CardTitle>
-              <CardDescription>One transaction, then a crank.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 text-sm">
-              <p>
-                Deposit {formatAmount(review.amounts[0], review.token0.decimals)}{" "}
-                {review.token0.symbol} and{" "}
-                {formatAmount(review.amounts[1], review.token1.decimals)}{" "}
-                {review.token1.symbol}.
-              </p>
-              <p className="text-muted-foreground">
-                The factory also takes {review.funding.toString()} native-token
-                units for each of the pool's three contracts.
-              </p>
-              <Button disabled={request.busy} onClick={() => void create()}>
-                Create pool
-              </Button>
-            </CardContent>
-          </Card>
-        ) : null}
+            </div>
+          ) : review ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {review.token0.symbol} / {review.token1.symbol}
+                </CardTitle>
+                <CardDescription>One transaction, then a crank.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 text-sm">
+                <p>
+                  Deposit {formatAmount(review.amounts[0], review.token0.decimals)}{" "}
+                  {review.token0.symbol} and{" "}
+                  {formatAmount(review.amounts[1], review.token1.decimals)}{" "}
+                  {review.token1.symbol}.
+                </p>
+                <p className="text-muted-foreground">
+                  The factory also takes {review.funding.toString()} native-token
+                  units for each of the pool's three contracts.
+                </p>
+                <Button disabled={request.busy} onClick={() => void create()}>
+                  Create pool
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
       </div>
-    </main>
+    </>
   );
 }

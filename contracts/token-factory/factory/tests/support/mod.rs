@@ -1,7 +1,9 @@
 // Each integration-test crate imports this shared fixture but uses a different subset.
 #![allow(dead_code)]
 
-use standard_token_factory::{Amount, FactoryConfig, Name, StandardTokenFactoryClient, Symbol};
+use standard_token_factory::{
+    Amount, FactoryConfig, Name, StandardTokenClients, StandardTokenFactoryClient, Symbol,
+};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
 
@@ -10,8 +12,8 @@ pub const ADMIN: ContractAddress = ContractAddress::new([0x20; 32]);
 pub const HOLDER: ContractAddress = ContractAddress::new([0x30; 32]);
 pub const OTHER_HOLDER: ContractAddress = ContractAddress::new([0x31; 32]);
 pub const TREASURY: ContractAddress = ContractAddress::new([0x40; 32]);
-pub const FACTORY_NONCE: SHA256Hash = SHA256Hash::new([0x51; 32]);
-pub const NATIVE_NONCE: SHA256Hash = SHA256Hash::new([0x52; 32]);
+pub const FACTORY_NONCE: DeployNonce = DeployNonce::new(SHA256Hash::new([0x51; 32]));
+pub const NATIVE_NONCE: DeployNonce = DeployNonce::new(SHA256Hash::new([0x52; 32]));
 pub const WALLET: ContractAddress = ContractAddress::new([0x53; 32]);
 pub const TOKEN_NONCE: SHA256Hash = SHA256Hash::new([0x61; 32]);
 pub const REQUIRED_FUNDING: Amount = 100;
@@ -44,10 +46,10 @@ impl Default for Creation {
 
 pub struct Setup {
     pub env: TestEnvironmentHandle,
-    pub factory: ContractAddress,
+    pub factory: Address<StandardTokenFactoryClient>,
     pub wallet: ContractAddress,
-    pub native_token: ContractAddress,
-    pub token_hash: SHA256Hash,
+    pub native_token: Address<ERC20Client>,
+    pub token_hash: CodeHash<StandardTokenClients>,
     pub fee: Amount,
     pub fee_recipient: Option<ContractAddress>,
 }
@@ -64,31 +66,34 @@ pub struct NativeState {
 
 pub fn setup(fee: Amount, recipient: Option<ContractAddress>) -> Setup {
     setup_with_token(fee, recipient, |env| {
-        *standard_token::register_mock_contract(env).as_hash()
+        CodeHash::of_mock(&standard_token::register_mock_contract(env))
     })
 }
 
 pub fn setup_with_token(
     fee: Amount,
     recipient: Option<ContractAddress>,
-    register_token: impl FnOnce(&TestEnvironmentHandle) -> SHA256Hash,
+    register_token: impl FnOnce(&TestEnvironmentHandle) -> CodeHash<StandardTokenClients>,
 ) -> Setup {
     let env = TestEnvironment::no_cost();
-    let native_hash = *standard_token::register_mock_contract(&env).as_hash();
+    let native_hash =
+        CodeHash::<ERC20Client>::of_mock(&standard_token::register_mock_contract(&env));
     let token_hash = register_token(&env);
-    let factory_hash = *standard_token_factory::register_mock_contract(&env).as_hash();
+    let factory_hash = CodeHash::<StandardTokenFactoryClient>::of_mock(
+        &standard_token_factory::register_mock_contract(&env),
+    );
 
     let result = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let native_token = deploy_contract(&NATIVE_NONCE, &native_hash);
-            let factory = deploy_contract(&FACTORY_NONCE, &factory_hash);
+            let native_token = native_hash.deploy(&NATIVE_NONCE);
+            let factory = factory_hash.deploy(&FACTORY_NONCE);
 
-            let native = ERC20Client::new(&native_token);
+            let native = native_token.client();
             native.initialize(&ROOT);
             native.mint(&ROOT, 1_000_000);
             native.transfer(&WALLET, 100_000);
 
-            StandardTokenFactoryClient::new(&factory).initialize(FactoryConfig {
+            factory.client().initialize(FactoryConfig {
                 token_code_hash: token_hash,
                 required_token_funding: REQUIRED_FUNDING,
                 native_token,
@@ -113,13 +118,13 @@ pub fn setup_with_token(
     }
 }
 
-pub fn predict(setup: &Setup, creation: &Creation) -> ContractAddress {
+pub fn predict(setup: &Setup, creation: &Creation) -> Address<StandardTokenClients> {
     let wallet = setup.wallet;
     let factory = setup.factory;
     let nonce = creation.nonce;
     let result = setup.env.transact(|tx| {
         tx.call(&ROOT)
-            .run(|| StandardTokenFactoryClient::new(&factory).predict_token(&wallet, &nonce))
+            .run(|| factory.client().predict_token(&wallet, &nonce))
     });
     result.assert_success();
     result.assert_return_as()
@@ -130,7 +135,7 @@ pub fn fund(setup: &Setup, predicted: &ContractAddress, amount: Amount) {
     let native_token = setup.native_token;
     let result = setup.env.transact(|tx| {
         tx.call(&wallet)
-            .run(|| ERC20Client::new(&native_token).transfer(predicted, amount))
+            .run(|| native_token.client().transfer(predicted, amount))
     });
     result.assert_success();
     setup.env.advance_block();
@@ -142,7 +147,7 @@ pub fn adjust_allowance(setup: &Setup, difference: i128) {
     let factory = setup.factory;
     let result = setup.env.transact(|tx| {
         tx.call(&wallet)
-            .run(|| ERC20Client::new(&native_token).adjust_allowance(&factory, difference))
+            .run(|| native_token.client().adjust_allowance(&factory, difference))
     });
     result.assert_success();
     setup.env.advance_block();
@@ -154,7 +159,7 @@ pub fn create(setup: &Setup, creation: &Creation) -> TransactResult {
     let creation = creation.clone();
     setup.env.transact(|tx| {
         tx.call(&wallet).run(|| {
-            StandardTokenFactoryClient::new(&factory).create_token(
+            factory.client().create_token(
                 &creation.nonce,
                 &creation.administrator,
                 creation.name,
@@ -174,11 +179,11 @@ pub fn fund_and_create(setup: &Setup, creation: &Creation, funding: Amount) -> T
     let creation = creation.clone();
     setup.env.transact(|tx| {
         tx.call(&wallet).run(|| {
-            ERC20Client::new(&native_token).transfer(
-                &StandardTokenFactoryClient::new(&factory).predict_token(&wallet, &creation.nonce),
+            native_token.client().transfer(
+                &factory.client().predict_token(&wallet, &creation.nonce),
                 funding,
             );
-            StandardTokenFactoryClient::new(&factory).create_token(
+            factory.client().create_token(
                 &creation.nonce,
                 &creation.administrator,
                 creation.name,
@@ -198,7 +203,7 @@ pub fn native_state(setup: &Setup, predicted: &ContractAddress) -> NativeState {
     let predicted = *predicted;
     let result = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let native = ERC20Client::new(&native_token);
+            let native = native_token.client();
             NativeState {
                 wallet: native.get_balance_of(&wallet),
                 predicted: native.get_balance_of(&predicted),

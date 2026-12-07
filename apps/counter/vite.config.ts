@@ -36,6 +36,9 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), api],
     // All app configuration comes from the same runtime endpoint in dev and production.
     envPrefix: [],
+    resolve: {
+      alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    },
     server: {
       cors: false,
       headers: { "Content-Security-Policy": "frame-ancestors 'none'" },

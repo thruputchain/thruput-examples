@@ -2,31 +2,34 @@ use cross_call::*;
 use fibonacci::*;
 use thruput_sdk::*;
 
-static FIB_NONCE: SHA256Hash = thruput_sdk::sha256_static!("CROSS_CALL_FIB_NONCE");
-static CROSS_NONCE: SHA256Hash = thruput_sdk::sha256_static!("CROSS_CALL_NONCE");
+static FIB_NONCE: DeployNonce =
+    DeployNonce::new(thruput_sdk::sha256_static!("CROSS_CALL_FIB_NONCE"));
+static CROSS_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("CROSS_CALL_NONCE"));
 
 /// Set up both contracts in a test environment.
 /// Returns (env, fib_hash, cross_call_hash).
-fn setup() -> (TestEnvironmentHandle, SHA256Hash, SHA256Hash) {
+fn setup() -> (
+    TestEnvironmentHandle,
+    CodeHash<FibonacciClient>,
+    CodeHash<CrossCallClient>,
+) {
     let env = TestEnvironment::no_cost();
 
     let fib_contract = fibonacci::register_mock_contract(&env);
-    let fib_hash = *fib_contract.as_hash();
+    let fib_hash = CodeHash::of_mock(&fib_contract);
 
     let cross_contract = cross_call::register_mock_contract(&env);
-    let cross_hash = *cross_contract.as_hash();
+    let cross_hash = CodeHash::of_mock(&cross_contract);
 
     (env, fib_hash, cross_hash)
 }
 
 /// Deploy both contracts and return their addresses.
 fn deploy_both(
-    fib_hash: &SHA256Hash,
-    cross_hash: &SHA256Hash,
-) -> (ContractAddress, ContractAddress) {
-    let fib_addr = deploy_contract(&FIB_NONCE, fib_hash);
-    let cross_addr = deploy_contract(&CROSS_NONCE, cross_hash);
-    (fib_addr, cross_addr)
+    fib_hash: &CodeHash<FibonacciClient>,
+    cross_hash: &CodeHash<CrossCallClient>,
+) -> (Address<FibonacciClient>, Address<CrossCallClient>) {
+    (fib_hash.deploy(&FIB_NONCE), cross_hash.deploy(&CROSS_NONCE))
 }
 
 // ── Successful cross-contract calls ──────────────────────────────────────
@@ -38,7 +41,7 @@ fn test_cross_call_fib_succeeds() {
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
             let (fib_addr, cross_addr) = deploy_both(&fib_hash, &cross_hash);
-            let client = CrossCallClient::new(&cross_addr);
+            let client = cross_addr.client();
 
             assert_eq!(client.call_fib(&fib_addr, 10), 55);
         })
@@ -53,7 +56,7 @@ fn test_cross_call_fib_multiple_values() {
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
             let (fib_addr, cross_addr) = deploy_both(&fib_hash, &cross_hash);
-            let client = CrossCallClient::new(&cross_addr);
+            let client = cross_addr.client();
 
             assert_eq!(client.call_fib(&fib_addr, 0), 0);
             assert_eq!(client.call_fib(&fib_addr, 1), 1);
@@ -73,7 +76,7 @@ fn test_try_call_fib_returns_ok() {
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
             let (fib_addr, cross_addr) = deploy_both(&fib_hash, &cross_hash);
-            let client = CrossCallClient::new(&cross_addr);
+            let client = cross_addr.client();
 
             // call_fib_or_fail uses try_compute internally
             assert_eq!(client.call_fib_or_fail(&fib_addr, 10), 55);
@@ -91,7 +94,7 @@ fn test_callee_error_wrapped_by_caller() {
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
             let (fib_addr, cross_addr) = deploy_both(&fib_hash, &cross_hash);
-            let client = CrossCallClient::new(&cross_addr);
+            let client = cross_addr.client();
 
             // call_fib_or_fail with n=999 should cause fib to throw,
             // which cross-call catches and re-throws as FibCallFailed
@@ -111,7 +114,7 @@ fn test_cross_call_emits_both_events() {
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
             let (fib_addr, cross_addr) = deploy_both(&fib_hash, &cross_hash);
-            let client = CrossCallClient::new(&cross_addr);
+            let client = cross_addr.client();
             client.call_fib(&fib_addr, 10);
         })
     });
@@ -138,7 +141,7 @@ fn test_multiple_cross_calls_emit_ordered_events() {
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
             let (fib_addr, cross_addr) = deploy_both(&fib_hash, &cross_hash);
-            let client = CrossCallClient::new(&cross_addr);
+            let client = cross_addr.client();
             client.call_fib(&fib_addr, 5);
             client.call_fib(&fib_addr, 10);
         })

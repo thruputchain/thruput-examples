@@ -2,7 +2,7 @@
 
 #![allow(clippy::new_ret_no_self)]
 
-use crate::{Address, Amount, Amounts, RequestId};
+use crate::{Amount, Amounts, RequestId};
 use thruput_sdk::*;
 
 /// A high-level swap request, tagged with the [`RequestId`] that tracks it across its lifecycle.
@@ -39,10 +39,10 @@ impl SwapRequest {
     const UNSTAMPED: RequestId = RequestId::new([0u8; 32]);
 
     pub const fn add_liquidity(
-        purchaser: &Address,
+        purchaser: &ContractAddress,
         amounts_desired: Amounts,
         amounts_min: Amounts,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> SwapRequest {
         Self::of(SwapOp::AddLiquidity(AddLiquidityRequest {
             purchaser: *purchaser,
@@ -53,10 +53,10 @@ impl SwapRequest {
     }
 
     pub const fn remove_liquidity(
-        redeemer: &Address,
+        redeemer: &ContractAddress,
         liquidity: Amount,
         amounts_min: Amounts,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> SwapRequest {
         Self::of(SwapOp::RemoveLiquidity(RemoveLiquidityRequest {
             redeemer: *redeemer,
@@ -67,11 +67,11 @@ impl SwapRequest {
     }
 
     pub const fn swap_exact_in(
-        trader: &Address,
+        trader: &ContractAddress,
         amount_in: Amount,
         amount_out_min: Amount,
         in_index: u32,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> SwapRequest {
         Self::of(SwapOp::SwapExactIn(SwapExactInRequest {
             trader: *trader,
@@ -83,11 +83,11 @@ impl SwapRequest {
     }
 
     pub const fn swap_exact_out(
-        trader: &Address,
+        trader: &ContractAddress,
         amount_out: Amount,
         amount_in_max: Amount,
         in_index: u32,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> SwapRequest {
         Self::of(SwapOp::SwapExactOut(SwapExactOutRequest {
             trader: *trader,
@@ -121,7 +121,7 @@ impl SwapRequest {
 #[cfg_attr(feature = "dev", derive(Debug))]
 pub struct AddLiquidityRequest {
     // The would-be purchaser of LP tokens (must allow the handler the tokens)
-    pub purchaser: Address,
+    pub purchaser: ContractAddress,
 
     // The amounts the user would like to provide
     pub amounts_desired: Amounts,
@@ -130,7 +130,7 @@ pub struct AddLiquidityRequest {
     pub amounts_min: Amounts,
 
     // The designated receiver of the LP tokens
-    pub recipient: Address,
+    pub recipient: ContractAddress,
 }
 
 /// Burn LP tokens, recovering the underlying A/B tokens.
@@ -138,7 +138,7 @@ pub struct AddLiquidityRequest {
 #[cfg_attr(feature = "dev", derive(Debug))]
 pub struct RemoveLiquidityRequest {
     // The would-be redeemer of LP tokens (must allow the handler the LP tokens)
-    pub redeemer: Address,
+    pub redeemer: ContractAddress,
 
     // Amount of LP tokens to burn
     pub liquidity: Amount,
@@ -147,7 +147,7 @@ pub struct RemoveLiquidityRequest {
     pub amounts_min: Amounts,
 
     // The designated receiver of the underlying A/B tokens
-    pub recipient: Address,
+    pub recipient: ContractAddress,
 }
 
 /// Swap an exact input amount for as much output as possible.
@@ -155,7 +155,7 @@ pub struct RemoveLiquidityRequest {
 #[cfg_attr(feature = "dev", derive(Debug))]
 pub struct SwapExactInRequest {
     // The trader paying the input amount (must allow the handler the tokens)
-    pub trader: Address,
+    pub trader: ContractAddress,
 
     // The exact amount of the input token to swap in
     pub amount_in: Amount,
@@ -167,7 +167,7 @@ pub struct SwapExactInRequest {
     pub in_index: u32,
 
     // The designated receiver of the output amount
-    pub recipient: Address,
+    pub recipient: ContractAddress,
 }
 
 /// Swap as little input as possible for an exact output amount.
@@ -175,7 +175,7 @@ pub struct SwapExactInRequest {
 #[cfg_attr(feature = "dev", derive(Debug))]
 pub struct SwapExactOutRequest {
     // The trader paying the input amount (must allow the handler the tokens)
-    pub trader: Address,
+    pub trader: ContractAddress,
 
     // The exact amount of the output token to receive
     pub amount_out: Amount,
@@ -187,7 +187,7 @@ pub struct SwapExactOutRequest {
     pub in_index: u32,
 
     // The designated receiver of the output amount
-    pub recipient: Address,
+    pub recipient: ContractAddress,
 }
 
 // What handling each kind of request may cost. Calibrated on a devnode by

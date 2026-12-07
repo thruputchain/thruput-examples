@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { userErrorMessage } from "@/lib/errors";
 import { useReader } from "./use-pool";
+import { PageHeader } from "@/components/app-shell";
 
 /**
  * Every pool the factory created, newest first. The factory keeps the list
@@ -75,18 +76,11 @@ export function PoolListPage({ config }: { config: AppConfig }) {
     ? Math.max(1, Math.ceil(Number(pools.data.total) / POOL_PAGE_SIZE))
     : 1;
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="app-page-title">Pools</h1>
-          <p className="mt-2 text-muted-foreground">
-            Every pool this factory created, newest first.
-          </p>
-        </div>
-        <Button asChild>
-          <Link to="/pools/new">Create pool</Link>
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title="Pools"
+        description="Every pool this factory created, newest first."
+      />
       <Input
         type="search"
         aria-label="Filter pools on this page"
@@ -162,6 +156,6 @@ export function PoolListPage({ config }: { config: AppConfig }) {
           </Button>
         </div>
       ) : null}
-    </main>
+    </>
   );
 }

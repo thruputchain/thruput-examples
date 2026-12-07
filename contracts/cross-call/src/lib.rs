@@ -26,18 +26,19 @@ pub struct CrossCall;
 impl CrossCall {
     /// Call fibonacci and return the result. Any error the callee throws
     /// is forwarded to our own caller.
-    pub fn call_fib(fib_address: &ContractAddress, n: u64) -> u64 {
-        let fib = FibonacciClient::new(fib_address);
-        let result = fib.compute(n);
+    pub fn call_fib(fib_address: &Address<FibonacciClient>, n: u64) -> u64 {
+        let result = fib_address.client().compute(n);
         log_event(&CrossCallCompleted { input: n, result });
         result
     }
 
     /// Call fibonacci using try_*, returning the result or throwing
     /// CrossCallError::FibCallFailed on any error.
-    pub fn call_fib_or_fail(fib_address: &ContractAddress, n: u64) -> u64 {
-        let fib = FibonacciClient::new(fib_address);
-        let result = fib.try_compute(n).or_throw(CrossCallError::FibCallFailed);
+    pub fn call_fib_or_fail(fib_address: &Address<FibonacciClient>, n: u64) -> u64 {
+        let result = fib_address
+            .client()
+            .try_compute(n)
+            .or_throw(CrossCallError::FibCallFailed);
         log_event(&CrossCallCompleted { input: n, result });
         result
     }

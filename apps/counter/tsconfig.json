@@ -16,6 +16,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "paths": { "@/*": ["./src/*"] },
     "types": ["vite/client", "vitest/globals", "node"]
   },
   "include": ["src"]

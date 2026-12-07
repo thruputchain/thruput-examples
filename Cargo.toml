@@ -8,6 +8,7 @@ resolver = "3"
 # `Cargo.toml`, so list the examples by name and glob each project folder.
 members = [
     "contracts/airdrop",
+    "contracts/canary/*",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -25,6 +26,7 @@ members = [
     "contracts/speedex",
     "contracts/voting",
     "contracts/erc20/integration-test",
+    "contracts/commitments/*",
     "contracts/fhe/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
@@ -59,12 +61,12 @@ thruput-signed-op-if = { version = "=0.1.79" }
 thruput-signed-op = { version = "=0.1.79" }
 
 # from thruput-tools:
-thruput-json-rpc-client = { version = "=0.48.0" }
-thruput-client = { version = "=0.48.0" }
-thruput-json-rpc-types = { version = "=0.48.0" }
-thruput-cli = { package = "thruput", version = "=0.48.0" }
-thruput-signing = { version = "=0.48.0" }
-thruput-testkit = { version = "=0.48.0" }
+thruput-json-rpc-client = { version = "=0.48.1" }
+thruput-client = { version = "=0.48.1" }
+thruput-json-rpc-types = { version = "=0.48.1" }
+thruput-cli = { package = "thruput", version = "=0.48.1" }
+thruput-signing = { version = "=0.48.1" }
+thruput-testkit = { version = "=0.48.1" }
 
 # from thruput-protocol-rs (now on crates.io)
 thruput-xdr = { version = "=0.69.0", features = ["serde", "xdrs"] }
@@ -88,6 +90,14 @@ trim-paths = "all" # unstable
 # 256-bit fixed-point arithmetic, reached from several entry points) is over that at opt-level 3
 # and well under it optimized for size.
 [profile.release.package.speedex]
+opt-level = "s"
+
+[profile.release.package.payment-change]
+opt-level = "z"
+
+# The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
+# Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
+[profile.release.package.canary]
 opt-level = "s"
 
 # The FHE example's tests evaluate hundreds of bootstrapped gates natively; unoptimized, each
