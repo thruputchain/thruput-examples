@@ -36,7 +36,7 @@ These combine several concepts. Read a basic example first.
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
-| [Microgrid](microgrid/README.md) | A power market on a grid the contract models: each trade loads every line Kirchhoff's laws send it over, and the runtime keeps every line within its limit |
+| [Microgrid](microgrid/README.md) | A power market whose trades load every line physics sends them over, within each line's limit |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
 apps run on these contracts.

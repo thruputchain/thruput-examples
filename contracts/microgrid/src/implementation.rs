@@ -15,9 +15,15 @@ pub const MAX_PERIOD_SECS: u64 = 86_400;
 /// The largest line limit, and the most watts one call can offer or buy: about a terawatt.
 pub const MAX_WATTS: u64 = 1 << 40;
 
-// Each line has a room for each direction: `2 * l` for flow from its `from` bus to its `to` bus,
-// and `2 * l + 1` for flow the other way. Rooms are in flow units, watts times `SHIFT_ONE`.
+// Each line has a room for each direction (see `rooms_of`). Rooms are in flow units, watts times
+// `SHIFT_ONE`.
 const ROOMS: usize = 2 * MAX_LINES as usize;
+
+/// Line `line`'s two rooms: `(forward, backward)`, for flow from its `from` bus to its `to` bus,
+/// and for flow the other way.
+fn rooms_of(line: u32) -> (u32, u32) {
+    (2 * line, 2 * line + 1)
+}
 
 const SECS_PER_HOUR: i128 = 3_600;
 
@@ -91,7 +97,7 @@ pub enum MicrogridError {
     AlreadyInitialized = 2,
     /// A period length, or a line limit, out of range.
     InvalidTerms = 3,
-    /// Too few or too many buses or lines, or a line that is not one: see [`flow::check`].
+    /// Too few or too many buses or lines, or a line that is not one: see [`flow::check_grid`].
     InvalidGrid = 4,
     /// Some bus has no route to bus 0.
     Disconnected = 5,
@@ -287,7 +293,7 @@ impl Microgrid {
 /// What a trade of `watts` for a period of `period_secs` at `price` costs, if it puts `flows` on
 /// the lines, under a network charge of `tariff`. Both parts round up: the buyer never pays less
 /// than the energy or the lines are worth.
-pub fn cost(watts: u64, period_secs: u64, price: u64, tariff: u64, flows: &[i128]) -> Cost {
+pub fn trade_cost(watts: u64, period_secs: u64, price: u64, tariff: u64, flows: &[i128]) -> Cost {
     // At most 2^40 watts for 2^17 seconds at 2^64 a watt-hour: below 2^121.
     let energy = checked_mul_div_rounding_i128(
         i128::from(watts) * i128::from(period_secs),
@@ -372,8 +378,9 @@ impl Microgrid {
         market.open.set(&true);
         for (l, line) in terms.lines.iter().enumerate() {
             let room = i128::from(line.limit) << SHIFT_BITS;
-            market.room.at_mut(2 * l as u32).set_capacity(room);
-            market.room.at_mut(2 * l as u32 + 1).set_capacity(room);
+            let (forward, backward) = rooms_of(l as u32);
+            market.room.at_mut(forward).set_capacity(room);
+            market.room.at_mut(backward).set_capacity(room);
         }
         log_event(&Opened { period });
     }
@@ -392,8 +399,8 @@ impl Microgrid {
         ensure(price > 0, MicrogridError::InvalidAmount);
         ensure(watts <= MAX_WATTS, MicrogridError::InvalidAmount);
 
-        let mut mine = self.offers.at_mut(&seller);
-        let mut offer = mine.at_mut(&period);
+        let mut seller_offers = self.offers.at_mut(&seller);
+        let mut offer = seller_offers.at_mut(&period);
         offer.price.set(&price);
         offer.watts.lazy_increase(i128::from(watts));
         log_event(&Offered {
@@ -415,8 +422,8 @@ impl Microgrid {
         self.require_trading(&terms, period);
         Self::check_watts(watts);
 
-        let mut mine = self.offers.at_mut(&seller);
-        let mut offer = mine.at_mut(&period);
+        let mut seller_offers = self.offers.at_mut(&seller);
+        let mut offer = seller_offers.at_mut(&period);
         ensure(
             offer.watts.get() >= i128::from(watts),
             MicrogridError::NotEnoughWatts,
@@ -451,8 +458,8 @@ impl Microgrid {
         // takes from the same watts. Taking more than are left is refused here; whether the
         // block's buys fit together is the runtime's check.
         let price = {
-            let mut theirs = self.offers.at_mut(seller);
-            let mut offer = theirs.at_mut(&period);
+            let mut seller_offers = self.offers.at_mut(seller);
+            let mut offer = seller_offers.at_mut(&period);
             let price = offer.price.try_get().none_if_missing().unwrap_or(0);
             ensure(price > 0, MicrogridError::NoOffer);
             ensure(price <= max_price, MicrogridError::PriceMoved);
@@ -471,23 +478,24 @@ impl Microgrid {
             if flow == 0 {
                 continue;
             }
-            let forward = 2 * l as u32;
+            let (forward, backward) = rooms_of(l as u32);
             let (loaded, relieved) = if flow > 0 {
-                (forward, forward + 1)
+                (forward, backward)
             } else {
-                (forward + 1, forward)
+                (backward, forward)
             };
-            let mut room = market.room.at_mut(loaded);
-            ensure(
-                room.get_remaining_capacity() >= flow.abs(),
-                MicrogridError::LineFull,
-            );
-            room.consume_capacity(flow.abs());
-            drop(room);
+            {
+                let mut room = market.room.at_mut(loaded);
+                ensure(
+                    room.get_remaining_capacity() >= flow.abs(),
+                    MicrogridError::LineFull,
+                );
+                room.consume_capacity(flow.abs());
+            }
             market.room.at_mut(relieved).consume_capacity(-flow.abs());
         }
 
-        let cost = cost(watts, terms.period_secs, price, terms.tariff, &flows);
+        let cost = trade_cost(watts, terms.period_secs, price, terms.tariff, &flows);
         let native = ERC20Client::new(&ADDRESS_NATIVE_TOKEN);
         if cost.energy > 0 {
             native.transfer_from(&buyer, seller, cost.energy);
@@ -523,8 +531,10 @@ impl Microgrid {
 
         let mut market = self.periods.at_mut(&period);
         market.open.delete();
-        for room in 0..2 * terms.lines.len() as u32 {
-            market.room.at_mut(room).delete();
+        for line in 0..terms.lines.len() as u32 {
+            let (forward, backward) = rooms_of(line);
+            market.room.at_mut(forward).delete();
+            market.room.at_mut(backward).delete();
         }
     }
 
@@ -536,8 +546,8 @@ impl Microgrid {
             Self::started(&terms, period),
             MicrogridError::PeriodNotStarted,
         );
-        let mut theirs = self.offers.at_mut(seller);
-        let mut offer = theirs.at_mut(&period);
+        let mut seller_offers = self.offers.at_mut(seller);
+        let mut offer = seller_offers.at_mut(&period);
         ensure(
             offer.price.try_get().none_if_missing().is_some(),
             MicrogridError::NoOffer,
@@ -575,8 +585,8 @@ impl Microgrid {
 
     /// `seller`'s offer for `period`, as of this block's start.
     pub fn offer_of(&self, seller: &ContractAddress, period: u64) -> Offer {
-        let theirs = self.offers.at(seller);
-        let offer = theirs.at(&period);
+        let seller_offers = self.offers.at(seller);
+        let offer = seller_offers.at(&period);
         Offer {
             price: offer.price.try_get().none_if_missing().unwrap_or(0),
             watts: offer.watts.get(),
@@ -594,8 +604,9 @@ impl Microgrid {
         ensure(line < lines, MicrogridError::NoSuchLine);
         ensure(self.opened(period), MicrogridError::PeriodNotOpen);
         let market = self.periods.at(&period);
-        let forward = market.room.at(2 * line).get_remaining_capacity();
-        let backward = market.room.at(2 * line + 1).get_remaining_capacity();
+        let (forward, backward) = rooms_of(line);
+        let forward = market.room.at(forward).get_remaining_capacity();
+        let backward = market.room.at(backward).get_remaining_capacity();
         // The forward room is the limit less the net flow, and the backward room the limit plus
         // it.
         LineState {
@@ -619,6 +630,6 @@ impl Microgrid {
         let price = self.offer_of(seller, period).price;
         ensure(price > 0, MicrogridError::NoOffer);
         let flows = self.flows(self.bus_of(seller), self.bus_of(buyer), watts);
-        cost(watts, terms.period_secs, price, terms.tariff, &flows)
+        trade_cost(watts, terms.period_secs, price, terms.tariff, &flows)
     }
 }

@@ -343,8 +343,7 @@ impl Fixture {
 }
 
 /// Commit transactions built with [`Fixture::pending`], in order.
-pub fn commit_all(txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
-    let mut txs = txs;
+pub fn commit_all(mut txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
     let results = txs
         .iter_mut()
         .map(|tx| tx.try_commit_transaction())

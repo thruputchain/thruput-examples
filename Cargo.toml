@@ -93,6 +93,6 @@ opt-level = "s"
 [profile.release.package.payment-change]
 opt-level = "z"
 
-# Microgrid's code is 61,000 bytes at opt-level 3, close to the cap, and 49,100 optimized for size.
+# Microgrid's code is 61,616 bytes at opt-level 3, close to the cap, and 49,540 optimized for size.
 [profile.release.package.microgrid]
 opt-level = "s"

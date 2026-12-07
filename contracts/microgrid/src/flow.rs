@@ -82,7 +82,7 @@ pub enum GridError {
 }
 
 /// Check that `lines` join `buses` buses into one grid.
-pub fn check(buses: u32, lines: &[Line]) -> Result<(), GridError> {
+pub fn check_grid(buses: u32, lines: &[Line]) -> Result<(), GridError> {
     if !(2..=MAX_BUSES).contains(&buses) || lines.is_empty() || lines.len() > MAX_LINES as usize {
         return Err(GridError::Size);
     }
@@ -120,7 +120,7 @@ pub fn check(buses: u32, lines: &[Line]) -> Result<(), GridError> {
 /// `shift_factors(buses, lines)?[k][l]` is the flow on line `l`, from its `from` bus to its `to`
 /// bus, when one watt enters at bus `k` and leaves at bus 0, in units of [`SHIFT_ONE`].
 pub fn shift_factors(buses: u32, lines: &[Line]) -> Result<Vec<Column>, GridError> {
-    check(buses, lines)?;
+    check_grid(buses, lines)?;
     let x = inverse(&reduced_susceptance(buses, lines))?;
 
     // The angle at `bus` when a watt enters at bus `k`: zero at the reference bus.
@@ -153,14 +153,14 @@ pub fn transfer(from: &Column, to: &Column) -> Vec<i64> {
 }
 
 // 64-bit fixed point, for the elimination.
-const ONE: i128 = 1 << 64;
+const FIXED_ONE: i128 = 1 << 64;
 
-fn mul(a: i128, b: i128) -> Result<i128, GridError> {
-    checked_mul_div_i128(a, b, ONE).ok_or(GridError::Overflow)
+fn mul_fixed(a: i128, b: i128) -> Result<i128, GridError> {
+    checked_mul_div_i128(a, b, FIXED_ONE).ok_or(GridError::Overflow)
 }
 
-fn div(a: i128, b: i128) -> Result<i128, GridError> {
-    checked_mul_div_i128(a, ONE, b).ok_or(GridError::Overflow)
+fn div_fixed(a: i128, b: i128) -> Result<i128, GridError> {
+    checked_mul_div_i128(a, FIXED_ONE, b).ok_or(GridError::Overflow)
 }
 
 // A 64-bit fixed-point factor rounded to the nearest 32-bit one, and kept within one: rounding
@@ -177,7 +177,7 @@ fn reduced_susceptance(buses: u32, lines: &[Line]) -> Vec<Vec<i128>> {
     let n = buses as usize - 1;
     let mut b = vec![vec![0i128; n]; n];
     for line in lines {
-        let s = i128::from(line.susceptance) * ONE;
+        let s = i128::from(line.susceptance) * FIXED_ONE;
         let (f, t) = (line.from as usize, line.to as usize);
         if f > 0 {
             b[f - 1][f - 1] += s;
@@ -201,7 +201,7 @@ fn inverse(a: &[Vec<i128>]) -> Result<Vec<Vec<i128>>, GridError> {
     let mut a = a.to_vec();
     let mut x = vec![vec![0i128; n]; n];
     for (i, row) in x.iter_mut().enumerate() {
-        row[i] = ONE;
+        row[i] = FIXED_ONE;
     }
 
     for k in 0..n {
@@ -217,17 +217,17 @@ fn inverse(a: &[Vec<i128>]) -> Result<Vec<Vec<i128>>, GridError> {
                 continue;
             }
             // Diagonal dominance keeps this within one.
-            let factor = div(row[k], pivot)?;
+            let factor = div_fixed(row[k], pivot)?;
             // Row `k` is zero left of column `k`: those columns are already eliminated.
             for (entry, &above) in row.iter_mut().zip(&a_k).skip(k + 1) {
                 if above != 0 {
-                    *entry -= mul(factor, above)?;
+                    *entry -= mul_fixed(factor, above)?;
                 }
             }
             row[k] = 0;
             for (entry, &above) in inverse_row.iter_mut().zip(&x_k) {
                 if above != 0 {
-                    *entry -= mul(factor, above)?;
+                    *entry -= mul_fixed(factor, above)?;
                 }
             }
         }
@@ -235,7 +235,7 @@ fn inverse(a: &[Vec<i128>]) -> Result<Vec<Vec<i128>>, GridError> {
 
     for (i, row) in x.iter_mut().enumerate() {
         for value in row.iter_mut() {
-            *value = div(*value, a[i][i])?;
+            *value = div_fixed(*value, a[i][i])?;
         }
     }
     Ok(x)
