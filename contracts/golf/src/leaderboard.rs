@@ -61,8 +61,8 @@ impl Leaderboard {
     pub fn lowest(&self) -> Option<(u32, u32)> {
         let mut node = 0;
         for level in 1..=LEVELS {
-            node = (node << DIGIT_BITS..(node + 1) << DIGIT_BITS)
-                .find(|child| self.count(level, *child) > 0)?;
+            let mut children = (node << DIGIT_BITS)..((node + 1) << DIGIT_BITS);
+            node = children.find(|&child| self.count(level, child) > 0)?;
         }
         Some((node, self.count(LEVELS, node)))
     }

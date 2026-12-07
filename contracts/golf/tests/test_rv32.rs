@@ -123,9 +123,18 @@ fn burner(rounds: usize) -> Vec<u8> {
     program
 }
 
-/// Entries that take a few thousand steps and as many as a hole may allow, and the longest entry
-/// a hole takes. A reveal costs a fixed amount, mostly the storage it writes and the hash it
-/// checks, and a fixed amount a step. What it costs to run is paid by the golfer who reveals it.
+// The shortest entry padded out to the longest a hole takes, with moves that cancel.
+fn longest_entry() -> Vec<u8> {
+    [
+        b"<>".repeat((MAX_PROGRAM - HELLO_72.len()) / 2),
+        HELLO_72.to_vec(),
+    ]
+    .concat()
+}
+
+// Entries that take a few thousand steps and as many as a hole may allow, and the longest entry
+// a hole takes. A reveal costs a fixed amount, mostly the storage it writes and the hash it
+// checks, and a fixed amount a step. What it costs to run is paid by the golfer who reveals it.
 #[test]
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn the_longest_runs_fit_the_guest_rv32() {
@@ -133,11 +142,7 @@ fn the_longest_runs_fit_the_guest_rv32() {
     let long = burner(rounds);
     let steps = bf::run(&long, HELLO, MAX_STEPS).unwrap();
     assert!(steps > MAX_STEPS - MAX_STEPS / 100, "{steps}");
-    let longest = [
-        b"<>".repeat((MAX_PROGRAM - HELLO_72.len()) / 2),
-        HELLO_72.to_vec(),
-    ]
-    .concat();
+    let longest = longest_entry();
     assert_eq!(longest.len(), MAX_PROGRAM);
 
     let course = open(HELLO, MAX_STEPS, TimeSpan::from_secs(60));
@@ -171,19 +176,15 @@ fn the_longest_runs_fit_the_guest_rv32() {
     println!("a step costs {per_step:.1} gas");
 }
 
-/// The deepest walk the leaderboard can take: the only card is the highest score there is, the
-/// longest entry committed in the last tick of the longest play, so at every level the walk reads
-/// all 64 counts before it finds the one that is not zero. Settling and claiming each walk it.
+// The deepest walk the leaderboard can take: the only card is the highest score there is, the
+// longest entry committed in the last tick of the longest play, so at every level the walk reads
+// all 64 counts before it finds the one that is not zero. Settling and claiming each walk it.
 #[test]
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn the_deepest_walk_fits_rv32() {
     let course = open(HELLO, 100_000, TimeSpan::from_secs(MAX_TICKS));
     let golfer = ContractAddress::named("last");
-    let longest = [
-        b"<>".repeat((MAX_PROGRAM - HELLO_72.len()) / 2),
-        HELLO_72.to_vec(),
-    ]
-    .concat();
+    let longest = longest_entry();
 
     course
         .env

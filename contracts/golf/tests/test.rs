@@ -32,6 +32,11 @@ fn names(prefix: &str, n: usize) -> Vec<String> {
     (0..n).map(|i| format!("{prefix}-{i}")).collect()
 }
 
+// Golfer `i` of a crowd made by `names("golfer", n)`.
+fn golfer(i: usize) -> String {
+    format!("golfer-{i}")
+}
+
 fn salt(golfer: &str) -> SHA256Hash {
     SHA256Hash::new(Sha256::digest(golfer.as_bytes()).into())
 }
@@ -454,7 +459,7 @@ fn crowd_in_one_block(
     let mut pending: Vec<_> = (0..CROWD)
         .map(|i| {
             let step = step.clone();
-            Some(f.pending(&format!("golfer-{i}"), move |c| step(i, c)))
+            Some(f.pending(&golfer(i), move |c| step(i, c)))
         })
         .collect();
     for i in order {
@@ -488,22 +493,18 @@ fn a_crowd_commits_and_reveals_in_one_block_without_conflict_in_any_order() {
         };
         let golf = f.golf;
         crowd_in_one_block(&f, order(CROWD), move |i, c| {
-            c.commit(commitment_of(
-                &golf,
-                &format!("golfer-{i}"),
-                &crowd_entry(i),
-            ))
+            c.commit(commitment_of(&golf, &golfer(i), &crowd_entry(i)))
         });
         f.env.advance_block_at(play_end());
         crowd_in_one_block(&f, order(CROWD), |i, c| {
-            let card = c.reveal(program(&crowd_entry(i)), salt(&format!("golfer-{i}")));
+            let card = c.reveal(program(&crowd_entry(i)), salt(&golfer(i)));
             assert_eq!(card.length as usize, 72 + 2 * (i % 7));
         });
 
         // Every golfer paid the fee once, and the fees covered the crowd's storage.
         let fee = f.terms.green_fee;
         for i in 0..CROWD {
-            assert_eq!(f.native(&addr(&format!("golfer-{i}"))), NATIVE - fee);
+            assert_eq!(f.native(&addr(&golfer(i))), NATIVE - fee);
         }
         assert!(f.native(&f.golf) >= opened);
         let outcome = f.settle();
@@ -595,7 +596,7 @@ fn an_entry_that_misses_is_refused_with_the_reason() {
         (b"[", GolfError::UnmatchedBracket),
         (b"Hello, World!", GolfError::BadInstruction),
     ];
-    let golfers: Vec<_> = (0..misses.len()).map(|i| format!("golfer-{i}")).collect();
+    let golfers: Vec<_> = (0..misses.len()).map(golfer).collect();
     let f = Fixture::new(HELLO, &golfers);
     for (golfer, (entry, _)) in golfers.iter().zip(&misses) {
         f.commit(golfer, entry);

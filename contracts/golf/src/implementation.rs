@@ -1,5 +1,5 @@
 use crate::bf::{self, MAX_PROGRAM, MAX_TARGET, Miss};
-use crate::leaderboard::{Leaderboard, MAX_SCORE};
+use crate::leaderboard::{LEVELS, Leaderboard, MAX_SCORE};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::deletable::Deletable;
@@ -66,6 +66,7 @@ pub fn commitment(
     salt: &SHA256Hash,
     program: &[u8],
 ) -> SHA256Hash {
+    // `update` takes a reference to a sized value, so the two slices go in as `&&[u8]`.
     let mut hasher = Hasher::new();
     hasher.update(&COMMITMENT_DOMAIN);
     hasher.update(hole);
@@ -247,9 +248,10 @@ pub struct Claimed {
 /// The green fee that pays for what one golfer stores: their commitment, their score card, and
 /// a count at each of the leaderboard's five levels, each of which may be the first there.
 ///
-/// `item` is the network's price of the largest of these, a commitment: a data item of 36 bytes.
-pub fn green_fee_needed(item: i128) -> i128 {
-    item.saturating_mul(7)
+/// `item_cost` is the network's price of the largest of these, a commitment: a data item of 36
+/// bytes.
+pub fn green_fee_needed(item_cost: i128) -> i128 {
+    item_cost.saturating_mul(2 + i128::from(LEVELS))
 }
 
 /// One hole of code golf.

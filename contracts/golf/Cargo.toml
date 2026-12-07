@@ -24,11 +24,11 @@ default = ["dev"]
 dev = ["thruput-sdk/dev"]
 
 [dependencies]
-thruput-sdk = { workspace = true }
+thruput-sdk.workspace = true
 thruput-erc20-if.workspace = true
 heapless.workspace = true
 
 [dev-dependencies]
 golf = { path = ".", features = ["dev"] }
 erc20 = { path = "../erc20", features = ["dev"] }
-sha2 = { workspace = true }
+sha2.workspace = true

@@ -36,7 +36,7 @@ These combine several concepts. Read a basic example first.
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
-| [Golf](golf/README.md) | Code golf: committed entries the contract runs for millions of steps, and a leaderboard a crowd posts to without conflict |
+| [Golf](golf/README.md) | Committed entries the chain runs, and a leaderboard a crowd can post to at once |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
 apps run on these contracts.
