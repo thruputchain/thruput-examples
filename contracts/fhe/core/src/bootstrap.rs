@@ -161,7 +161,7 @@ pub fn init_accumulator(acc: &mut Accumulator, gate: Gate, b: u32) {
 /// `rgsw_rows(i) + 2` transforms (8 or 6).
 pub fn blind_rotate_step(
     acc: &mut Accumulator,
-    s: &mut StepScratch,
+    scratch: &mut StepScratch,
     keys: &mut impl KeySource,
     i: usize,
     a_i: u32,
@@ -183,7 +183,7 @@ pub fn blind_rotate_step(
         h += g_half << (d * bits);
     }
 
-    for p in s.products.iter_mut().flatten() {
+    for p in scratch.products.iter_mut().flatten() {
         p.fill(0);
     }
     for row in 0..rows {
@@ -192,7 +192,7 @@ pub fn blind_rotate_step(
         let shift = (row as u32 / 2 + 1) * bits;
         // The top window keeps the carry out of the last digit.
         let mask = if row + 2 < rows { g_mask } else { u32::MAX };
-        for (d, &x) in s.digit.iter_mut().zip(src.iter()) {
+        for (d, &x) in scratch.digit.iter_mut().zip(src.iter()) {
             let w = x + h - if x < RING_Q / 2 { 0 } else { RING_Q };
             let r = (w >> shift) & mask;
             *d = if r < g_half {
@@ -201,10 +201,10 @@ pub fn blind_rotate_step(
                 r - g_half
             };
         }
-        ntt::forward_lazy(&mut s.digit);
+        ntt::forward_lazy(&mut scratch.digit);
         for sign in 0..2 {
             for col in 0..2 {
-                let (out, digit) = (&mut s.products[sign][col], &s.digit);
+                let (out, digit) = (&mut scratch.products[sign][col], &scratch.digit);
                 keys.bsk_poly(bsk_index(i, sign, row, col), |key| {
                     // Each term is below 2Q and a step sums at most 6, so the sum stays below
                     // 2^31.
@@ -217,7 +217,7 @@ pub fn blind_rotate_step(
     }
 
     // products[0] * (X^e - 1) + products[1] * (X^-e - 1), into products[0].
-    let [plus, minus] = &mut s.products;
+    let [plus, minus] = &mut scratch.products;
     for k in 0..RING_N {
         let mp = ntt::monomial_minus_one(e, k);
         let mm = ntt::monomial_minus_one(LWE_Q - e, k);

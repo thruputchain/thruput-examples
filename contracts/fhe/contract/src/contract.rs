@@ -218,9 +218,6 @@ fn read_poly(slot: &Bytestring, out: &mut Poly) {
     *out = unsafe { core::mem::transmute::<[u8; POLY_BYTES], Poly>(bytes) };
 }
 
-/// Bytes of an extracted ciphertext: `RING_N + 1` little-endian `u16`.
-const BIG_BYTES: usize = (RING_N + 1) * 2;
-
 /// A counter's value; zero before its first write.
 fn count(counter: &NNInt) -> u64 {
     counter.try_get().none_if_missing().unwrap_or(0) as u64
@@ -302,8 +299,8 @@ impl Fhe {
         (keyset, ct)
     }
 
-    /// Store a ciphertext, paid for by the caller. The first one also creates the counter, which
-    /// is charged to its keyset.
+    /// Store a ciphertext under `keyset`; its deposit was charged to the keyset's funds by the
+    /// public caller. The first one also creates the counter, which is charged to its keyset.
     fn store_ciphertext(&mut self, keyset: u64, ct: &Lwe) -> u64 {
         let id = count(&self.ciphertext_count);
         if id == 0 {
@@ -318,8 +315,9 @@ impl Fhe {
         id
     }
 
-    /// Store `count` pieces of `size` bytes each from `data`, at `first` onwards, counting those
-    /// not stored before.
+    /// Store the pieces of `size` bytes each in `data` (into the key-switching map if `ks`, else
+    /// the bootstrapping-key map), at `first` onwards and below `limit`, counting those not
+    /// stored before.
     fn upload(
         &mut self,
         keyset: u64,

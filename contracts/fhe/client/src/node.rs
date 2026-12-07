@@ -49,10 +49,11 @@ pub const MAX_TX_GAS: u64 = 1_000_000_000;
 const WALLET_GAS: u64 = 2_000_000;
 /// Gas for a crank: all a transaction may carry.
 pub const CRANK_GAS: u64 = MAX_TX_GAS - WALLET_GAS;
-/// Bootstrapping-key polynomials per upload transaction, and the gas that carries them.
+/// Bootstrapping-key polynomials per upload transaction.
 pub const POLYS_PER_UPLOAD: usize = 6;
 /// Key-switching sample groups per upload transaction.
 pub const GROUPS_PER_UPLOAD: usize = 7;
+/// Gas for one upload transaction.
 pub const UPLOAD_GAS: u64 = 100_000_000;
 /// Gas for the small calls.
 pub const CALL_GAS: u64 = 20_000_000;
