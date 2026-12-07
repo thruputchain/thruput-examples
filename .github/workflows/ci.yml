@@ -175,7 +175,7 @@ jobs:
 
       - name: Run `test_r32` tests
         run: |
-          for p in erc20 counter speedex commitment-merge payment-change; do
+          for p in erc20 counter speedex commitment-merge payment-change canary; do
               thruput test -p "$p"
           done
 
