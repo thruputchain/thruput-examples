@@ -21,12 +21,12 @@ pub fn setup_etx_native() -> Result<Etx> {
     // Register the contracts the factory deploys, plus the factory and the single suite-wide router
     // (both deployed directly).
     let hashes = SwapHashes {
-        token: *erc20::register_mock_contract(&env).as_hash(),
-        handler: *swap_handler::register_mock_contract(&env).as_hash(),
-        driver: *swap_driver::register_mock_contract(&env).as_hash(),
+        token: CodeHash::of_mock(&erc20::register_mock_contract(&env)),
+        handler: CodeHash::of_mock(&swap_handler::register_mock_contract(&env)),
+        driver: CodeHash::of_mock(&swap_driver::register_mock_contract(&env)),
     };
-    let factory_hash = *swap_factory::register_mock_contract(&env).as_hash();
-    let router_hash = *swap_router::register_mock_contract(&env).as_hash();
+    let factory_hash = CodeHash::of_mock(&swap_factory::register_mock_contract(&env));
+    let router_hash = CodeHash::of_mock(&swap_router::register_mock_contract(&env));
 
     setup_contracts(&env, hashes, factory_hash, router_hash)
 }
@@ -46,12 +46,12 @@ pub fn setup_etx_guest() -> Result<Etx> {
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
     let hashes = SwapHashes {
-        token: env.setup_create_contract(&token_contract),
-        handler: env.setup_create_contract(&handler_contract),
-        driver: env.setup_create_contract(&driver_contract),
+        token: CodeHash::new(env.setup_create_contract(&token_contract)),
+        handler: CodeHash::new(env.setup_create_contract(&handler_contract)),
+        driver: CodeHash::new(env.setup_create_contract(&driver_contract)),
     };
-    let factory_hash = env.setup_create_contract(&factory_contract);
-    let router_hash = env.setup_create_contract(&router_contract);
+    let factory_hash = CodeHash::new(env.setup_create_contract(&factory_contract));
+    let router_hash = CodeHash::new(env.setup_create_contract(&router_contract));
 
     setup_contracts(&env, hashes, factory_hash, router_hash)
 }
@@ -62,17 +62,17 @@ const CONTRACT_FUNDING: i64 = 1_000_000_000;
 
 // Deploy nonces, at module scope so a contract's deterministic address can be computed (and funded)
 // before it is actually deployed.
-hash_ident! { static TOKEN_0_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_1_NONCE: SHA256Hash; }
-hash_ident! { static FACTORY_NONCE: SHA256Hash; }
-hash_ident! { static ROUTER_NONCE: SHA256Hash; }
+hash_ident! { static TOKEN_0_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_1_NONCE: DeployNonce; }
+hash_ident! { static FACTORY_NONCE: DeployNonce; }
+hash_ident! { static ROUTER_NONCE: DeployNonce; }
 
 // Under the default cost model, a contract must pay for the storage it writes. Grant storage tokens
 // to the (deterministic) address `TEST_ADDR` will deploy `hash` to with `nonce`, so the freshly
 // deployed contract is solvent.
-fn fund_deploy_target(env: &TestEnvironmentHandle, nonce: &SHA256Hash, hash: &SHA256Hash) {
-    let addr = exec_tx(env, &TEST_ADDR, || get_deploy_address(nonce, hash))
-        .expect("compute deploy address");
+fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code: &CodeHash<C>) {
+    let addr =
+        exec_tx(env, &TEST_ADDR, || code.deploy_address(nonce)).expect("compute deploy address");
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
 }
 
@@ -82,8 +82,8 @@ fn fund_deploy_target(env: &TestEnvironmentHandle, nonce: &SHA256Hash, hash: &SH
 pub fn setup_contracts(
     env: &TestEnvironmentHandle,
     hashes: SwapHashes,
-    factory_hash: SHA256Hash,
-    router_hash: SHA256Hash,
+    factory_hash: CodeHash<SwapFactoryClient>,
+    router_hash: CodeHash<SwapRouterClient>,
 ) -> Result<Etx> {
 
     // The native token is a precompile: it is live at its address from genesis and cannot be
@@ -105,7 +105,7 @@ pub fn setup_contracts(
 
     // Deploy and init the A/B token contracts
     let deployed = exec_tx(env, &TEST_ADDR,
-        || ab_tokens_deploy_init(&hashes.token))?;
+        || ab_tokens_deploy_init(&hashes.token.cast()))?;
 
     /* ----- */ env.advance_block(); /* ----- */
 
@@ -122,12 +122,12 @@ pub fn setup_contracts(
     // be told the router's address -- deterministic, and so knowable before the router is deployed
     // just below.
     let router_addr_predicted =
-        exec_tx(env, &TEST_ADDR, move || get_deploy_address(&ROUTER_NONCE, &router_hash))?;
+        exec_tx(env, &TEST_ADDR, move || router_hash.deploy_address(&ROUTER_NONCE))?;
 
     // Deploy and initialize the factory (protocol fee disabled).
     let factory_addr = exec_tx(env, &TEST_ADDR, move || {
-        let factory_addr = deploy_contract(&FACTORY_NONCE, &factory_hash);
-        SwapFactoryClient::new(&factory_addr).initialize(hashes, None, &router_addr_predicted);
+        let factory_addr = factory_hash.deploy(&FACTORY_NONCE);
+        factory_addr.client().initialize(hashes, None, &router_addr_predicted);
         factory_addr
     })?;
 
@@ -135,8 +135,8 @@ pub fn setup_contracts(
 
     // Deploy the single, suite-wide router, pointed at the factory.
     let router_addr = exec_tx(env, &TEST_ADDR, move || {
-        let router_addr = deploy_contract(&ROUTER_NONCE, &router_hash);
-        SwapRouterClient::new(&router_addr).initialize(&factory_addr);
+        let router_addr = router_hash.deploy(&ROUTER_NONCE);
+        router_addr.client().initialize(&factory_addr);
         router_addr
     })?;
     assert_eq!(
@@ -157,7 +157,7 @@ pub fn setup_contracts(
 
     // Create this pair's contracts via the factory.
     let pool = exec_tx(env, &TEST_ADDR, move || {
-        SwapFactoryClient::new(&factory_addr).create_pair(
+        factory_addr.client().create_pair(
             &token_addrs[0],
             &token_addrs[1],
             POOL_FUNDING.recommended,
@@ -206,12 +206,12 @@ fn sorted(tokens: Addresses) -> Addresses {
 }
 
 // Deploy and init A/B token contracts, given the hash of a registered token contract.
-fn ab_tokens_deploy_init(token_hash: &SHA256Hash) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &CodeHash<ERC20Client>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
-    let token0_addr = deploy_contract(&TOKEN_0_NONCE, token_hash);
-    let token1_addr = deploy_contract(&TOKEN_1_NONCE, token_hash);
+    let token0_addr = token_hash.deploy(&TOKEN_0_NONCE);
+    let token1_addr = token_hash.deploy(&TOKEN_1_NONCE);
 
     let token0 = ERC20MetadataClient::new(&token0_addr);
     let token1 = ERC20MetadataClient::new(&token1_addr);
@@ -234,8 +234,8 @@ fn ab_tokens_deploy_init(token_hash: &SHA256Hash) -> Addresses {
 }
 
 fn airdrop_tokens(token_addrs: &Addresses) {
-    let token0 = ERC20Client::new(&token_addrs[0]);
-    let token1 = ERC20Client::new(&token_addrs[1]);
+    let token0 = token_addrs[0].client();
+    let token1 = token_addrs[1].client();
 
     assert_eq!(from_token(token0.get_balance_of(ALICE.addr)), 0);
     assert_eq!(from_token(token1.get_balance_of(ALICE.addr)), 0);

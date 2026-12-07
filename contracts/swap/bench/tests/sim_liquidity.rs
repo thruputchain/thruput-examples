@@ -65,7 +65,7 @@ fn liquidity_provider(name: &str) -> Agent {
         // purchasing LP tokens with our A/B tokens.
         let desired = [swap_amount(USER_LIQUIDITY); 2];
         router
-            .add_liquidity(&cfg.token0, &cfg.token1, desired, [0, 0], &me)
+            .add_liquidity(&cfg.token0.into(), &cfg.token1.into(), desired, [0, 0], &me)
             .await?;
 
         // Tell the admin our request is queued, then wait for confirmation that

@@ -1,24 +1,23 @@
 use fibonacci::*;
 use thruput_sdk::*;
 
-static FIB_NONCE: SHA256Hash = thruput_sdk::sha256_static!("FIB_TEST_NONCE");
+static FIB_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("FIB_TEST_NONCE"));
 
 /// Helper: set up the fibonacci contract in a test environment.
-fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
+fn setup() -> (TestEnvironmentHandle, CodeHash<FibonacciClient>) {
     let env = TestEnvironment::no_cost();
 
     let contract = fibonacci::register_mock_contract(&env);
-    (env, *contract.as_hash())
+    (env, CodeHash::of_mock(&contract))
 }
 
 #[test]
 fn test_fib_basic_values() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&FIB_NONCE, &contract_hash);
-            let client = FibonacciClient::new(&addr);
+            let client = code.deploy(&FIB_NONCE).client();
 
             assert_eq!(client.compute(0), 0);
             assert_eq!(client.compute(1), 1);
@@ -34,12 +33,11 @@ fn test_fib_basic_values() {
 
 #[test]
 fn test_fib_input_too_large() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&FIB_NONCE, &contract_hash);
-            let client = FibonacciClient::new(&addr);
+            let client = code.deploy(&FIB_NONCE).client();
 
             // n=31 exceeds MAX_FIB_INPUT (30) — should throw FibError::InputTooLarge
             let err = client.try_compute(31).unwrap_err();
@@ -51,12 +49,11 @@ fn test_fib_input_too_large() {
 
 #[test]
 fn test_fib_emits_event() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&FIB_NONCE, &contract_hash);
-            let client = FibonacciClient::new(&addr);
+            let client = code.deploy(&FIB_NONCE).client();
             client.compute(10);
         })
     });
@@ -71,12 +68,11 @@ fn test_fib_emits_event() {
 
 #[test]
 fn test_fib_multiple_calls_emit_multiple_events() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&FIB_NONCE, &contract_hash);
-            let client = FibonacciClient::new(&addr);
+            let client = code.deploy(&FIB_NONCE).client();
             client.compute(5);
             client.compute(10);
         })

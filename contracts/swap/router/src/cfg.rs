@@ -1,15 +1,15 @@
-use swap_if::{Address, SwapDriverClient, SwapFactoryClient, SwapRouterError};
+use swap_if::{ERC20Client, SwapDriverClient, SwapFactoryClient, SwapRouterError};
 use thruput_sdk::*;
 
 #[contract_type]
 pub struct Cfg {
     // The factory the router resolves pairs through.
-    pub factory: Address,
+    pub factory: Address<SwapFactoryClient>,
 }
 
 impl Cfg {
     fn factory(&self) -> SwapFactoryClient {
-        SwapFactoryClient::new(&self.factory)
+        self.factory.client()
     }
 
     /// The driver for the `token_a`/`token_b` pair, refusing a pair the factory has no record of
@@ -24,22 +24,26 @@ impl Cfg {
     /// The registry lookup costs a second call into the factory, on every operation. What it buys
     /// is that a mistyped or unlisted token pair comes back as [`SwapRouterError::NoSuchPair`]
     /// rather than as whatever a call to an empty address produces.
-    pub fn get_existing_pair(&self, token_a: &Address, token_b: &Address) -> SwapDriverClient {
+    pub fn get_existing_pair(
+        &self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+    ) -> SwapDriverClient {
         let factory = self.factory();
         ensure(
             factory.get_pair(token_a, token_b).is_some(),
             SwapRouterError::NoSuchPair,
         );
 
-        SwapDriverClient::new(&factory.pool_addresses(token_a, token_b).driver)
+        factory.pool_addresses(token_a, token_b).driver.client()
     }
 
     /// Like [`get_existing_pair`](Self::get_existing_pair), but accepts the tokens in either order;
     /// additionally returns the index (0 or 1) of `token_in` within the pair.
     pub fn get_pair_directed(
         &self,
-        token_in: &Address,
-        token_out: &Address,
+        token_in: &Address<ERC20Client>,
+        token_out: &Address<ERC20Client>,
     ) -> (SwapDriverClient, usize) {
         let driver = self.get_existing_pair(token_in, token_out);
 

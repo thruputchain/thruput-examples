@@ -19,6 +19,5 @@ pub use factory::{Factory, POOL_FUNDING};
 
 // Contract interface (re-exported for convenience)
 pub use swap_if::{
-    Address, Addresses, Pool, PoolCreated, SwapFactory, SwapFactoryClient, SwapFactoryError,
-    SwapHashes,
+    Addresses, Pool, PoolCreated, SwapFactory, SwapFactoryClient, SwapFactoryError, SwapHashes,
 };

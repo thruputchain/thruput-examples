@@ -89,8 +89,8 @@ fn calibrator(fee_enabled: bool) -> Agent {
         s.token1.adjust_allowance(&s.handler, add).await?;
         s.router
             .add_liquidity(
-                &s.token0.address(),
-                &s.token1.address(),
+                &s.token0.address().into(),
+                &s.token1.address().into(),
                 [swap_amount(add); 2],
                 [0, 0],
                 &me,
@@ -107,8 +107,8 @@ fn calibrator(fee_enabled: bool) -> Agent {
         s.lp.adjust_allowance(&s.handler, redeem).await?;
         s.router
             .remove_liquidity(
-                &s.token0.address(),
-                &s.token1.address(),
+                &s.token0.address().into(),
+                &s.token1.address().into(),
                 swap_amount(redeem),
                 [0, 0],
                 &me,
@@ -141,8 +141,8 @@ async fn swap_a_little(s: &Swap, me: Address) -> Result<()> {
         .swap_exact_tokens_for_tokens(
             swap_amount(amount_in),
             0,
-            &s.token0.address(),
-            &s.token1.address(),
+            &s.token0.address().into(),
+            &s.token1.address().into(),
             &me,
         )
         .await?;
@@ -160,8 +160,8 @@ async fn swap_a_little_exact_out(s: &Swap, me: Address) -> Result<()> {
         .swap_tokens_for_exact_tokens(
             swap_amount(amount_out),
             swap_amount(amount_in_max),
-            &s.token0.address(),
-            &s.token1.address(),
+            &s.token0.address().into(),
+            &s.token1.address().into(),
             &me,
         )
         .await?;
@@ -280,7 +280,13 @@ fn swapper(name: &'static str) -> Agent {
         let amount_in: Amount = SUPPLY / 1_000;
         token0.adjust_allowance(&cfg.handler, amount_in).await?;
         router
-            .swap_exact_tokens_for_tokens(swap_amount(amount_in), 0, &cfg.token0, &cfg.token1, &me)
+            .swap_exact_tokens_for_tokens(
+                swap_amount(amount_in),
+                0,
+                &cfg.token0.into(),
+                &cfg.token1.into(),
+                &me,
+            )
             .await?;
 
         ctx.send("calibrator", &())?;
@@ -396,8 +402,8 @@ fn ordered_calibrator(driver: &'static str) -> Agent {
                         .swap_exact_tokens_for_tokens(
                             swap_amount(amount),
                             0,
-                            &token_in,
-                            &token_out,
+                            &token_in.into(),
+                            &token_out.into(),
                             &me,
                         )
                         .await?;
@@ -406,8 +412,8 @@ fn ordered_calibrator(driver: &'static str) -> Agent {
                         .swap_tokens_for_exact_tokens(
                             swap_amount(amount / 2),
                             swap_amount(SUPPLY / 10),
-                            &token_in,
-                            &token_out,
+                            &token_in.into(),
+                            &token_out.into(),
                             &me,
                         )
                         .await?;

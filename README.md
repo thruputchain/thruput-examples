@@ -63,8 +63,8 @@ order, in three tiers:
 - **Intermediate:** ERC20, Voting, Airdrop, an oracle consumer, and a fixed-odds
   betting book.
 - **Advanced projects:** groups of crates that work together: Token factory,
-  Swap, Permit, Stellar account, Waitlist, and Speedex. Swap and Speedex include
-  benchmarks.
+  Swap, Permit, Stellar account, Waitlist, Canary, and Speedex. Swap and Speedex
+  include benchmarks.
 
 ## Applications
 
@@ -80,12 +80,12 @@ All Rust crates and `@thruputchain/*` packages are public; you need no tokens.
 
 ```sh
 rustup show
-cargo install --locked --version '>=0.47.0' thruput
+cargo install --locked --version '>=0.48.0' thruput
 thruput toolchain install
 npm ci
 ```
 
-Use CLI **0.47.0 or newer**, and let it select its managed runtime. Native
+Use CLI **0.48.0 or newer**, and let it select its managed runtime. Native
 contract tests need only Rust.
 
 For the TypeScript examples and the apps, run a local node in a separate

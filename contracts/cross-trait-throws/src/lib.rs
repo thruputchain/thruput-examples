@@ -159,8 +159,8 @@ impl PausableLedger {
     /// Arms 2 and 3 name errors `Ledger` declares; arm 4 names one it does
     /// not — `PauseError` belongs to [`Pausable`]. The macro treats them
     /// alike, because each arm dispatches on the selector its pattern pins.
-    pub fn withdraw_from(target: &ContractAddress, amount: u128) -> u32 {
-        let ledger = LedgerClient::new(target);
+    pub fn withdraw_from(target: &Address<LedgerClient>, amount: u128) -> u32 {
+        let ledger = target.client();
 
         match ledger.try_withdraw(amount) {
             Ok(()) => 0,

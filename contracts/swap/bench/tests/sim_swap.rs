@@ -362,7 +362,7 @@ async fn observe_block(ctx: &AgentContext, ledger: &SharedLedger, height: i64) -
 // Read a committed transaction's outcome from its receipt, along with the
 // requests it served (by id, and whether each succeeded).
 fn read_receipt(kind: Kind, receipt: &TransactionReceipt) -> (Outcome, Vec<([u8; 32], bool)>) {
-    let height = receipt.block_height.clone().into_inner();
+    let height = receipt.block_height.into_inner();
     if !matches!(receipt.execution, ReceiptExecution::Return { .. }) {
         return (Outcome::Reverted { height }, Vec::new());
     }
@@ -452,16 +452,16 @@ fn trader(name: &'static str, cranking: Cranking, ledger: SharedLedger) -> Agent
                     router.swap_exact_tokens_for_tokens(
                         swap_amount(TRADE_SIZE),
                         0,
-                        &token_in,
-                        &token_out,
+                        &token_in.into(),
+                        &token_out.into(),
                         &me,
                     )
                 } else {
                     router.swap_tokens_for_exact_tokens(
                         swap_amount(TRADE_SIZE),
                         swap_amount(2 * TRADE_SIZE),
-                        &token_in,
-                        &token_out,
+                        &token_in.into(),
+                        &token_out.into(),
                         &me,
                     )
                 };

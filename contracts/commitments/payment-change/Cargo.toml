@@ -1,0 +1,44 @@
+[package]
+name = "payment-change"
+version = "0.1.0"
+description = "Pay a hidden invoice amount and return change"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "payment_change"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+curve25519-dalek = { version = "=5.1.0", default-features = false }
+merlin = { version = "=3.0.0", default-features = false }
+
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+keccak = { version = "0.1.6", features = ["no_unroll"] }
+
+[build-dependencies]
+curve25519-dalek = "=5.1.0"
+sha2.workspace = true
+sha3 = "0.10"
+
+[dev-dependencies]
+# Upstream Bulletproofs 5 uses Dalek 4 in the off-chain test prover.
+prover-dalek = { package = "curve25519-dalek", version = "=4.1.3" }
+bulletproofs = "=5.0.0"
+rand = "0.8"
+payment-change = { path = ".", features = ["dev"] }

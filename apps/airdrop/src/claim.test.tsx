@@ -137,7 +137,10 @@ it("checks the chain checkpoint, claims, and reports the receipt", async () => {
   expect(mocks.execute.mock.lastCall![0].request.invocation).toEqual(
     Airdrop.v0_1.claim.invocation(addressFromBase58(config.address), GAS),
   );
-  expect(result.current.message).toBe("Claim confirmed.");
+  expect(result.current.message).toEqual({
+    tone: "success",
+    text: "Airdrop claimed.",
+  });
   expect(result.current.pending).toBeNull();
   expect(localStorage.getItem(key)).toBeNull();
 });
@@ -172,7 +175,7 @@ it("clears the saved claim once the chain passes its expiry without committing i
   const { result } = renderHook(() => useClaim(config), { wrapper });
   await act(() => result.current.checkAgain());
   expect(localStorage.getItem(key)).toBeNull();
-  expect(result.current.message).toMatch(/expired without committing/);
+  expect(result.current.message?.text).toMatch(/expired without committing/);
 });
 
 it("keeps a claim that committed before expiry, without its receipt indexed", async () => {
@@ -204,7 +207,7 @@ it("keeps a claim past expiry until the node has indexed its blocks", async () =
   const { result } = renderHook(() => useClaim(config), { wrapper });
   await act(() => result.current.checkAgain());
   expect(localStorage.getItem(key)).not.toBeNull();
-  expect(result.current.message).toMatch(/has not indexed block 100/);
+  expect(result.current.message?.text).toMatch(/has not indexed block 100/);
 });
 
 it("does not unblock another account when this account's claim finishes", async () => {
@@ -233,7 +236,7 @@ it("does not unblock another account when this account's claim finishes", async 
   expect(result.current.pending).toEqual(otherRecord);
   expect(localStorage.getItem(keyFor(other))).not.toBeNull();
   expect(localStorage.getItem(key)).toBeNull();
-  expect(result.current.message).toBe("");
+  expect(result.current.message).toBeNull();
 });
 
 it("keeps a claim whose outcome the node cannot tell, until the user forgets it", async () => {
@@ -249,7 +252,7 @@ it("keeps a claim whose outcome the node cannot tell, until the user forgets it"
   await act(() => result.current.checkAgain());
   expect(localStorage.getItem(key)).not.toBeNull();
   expect(result.current.unknownOutcome).toBe(true);
-  expect(result.current.message).toContain(record.hash);
+  expect(result.current.message?.text).toContain(record.hash);
   act(() => result.current.forgetUnknown());
   expect(localStorage.getItem(key)).toBeNull();
   expect(result.current.blocked).toBe(false);

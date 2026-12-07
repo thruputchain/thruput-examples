@@ -8,11 +8,11 @@
 
 use crate::reserves::*;
 use crate::u256::{U256, mul_div_u128};
-use crate::{Address, Amount, Amounts, SwapPairError};
+use crate::{Addresses, Amount, Amounts, SwapPairError};
 use core::cmp::min;
 use core::iter::zip;
 use core::ops::Mul;
-use swap_if::SwapFactoryClient;
+use swap_if::{LiquidityToken, SwapFactoryClient};
 use thruput_erc20_controls_if::ERC20BurnClient;
 use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::*;
@@ -39,22 +39,24 @@ pub fn to_token(amount: u128) -> i128 {
 /// swap's arithmetic put together. Kept together, a request's configuration is
 /// one cold read however many of these it consults.
 #[contract_type]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone)]
+// `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct PoolConfig {
     // Token (A, B) addresses
-    pub tokens: [Address; 2],
+    pub tokens: Addresses,
 
     // A subsidiary ERC20 contract, implementing the LP token.
-    pub lp_token: Address,
+    pub lp_token: Address<LiquidityToken>,
 
     // The factory that created this pair.  The pair consults it for the
     // protocol `fee_to` (cf. UniswapV2Pair reading `factory.feeTo()`).
-    pub factory: Address,
+    pub factory: Address<SwapFactoryClient>,
 
     // The only contract whose requests swap-handler will handle.  The pair
-    // never reads it; it is the handler's, and lives here only to share the
-    // key.
-    pub driver: Address,
+    // never reads it, nor calls it; it is the handler's, and lives here only to
+    // share the key.
+    pub driver: ContractAddress,
 }
 
 /// The pair's state.
@@ -76,12 +78,12 @@ impl Pair {
     /// `initialize`.
     pub fn initialize(
         &mut self,
-        factory: &Address,
-        token0: &Address,
-        token1: &Address,
+        factory: &Address<SwapFactoryClient>,
+        token0: &Address<ERC20Client>,
+        token1: &Address<ERC20Client>,
         // Deployed but not initialized:
-        lp_token: &Address,
-        driver: &Address,
+        lp_token: &Address<LiquidityToken>,
+        driver: &ContractAddress,
     ) {
         if self.config.try_get().none_if_missing().is_some() {
             throw(SwapPairError::AlreadyInitialized);
@@ -106,7 +108,7 @@ impl Pair {
     }
 
     /// The LP token this pair mints and burns.
-    pub fn liquidity_token(&self) -> ContractAddress {
+    pub fn liquidity_token(&self) -> Address<LiquidityToken> {
         self.config.get().lp_token
     }
 
@@ -132,7 +134,7 @@ impl Pair {
     /// since the last recorded reserves.
     ///
     /// Returns the amount minted.
-    pub fn mint_lp(&mut self, recipient: &Address) -> Amount {
+    pub fn mint_lp(&mut self, recipient: &ContractAddress) -> Amount {
         let mut reserves = self.reserves.get();
 
         // Get the previous snapshot of our reserve balances
@@ -201,7 +203,7 @@ impl Pair {
     /// deposited here.
     ///
     /// Returns the amounts redeemed.
-    pub fn burn_lp(&mut self, recipient: &Address) -> Amounts {
+    pub fn burn_lp(&mut self, recipient: &ContractAddress) -> Amounts {
         let tokens = self.tokens();
         let balances = Self::token_balances(&tokens);
 
@@ -231,7 +233,7 @@ impl Pair {
         );
 
         // Vaporize our LP tokens: we hold them, so this is a holder's burn.
-        ERC20BurnClient::new(&self.liquidity_token()).burn(to_token(lp_returned));
+        ERC20BurnClient::at(&self.liquidity_token()).burn(to_token(lp_returned));
 
         // Return pair tokens to the user
         Self::transfer_to(&tokens, recipient, amounts);
@@ -259,7 +261,7 @@ impl Pair {
         &mut self,
         amount0_out: Amount,
         amount1_out: Amount,
-        recipient: &Address,
+        recipient: &ContractAddress,
     ) -> Amounts {
         let amounts_out = [amount0_out, amount1_out];
 
@@ -282,7 +284,7 @@ impl Pair {
             recipient != &addrs[0] && recipient != &addrs[1],
             SwapPairError::InvalidDestination,
         );
-        let tokens = addrs.map(|ref addr| ERC20Client::new(addr));
+        let tokens = addrs.map(|addr| addr.client());
 
         Self::transfer_to(&tokens, recipient, amounts_out);
 
@@ -321,7 +323,7 @@ impl Pair {
     }
 
     /// Send any balance in excess of the recorded reserves to `to`.
-    pub fn skim(&mut self, to: &Address) {
+    pub fn skim(&mut self, to: &ContractAddress) {
         let reserves = self.reserves.get();
         let prev_balances = reserves.balances();
 
@@ -366,29 +368,32 @@ impl Pair {
 // Helper methods
 impl Pair {
     pub const MINIMUM_LIQUIDITY: u128 = 1000;
-    pub const BLACK_HOLE: Address = Address::zero();
+    pub const BLACK_HOLE: ContractAddress = ContractAddress::zero();
 
     /// The LP token, as a client.
     pub fn lp(&self) -> ERC20Client {
-        ERC20Client::new(&self.liquidity_token())
+        ERC20Client::at(&self.liquidity_token())
     }
 
     // The protocol-fee recipient, as reported by our factory.
-    fn fee_to(&self) -> Option<Address> {
-        SwapFactoryClient::new(&self.config.get().factory)
+    fn fee_to(&self) -> Option<ContractAddress> {
+        self.config
+            .get()
+            .factory
+            .client()
             .try_fee_to()
             .ok()
             .flatten()
     }
 
     /// The pool's two token addresses.
-    pub fn token_addrs(&self) -> [Address; 2] {
+    pub fn token_addrs(&self) -> Addresses {
         self.config.get().tokens
     }
 
     /// The pool's two tokens, as clients.
     pub fn tokens(&self) -> [ERC20Client; 2] {
-        self.token_addrs().map(|ref addr| ERC20Client::new(addr))
+        self.token_addrs().map(|addr| addr.client())
     }
 
     // Mint the protocol fee to `fee_to`, if enabled.
@@ -448,13 +453,13 @@ impl Pair {
         tokens.each_ref().map(|t| from_token(t.get_balance()))
     }
 
-    fn transfer_to(tokens: &[ERC20Client; 2], to: &Address, amounts: Amounts) {
+    fn transfer_to(tokens: &[ERC20Client; 2], to: &ContractAddress, amounts: Amounts) {
         Self::try_transfer_to(tokens, to, amounts).unwrap_or_else(|e| throw(e));
     }
 
     fn try_transfer_to(
         tokens: &[ERC20Client; 2],
-        recipient: &Address,
+        recipient: &ContractAddress,
         amounts: Amounts,
     ) -> Result<(), SwapPairError> {
         for (token, amount) in zip(tokens, amounts) {

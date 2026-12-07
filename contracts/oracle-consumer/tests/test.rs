@@ -5,17 +5,17 @@ use oracle_consumer::ConsumerError;
 use thruput_sdk::*;
 
 fn run(
-    test: impl FnOnce(&ContractAddress, &oracle_consumer::OracleConsumerClient) + std::panic::UnwindSafe,
+    test: impl FnOnce(
+        &Address<oracle_consumer::oracle::OracleClient>,
+        &oracle_consumer::OracleConsumerClient,
+    ) + std::panic::UnwindSafe,
 ) {
     let env = TestEnvironment::no_cost();
-    let hash = *oracle_consumer::register_mock_contract(&env).as_hash();
+    let hash = CodeHash::of_mock(&oracle_consumer::register_mock_contract(&env));
     let (oracle, consumer) = setup(&env, hash);
     env.transact(|tx| {
         tx.call(&ContractAddress::named("reader")).run(|| {
-            test(
-                &oracle,
-                &oracle_consumer::OracleConsumerClient::new(&consumer),
-            );
+            test(&oracle, &consumer.client());
         })
     })
     .assert_success();
@@ -36,10 +36,7 @@ fn read_interface_matches_relay_entrypoint() {
                 |exception| exception.re_throw(),
             )
             .or_re_throw();
-        assert_eq!(
-            oracle_consumer::oracle::OracleClient::new(oracle).get_price(1),
-            record
-        );
+        assert_eq!(oracle.client().get_price(1), record);
     });
 }
 
@@ -78,6 +75,59 @@ fn future_source_is_rejected() {
 }
 
 #[test]
+fn source_time_past_the_representable_range_is_in_the_future() {
+    run(|oracle, consumer| {
+        let mut record = price();
+        // `u64::MAX` seconds is past the latest `TimePoint`.
+        record.observation.timestamp = u64::MAX;
+        OracleFixtureClient::new(oracle).set_price(record);
+        let error = consumer.try_latest_price(oracle, 1, u64::MAX).unwrap_err();
+        assert_eq!(error.try_as(), Some(ConsumerError::FutureObservation));
+    });
+}
+
+#[test]
+fn age_counts_whole_seconds_of_the_block_time() {
+    let env = TestEnvironment::no_cost();
+    let hash = CodeHash::of_mock(&oracle_consumer::register_mock_contract(&env));
+    let (oracle, consumer) = setup(&env, hash);
+    // A block just short of a whole second past `NOW`.
+    const NOW: u64 = 3_000_000_000;
+    let block = TimePoint::UNIX_EPOCH + TimeSpan::from_secs(NOW) + TimeSpan::new(999_999_999);
+    env.advance_block_at(block);
+    env.transact(|tx| {
+        tx.call(&ContractAddress::named("reader")).run(|| {
+            assert_eq!(get_block_timepoint(), block);
+            let client = consumer.client();
+            let stale = |max_age| {
+                client
+                    .try_latest_price(&oracle, 1, max_age)
+                    .unwrap_err()
+                    .try_as()
+            };
+
+            // 100.999999999 s old: 100 whole seconds, so within a 100-second limit.
+            let mut record = price();
+            assert_eq!(record.observation.timestamp, NOW - 100);
+            OracleFixtureClient::new(&oracle).set_price(record.clone());
+            assert_eq!(client.latest_price(&oracle, 1, 100), record.observation);
+            assert_eq!(stale(99), Some(ConsumerError::StaleObservation));
+
+            // From the block's own second: no whole second old.
+            record.observation.timestamp = NOW;
+            OracleFixtureClient::new(&oracle).set_price(record.clone());
+            assert_eq!(client.latest_price(&oracle, 1, 0), record.observation);
+
+            // From the next second: still in the future.
+            record.observation.timestamp = NOW + 1;
+            OracleFixtureClient::new(&oracle).set_price(record);
+            assert_eq!(stale(100), Some(ConsumerError::FutureObservation));
+        })
+    })
+    .assert_success();
+}
+
+#[test]
 fn unknown_feed_error_propagates_from_oracle() {
     run(|oracle, consumer| {
         let error = consumer.try_latest_price(oracle, 2, 100).unwrap_err();
@@ -88,14 +138,18 @@ fn unknown_feed_error_propagates_from_oracle() {
 #[test]
 fn missing_price_error_propagates_from_oracle() {
     let env = TestEnvironment::no_cost();
-    let oracle_hash = *env.register_mock(OracleFixture::__mock).as_hash();
-    let consumer_hash = *oracle_consumer::register_mock_contract(&env).as_hash();
+    let oracle_hash =
+        CodeHash::<FixtureClients>::of_mock(&env.register_mock(OracleFixture::__mock));
+    let consumer_hash = CodeHash::<oracle_consumer::OracleConsumerClient>::of_mock(
+        &oracle_consumer::register_mock_contract(&env),
+    );
     env.transact(|tx| {
         tx.call(&ContractAddress::named("reader")).run(|| {
-            let oracle = deploy_contract(&sha256_static!("empty-oracle"), &oracle_hash);
-            let consumer = deploy_contract(&sha256_static!("consumer"), &consumer_hash);
-            let error = oracle_consumer::OracleConsumerClient::new(&consumer)
-                .try_latest_price(&oracle, 1, 100)
+            let oracle = oracle_hash.deploy(&DeployNonce::new(sha256_static!("empty-oracle")));
+            let consumer = consumer_hash.deploy(&DeployNonce::new(sha256_static!("consumer")));
+            let error = consumer
+                .client()
+                .try_latest_price(&oracle.narrow(), 1, 100)
                 .unwrap_err();
             assert_eq!(error.try_as(), Some(FixtureError::MissingPrice));
         })
