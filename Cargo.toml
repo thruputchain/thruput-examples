@@ -48,10 +48,10 @@ categories = ["blockchain"]
 [workspace.dependencies]
 # from thruput-sdk-rs:
 thruput-sdk = { version = "=0.64.0" }
-thruput-contract-util = { version = "=0.64.0" }
-thruput-u256 = { version = "=0.64.0", default-features = false }
-thruput-domain-separator = { version = "=0.64.0", default-features = false }
-thruput-event = { version = "=0.64.0" }
+thruput-contract-util = { version = "=0.67.1" }
+thruput-u256 = { version = "=0.67.1", default-features = false }
+thruput-domain-separator = { version = "=0.67.1", default-features = false }
+thruput-event = { version = "=0.67.1" }
 thruput-erc20-if = { version = "=0.1.79" }
 thruput-erc20-metadata-if = { version = "=0.1.79" }
 thruput-erc20-controls-if = { version = "=0.1.79" }
@@ -60,15 +60,15 @@ thruput-signed-op-if = { version = "=0.1.79" }
 thruput-signed-op = { version = "=0.1.79" }
 
 # from thruput-tools:
-thruput-json-rpc-client = { version = "=0.48.1" }
-thruput-json-rpc-types = { version = "=0.48.1" }
+thruput-json-rpc-client = { version = "=0.49.0" }
+thruput-json-rpc-types = { version = "=0.49.0" }
 thruput-cli = { package = "thruput", version = "=0.48.1" }
 thruput-signing = { version = "=0.48.1" }
 thruput-testkit = { version = "=0.48.1" }
 
 # from thruput-protocol-rs (now on crates.io)
-thruput-xdr = { version = "=0.69.0", features = ["serde", "xdrs"] }
-thruput-trace = { version = "=0.69.0" }
+thruput-xdr = { version = "=0.74.0", features = ["serde", "xdrs"] }
+thruput-trace = { version = "=0.73.0" }
 
 # from crates.io:
 xdrs = { package = "thruput-xdrs", version = "0.18.0", features = ["alloc"] }
