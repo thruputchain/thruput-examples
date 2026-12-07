@@ -38,7 +38,7 @@ fn names(prefix: &str, n: usize) -> Vec<String> {
 // Whether storage is free, as in most of these tests, or priced as the network prices it, with
 // every trader bonded for their entries and paying a listing fee.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Storage {
+enum StorageCost {
     Free,
     Priced,
 }
@@ -54,21 +54,26 @@ struct Fixture {
 
 impl Fixture {
     fn new(traders: &[String], goods: usize, max_traders: u32) -> Self {
-        Self::with_storage(traders, goods, max_traders, Storage::Free)
+        Self::with_storage_cost(traders, goods, max_traders, StorageCost::Free)
     }
 
     // A round for `traders`, each holding every one of `goods` tokens, with their allowances
     // granted. Returns in a block before listing closes.
-    fn with_storage(traders: &[String], goods: usize, max_traders: u32, storage: Storage) -> Self {
+    fn with_storage_cost(
+        traders: &[String],
+        goods: usize,
+        max_traders: u32,
+        storage: StorageCost,
+    ) -> Self {
         let env = match storage {
-            Storage::Free => TestEnvironment::no_cost(),
-            Storage::Priced => TestEnvironment::default(),
+            StorageCost::Free => TestEnvironment::no_cost(),
+            StorageCost::Priced => TestEnvironment::default(),
         };
         let organizer = addr("organizer");
         let traders: Vec<_> = traders.iter().map(|t| addr(t)).collect();
         let (listing_fee, bond, token_reserve) = match storage {
-            Storage::Free => (0, 0, 0),
-            Storage::Priced => {
+            StorageCost::Free => (0, 0, 0),
+            StorageCost::Priced => {
                 // The native token pays for its own balance and allowance rows, like any token.
                 for who in traders.iter().chain([&organizer, &ADDRESS_NATIVE_TOKEN]) {
                     env.setup_grant_storage_tokens(who, NATIVE as i64);
@@ -91,7 +96,7 @@ impl Fixture {
             bond,
         };
 
-        let mut barter = organizer;
+        let mut barter = ContractAddress::default();
         let mut tokens: Vec<Address<ERC20Client>> = Vec::new();
         env.transact(|tx| {
             tx.call(&organizer).run(AssertUnwindSafe(|| {
@@ -800,7 +805,7 @@ fn terms_are_checked_once() {
 #[test]
 fn bonds_pay_for_traders_storage() {
     let traders = names("trader", 12);
-    let f = Fixture::with_storage(&traders, 1, 20, Storage::Priced);
+    let f = Fixture::with_storage_cost(&traders, 1, 20, StorageCost::Priced);
     let good = f.goods[0];
     let before = f.native(&f.barter);
     let organizer = f.native(&addr("organizer"));
@@ -877,7 +882,7 @@ fn claim_everyone(f: &Fixture, traders: &[String]) -> Vec<usize> {
 #[test]
 fn claims_beyond_the_reserve_wait_for_the_next_block() {
     let traders = names("trader", 24);
-    let f = Fixture::with_storage(&traders, 1, 30, Storage::Priced);
+    let f = Fixture::with_storage_cost(&traders, 1, 30, StorageCost::Priced);
     let good = f.goods[0];
     for (i, trader) in traders.iter().enumerate() {
         f.call(trader, move |c| {

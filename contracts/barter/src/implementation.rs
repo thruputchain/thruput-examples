@@ -64,7 +64,7 @@ pub struct Round {
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Outcome {
-    /// Everyone who listed.
+    /// How many listed.
     pub traders: u32,
 
     /// How many of them get someone else's lot. The rest keep their own.
@@ -146,12 +146,13 @@ pub const ITEMS_PER_TRADER: i128 = 3;
 /// How many bonds' worth of native tokens a round must hold when it starts.
 ///
 /// The round's own storage is four items (its terms, seats, outcome and queue), each no larger
-/// than a full ranking, so each costs at most `bond / ITEMS_PER_TRADER`: under two bonds. The rest is room for claims. A claim deletes its trader's
-/// entries, but their deposits come back only when it commits, so the bond it refunds comes out
-/// of tokens the round already holds. The bonds traders paid are spent on their own entries, so a
-/// block's claims refund out of this reserve: about six of them. A claim the reserve cannot cover
-/// in its block is refused, and can be sent again in the next, once earlier claims' deposits are
-/// back.
+/// than a full ranking, so each costs at most `bond / ITEMS_PER_TRADER`: under two bonds.
+///
+/// The rest is room for claims. A claim deletes its trader's entries, but their deposits come back
+/// only when it commits, so the bond it refunds comes out of tokens the round already holds. The
+/// bonds traders paid are spent on their own entries, so a block's claims refund out of this
+/// reserve: about six of them. A claim the reserve cannot cover in its block is refused, and can
+/// be sent again in the next, once earlier claims' deposits are back.
 pub const RESERVE_BONDS: i128 = 8;
 
 /// The native tokens a round with this bond must hold when it starts. See [`RESERVE_BONDS`].
@@ -165,7 +166,7 @@ pub fn reserve_needed(bond: i128) -> i128 {
 /// `item` is the network's price of that largest item, a full ranking: a data item of
 /// [`MAX_WANTS`] addresses and a length, 260 bytes.
 pub fn bond_needed(item: i128) -> i128 {
-    ITEMS_PER_TRADER * item
+    item.saturating_mul(ITEMS_PER_TRADER)
 }
 
 /// One round of many-way barter.
@@ -206,7 +207,7 @@ pub struct Barter {
 }
 
 impl Barter {
-    fn load(&self) -> Round {
+    fn round_or_throw(&self) -> Round {
         self.round
             .try_get()
             .none_if_missing()
@@ -297,7 +298,7 @@ impl Barter {
     /// round full is refused. When more listings arrive in one block than there are seats left,
     /// the round takes as many as it has seats for, and the rest fail at commit.
     pub fn list(&mut self, lot: Lot) {
-        let Round { organizer, terms } = self.load();
+        let Round { organizer, terms } = self.round_or_throw();
         ensure(
             get_block_timepoint() < terms.listing_end,
             BarterError::ListingClosed,
@@ -348,7 +349,7 @@ impl Barter {
     /// Rankings are public, and may name traders who have not listed yet. A name that never
     /// lists is passed over when the round trades.
     pub fn rank(&mut self, wants: Wants) {
-        let Round { terms, .. } = self.load();
+        let Round { terms, .. } = self.round_or_throw();
         ensure(
             get_block_timepoint() < terms.ranking_end,
             BarterError::RankingClosed,
@@ -375,7 +376,7 @@ impl Barter {
     /// The outcome is a pure function of the lots and the rankings, which nobody can change by
     /// then, so it does not matter who trades, or when.
     pub fn trade(&mut self) -> Outcome {
-        let Round { terms, .. } = self.load();
+        let Round { terms, .. } = self.round_or_throw();
         let now = get_block_timepoint();
         ensure(now >= terms.ranking_end, BarterError::RankingOpen);
         ensure(now < terms.trade_by, BarterError::TradingClosed);
@@ -416,7 +417,7 @@ impl Barter {
     /// Once the round has traded, that is whoever's lot the trade gave them, or their own. If
     /// `trade_by` passes without a trade, it is their own.
     pub fn claim(&mut self, trader: &ContractAddress) -> Lot {
-        let Round { terms, .. } = self.load();
+        let Round { terms, .. } = self.round_or_throw();
 
         // An exclusive delete is what makes a claim happen once: two claims for one trader in one
         // block both find what they delete, but the second conflicts and cannot commit, and in any
@@ -468,8 +469,9 @@ impl Barter {
         lot
     }
 
+    /// The round's organizer and terms.
     pub fn round(&self) -> Round {
-        self.load()
+        self.round_or_throw()
     }
 
     /// Seats still open.
