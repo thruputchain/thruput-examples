@@ -345,13 +345,15 @@ async function checkBrowser({ client, output }: Deployment) {
     assert.equal(signatures, 1, "Reload must not sign another claim");
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
-      assert.equal(
-        await page.evaluate(() =>
-          getComputedStyle(document.documentElement)
-            .getPropertyValue("--primary")
-            .trim(),
-        ),
-        "#fdda24",
+      // Stellar yellow fills in both themes; text in --primary darkens in light.
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const style = getComputedStyle(document.documentElement);
+          return ["--signal", "--primary"].map((name) =>
+            style.getPropertyValue(name).trim(),
+          );
+        }),
+        ["#fdda24", colorScheme === "light" ? "#705c00" : "#fdda24"],
       );
       assert.equal(
         await page.evaluate(
