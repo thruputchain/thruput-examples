@@ -1,16 +1,22 @@
 use erc20::{ERC20Client, ERC20MetadataClient};
 use fixed_odds::*;
 use std::panic::AssertUnwindSafe;
-use std::time::Duration;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
-// Blocks are a second apart from START. Betting closes an hour in, and the resolver has a day
+// Blocks are a second apart from the start. Betting closes an hour in, and the resolver has a day
 // after that.
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
-const CLOSE: u64 = START + 3_600 * SECOND;
-const RESOLVE_BY: u64 = CLOSE + 86_400 * SECOND;
+fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
+
+fn close() -> TimePoint {
+    start() + TimeSpan::from_hours(1)
+}
+
+fn resolve_by() -> TimePoint {
+    close() + TimeSpan::from_days(1)
+}
 
 // Odds, in millionths.
 const EVENS: u64 = 2 * ODDS_ONE;
@@ -26,21 +32,21 @@ fn addr(name: &str) -> ContractAddress {
     ContractAddress::named(name)
 }
 
-fn names(prefix: &str, n: usize) -> Vec<String> {
+fn numbered(prefix: &str, n: usize) -> Vec<String> {
     (0..n).map(|i| format!("{prefix}-{i}")).collect()
 }
 
-fn named(names: &[&str]) -> Vec<String> {
+fn owned(names: &[&str]) -> Vec<String> {
     names.iter().map(|n| n.to_string()).collect()
 }
 
 fn terms(token: ContractAddress, outcomes: u32) -> Terms {
     Terms {
-        token,
+        token: Address::new(token),
         resolver: addr("resolver"),
         outcomes,
-        close: CLOSE,
-        resolve_by: RESOLVE_BY,
+        close: close(),
+        resolve_by: resolve_by(),
         min_stake: 1,
         entry_bond: 0,
     }
@@ -49,7 +55,7 @@ fn terms(token: ContractAddress, outcomes: u32) -> Terms {
 // Whether storage is free, as in most of these tests, or priced as the network prices it, with a
 // bond for each position.
 #[derive(Clone, Copy)]
-enum Storage {
+enum StorageCost {
     Free,
     Priced { entry_bond: i128 },
 }
@@ -65,28 +71,33 @@ impl Fixture {
     // A market on `odds.len()` outcomes, with a bankroll of `bankroll`, and `bettors` funded and
     // their allowances granted. Returns in a block of open betting.
     fn new(bankroll: i128, odds: &[u64], bettors: &[String]) -> Self {
-        Self::with_storage(bankroll, odds, bettors, Storage::Free)
+        Self::with_storage(bankroll, odds, bettors, StorageCost::Free)
     }
 
-    fn with_storage(bankroll: i128, odds: &[u64], bettors: &[String], storage: Storage) -> Self {
+    fn with_storage(
+        bankroll: i128,
+        odds: &[u64],
+        bettors: &[String],
+        storage: StorageCost,
+    ) -> Self {
         let env = match storage {
-            Storage::Free => TestEnvironment::no_cost(),
-            Storage::Priced { .. } => TestEnvironment::default(),
+            StorageCost::Free => TestEnvironment::no_cost(),
+            StorageCost::Priced { .. } => TestEnvironment::default(),
         };
         let entry_bond = match storage {
-            Storage::Free => 0,
-            Storage::Priced { entry_bond } => entry_bond,
+            StorageCost::Free => 0,
+            StorageCost::Priced { entry_bond } => entry_bond,
         };
         let house = addr("house");
         let bettor_addrs: Vec<_> = bettors.iter().map(|b| addr(b)).collect();
-        if let Storage::Priced { .. } = storage {
+        if let StorageCost::Priced { .. } = storage {
             // The native token pays for its own allowance rows, like any token.
             for who in bettor_addrs.iter().chain([&house, &ADDRESS_NATIVE_TOKEN]) {
                 env.setup_grant_storage_tokens(who, NATIVE as i64);
             }
         }
-        env.advance_block_at(START.into());
-        env.set_block_time_step(Some(Duration::from_secs(1)));
+        env.advance_block_at(start());
+        env.set_block_time_step(Some(TimeSpan::from_secs(1)));
 
         let code = register_mock_contract(&env);
         let token_code = erc20::register_mock_contract(&env);
@@ -95,8 +106,8 @@ impl Fixture {
         // What priced storage costs these contracts: the token, a row for each holder, and the
         // book, what `reserve_needed` asks for with a bond of two items.
         let (token_reserve, book_reserve) = match storage {
-            Storage::Free => (0, 0),
-            Storage::Priced { .. } => (NATIVE / 10, reserve_needed(outcomes, 2 * item())),
+            StorageCost::Free => (0, 0),
+            StorageCost::Priced { .. } => (NATIVE / 10, reserve_needed(outcomes, 2 * item_cost())),
         };
 
         let (mut book, mut token) = (house, house);
@@ -244,7 +255,7 @@ impl Fixture {
 
     // Move to the first block at or after the close.
     fn close(&self) {
-        self.env.advance_block_at(CLOSE.into());
+        self.env.advance_block_at(close());
     }
 
     // Close betting, and resolve the market to `outcome`, visible from the next block.
@@ -263,8 +274,7 @@ fn headroom(outcomes: &[i128], void: i128) -> Headroom {
 }
 
 // Commit `txs` in order, and return how each fared.
-fn commit_all(txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
-    let mut txs = txs;
+fn commit_all(mut txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
     let results = txs
         .iter_mut()
         .map(|tx| tx.try_commit_transaction())
@@ -301,7 +311,7 @@ type Refusal = (
 );
 
 // What storing one balance costs, as the network prices it by default.
-fn item() -> i128 {
+fn item_cost() -> i128 {
     TestEnvironment::default()
         .get_current_cost_model()
         .nnint_cost()
@@ -313,7 +323,7 @@ fn item() -> i128 {
 #[test]
 fn a_bet_wins_its_odds_and_the_house_keeps_the_rest() {
     let odds = 1_900_000; // 1.9: a margin of about 5% each way.
-    let f = Fixture::new(1_000, &[odds, odds], &named(&["alice", "bob", "carol"]));
+    let f = Fixture::new(1_000, &[odds, odds], &owned(&["alice", "bob", "carol"]));
     assert_eq!(f.bet("alice", 0, 100), 190);
     assert_eq!(f.bet("bob", 1, 100), 190);
     assert_eq!(f.bet("carol", 0, 50), 95);
@@ -357,7 +367,7 @@ fn crowd_bet(i: usize) -> (u32, i128) {
 // Run every bet in the crowd in a single block, each executed before any commits, and commit them
 // in the order `order` gives. Returns the fixture, in the next block.
 fn book_in_one_block(order: impl Iterator<Item = usize>) -> Fixture {
-    let bettors = names("bettor", CROWD);
+    let bettors = numbered("bettor", CROWD);
     let f = Fixture::new(FUNDS, &CROWD_ODDS, &bettors);
 
     let mut pending: Vec<_> = (0..CROWD)
@@ -438,7 +448,7 @@ fn a_hundred_bets_land_in_one_block_in_any_order() {
 // all land, but the stakes they add to the long shot's headroom count only from the next block.
 #[test]
 fn the_runtime_keeps_the_house_solvent() {
-    let f = Fixture::new(100, &[3 * ODDS_ONE, 1_500_000], &names("bettor", 14));
+    let f = Fixture::new(100, &[3 * ODDS_ONE, 1_500_000], &numbered("bettor", 14));
 
     // Each bet of 10 on the long shot could win 30: the house risks 20 on it.
     let mut txs: Vec<_> = (0..10)
@@ -476,7 +486,7 @@ fn the_runtime_keeps_the_house_solvent() {
 #[test]
 fn the_house_cannot_withdraw_what_a_void_would_refund() {
     let odds = 1_800_000;
-    let f = Fixture::new(100, &[odds, odds], &names("bettor", 2));
+    let f = Fixture::new(100, &[odds, odds], &numbered("bettor", 2));
     f.bet("bettor-0", 0, 100);
     f.bet("bettor-1", 1, 100);
     f.env.advance_block();
@@ -512,7 +522,7 @@ fn the_house_cannot_withdraw_what_a_void_would_refund() {
 #[test]
 fn a_withdrawal_and_a_bet_cannot_overdraw_one_block() {
     for bet_first in [true, false] {
-        let f = Fixture::new(100, &[EVENS, EVENS], &names("bettor", 1));
+        let f = Fixture::new(100, &[EVENS, EVENS], &numbered("bettor", 1));
         let book = f.book;
         let bet = f.pending_bet("bettor-0", 0, 60);
         let mut withdraw = f.env.transaction().build();
@@ -544,7 +554,7 @@ fn a_withdrawal_and_a_bet_cannot_overdraw_one_block() {
 #[test]
 fn new_odds_hold_from_the_next_block() {
     for quote_first in [true, false] {
-        let f = Fixture::new(1_000, &[EVENS, EVENS], &names("bettor", 3));
+        let f = Fixture::new(1_000, &[EVENS, EVENS], &numbered("bettor", 3));
         let book = f.book;
         let early = f.pending_bet("bettor-0", 0, 10);
         let mut quote = f.env.transaction().build();
@@ -582,7 +592,7 @@ fn new_odds_hold_from_the_next_block() {
 // one bettor's bets on one outcome merge.
 #[test]
 fn a_position_opens_once_and_then_merges() {
-    let f = Fixture::new(1_000, &[EVENS, EVENS], &names("bettor", 1));
+    let f = Fixture::new(1_000, &[EVENS, EVENS], &numbered("bettor", 1));
     let twice = |stakes: [i128; 2]| {
         let results = commit_all(stakes.map(|s| f.pending_bet("bettor-0", 1, s)).into());
         f.env.advance_block();
@@ -613,7 +623,7 @@ fn a_position_opens_once_and_then_merges() {
 // the other cannot commit. The bettor is paid once, and later claims find nothing.
 #[test]
 fn a_claim_pays_once() {
-    let f = Fixture::new(1_000, &[EVENS, EVENS], &names("bettor", 2));
+    let f = Fixture::new(1_000, &[EVENS, EVENS], &numbered("bettor", 2));
     f.bet("bettor-0", 0, 10);
     // Bob's losing stake means the book could pay Alice twice over: only the claim's own
     // exclusive delete stands in the way.
@@ -654,7 +664,7 @@ fn a_void_market_returns_every_stake() {
     let f = Fixture::new(
         500,
         &[EVENS, 4 * ODDS_ONE, 6 * ODDS_ONE],
-        &names("bettor", 3),
+        &numbered("bettor", 3),
     );
     f.bet("bettor-0", 0, 30);
     f.bet("bettor-1", 1, 20);
@@ -687,7 +697,7 @@ fn a_void_market_returns_every_stake() {
 // may void the market.
 #[test]
 fn anyone_can_void_a_market_its_resolver_abandons() {
-    let f = Fixture::new(500, &[EVENS, EVENS], &names("bettor", 1));
+    let f = Fixture::new(500, &[EVENS, EVENS], &numbered("bettor", 1));
     f.bet("bettor-0", 1, 25);
     f.close();
     assert_eq!(
@@ -695,7 +705,7 @@ fn anyone_can_void_a_market_its_resolver_abandons() {
         BookError::TooEarlyToVoid
     );
 
-    f.env.advance_block_at(RESOLVE_BY.into());
+    f.env.advance_block_at(resolve_by());
     f.call("bettor-0", |c| c.void());
     f.env.advance_block();
     assert_eq!(f.claim("bettor-0", "bettor-0").paid, 25);
@@ -706,7 +716,7 @@ fn anyone_can_void_a_market_its_resolver_abandons() {
 // part, and each step happens once.
 #[test]
 fn each_step_happens_once_and_in_turn() {
-    let f = Fixture::new(500, &[EVENS, EVENS], &names("bettor", 1));
+    let f = Fixture::new(500, &[EVENS, EVENS], &numbered("bettor", 1));
     let check = |cases: &[Refusal]| {
         for (caller, call, expected) in cases {
             assert_eq!(f.refused(caller, call), *expected);
@@ -787,8 +797,8 @@ fn each_step_happens_once_and_in_turn() {
 // A resolution and a void in the same block cannot both commit: the market ends one way.
 #[test]
 fn a_market_ends_one_way() {
-    let f = Fixture::new(500, &[EVENS, EVENS], &names("bettor", 1));
-    f.env.advance_block_at(RESOLVE_BY.into());
+    let f = Fixture::new(500, &[EVENS, EVENS], &numbered("bettor", 1));
+    f.env.advance_block_at(resolve_by());
     let book = f.book;
     let mut resolve = f.env.transaction().build();
     resolve
@@ -812,7 +822,7 @@ fn a_market_ends_one_way() {
 // The house can add to the bankroll while bets come in; it adds to every case's headroom.
 #[test]
 fn the_house_can_fund_the_book_at_any_time() {
-    let f = Fixture::new(100, &[EVENS, EVENS], &names("bettor", 1));
+    let f = Fixture::new(100, &[EVENS, EVENS], &numbered("bettor", 1));
     let book = f.book;
     let mut fund = f.env.transaction().build();
     fund.call(&addr("house"))
@@ -832,7 +842,7 @@ fn the_house_can_fund_the_book_at_any_time() {
 #[test]
 fn terms_are_checked_once() {
     let env = TestEnvironment::no_cost();
-    env.advance_block_at(START.into());
+    env.advance_block_at(start());
     let code = register_mock_contract(&env);
     let token_code = erc20::register_mock_contract(&env);
     let house = addr("house");
@@ -848,7 +858,7 @@ fn terms_are_checked_once() {
             let client = FixedOddsClient::new(&book);
             let good = terms(token, 2);
             let odds = || VecM(vec![EVENS, EVENS]);
-            let mut start = |terms: Terms, bankroll: i128, odds: Odds| {
+            let mut initialize = |terms: Terms, bankroll: i128, odds: Odds| {
                 outcomes.push(
                     client
                         .try_initialize(terms, bankroll, odds)
@@ -856,7 +866,7 @@ fn terms_are_checked_once() {
                         .and_then(|e| e.try_as::<BookError>()),
                 );
             };
-            start(
+            initialize(
                 Terms {
                     outcomes: 1,
                     ..good.clone()
@@ -864,7 +874,7 @@ fn terms_are_checked_once() {
                 100,
                 VecM(vec![EVENS]),
             );
-            start(
+            initialize(
                 Terms {
                     outcomes: MAX_OUTCOMES + 1,
                     ..good.clone()
@@ -872,23 +882,23 @@ fn terms_are_checked_once() {
                 100,
                 odds(),
             );
-            start(
+            initialize(
                 Terms {
-                    close: START,
+                    close: start(),
                     ..good.clone()
                 },
                 100,
                 odds(),
             );
-            start(
+            initialize(
                 Terms {
-                    resolve_by: CLOSE,
+                    resolve_by: close(),
                     ..good.clone()
                 },
                 100,
                 odds(),
             );
-            start(
+            initialize(
                 Terms {
                     min_stake: 0,
                     ..good.clone()
@@ -896,7 +906,7 @@ fn terms_are_checked_once() {
                 100,
                 odds(),
             );
-            start(
+            initialize(
                 Terms {
                     entry_bond: -1,
                     ..good.clone()
@@ -904,18 +914,18 @@ fn terms_are_checked_once() {
                 100,
                 odds(),
             );
-            start(
+            initialize(
                 Terms {
-                    token: book,
+                    token: Address::new(book),
                     ..good.clone()
                 },
                 100,
                 odds(),
             );
-            start(good.clone(), 100, VecM(vec![EVENS, MAX_ODDS + 1]));
-            start(good.clone(), -1, odds());
-            start(good.clone(), 100, odds());
-            start(good, 100, odds());
+            initialize(good.clone(), 100, VecM(vec![EVENS, MAX_ODDS + 1]));
+            initialize(good.clone(), -1, odds());
+            initialize(good.clone(), 100, odds());
+            initialize(good, 100, odds());
         }))
     })
     .assert_success();
@@ -948,10 +958,15 @@ fn bet_everywhere(f: &Fixture, bettors: &[String], outcomes: u32) -> Vec<TryComm
 // claimed. (The headrooms they write were created when the market started.)
 #[test]
 fn bonded_bets_pay_for_their_own_storage() {
-    let bettors = names("bettor", 20);
-    let bond = 2 * item();
+    let bettors = numbered("bettor", 20);
+    let bond = 2 * item_cost();
     let odds = [EVENS, EVENS, EVENS];
-    let f = Fixture::with_storage(1_000, &odds, &bettors, Storage::Priced { entry_bond: bond });
+    let f = Fixture::with_storage(
+        1_000,
+        &odds,
+        &bettors,
+        StorageCost::Priced { entry_bond: bond },
+    );
     let outcomes = odds.len() as i128;
 
     let before = f.native(f.book);
@@ -987,9 +1002,14 @@ fn bonded_bets_pay_for_their_own_storage() {
 // open a position are refused -- anyone's.
 #[test]
 fn without_a_bond_bets_drain_the_reserve() {
-    let bettors = names("bettor", 20);
+    let bettors = numbered("bettor", 20);
     let odds = [EVENS, EVENS, EVENS];
-    let f = Fixture::with_storage(1_000, &odds, &bettors, Storage::Priced { entry_bond: 0 });
+    let f = Fixture::with_storage(
+        1_000,
+        &odds,
+        &bettors,
+        StorageCost::Priced { entry_bond: 0 },
+    );
 
     let results = bet_everywhere(&f, &bettors, odds.len() as u32);
     let refused: Vec<_> = results

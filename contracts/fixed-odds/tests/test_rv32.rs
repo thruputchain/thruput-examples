@@ -15,9 +15,13 @@ fn artifact() -> PathBuf {
     workspace.join(target).join("thruput/fixed_odds.rv32a")
 }
 
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
-const CLOSE: u64 = START + 3_600 * SECOND;
+fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
+
+fn close() -> TimePoint {
+    start() + TimeSpan::from_hours(1)
+}
 
 // The most gas one transaction may budget, on a network that does not configure it.
 const MAX_TX_GAS: u64 = 1_000_000_000;
@@ -66,7 +70,7 @@ fn the_largest_market_fits_the_guest() {
     for who in [house, alice] {
         env.setup_grant_storage_tokens(&who, 10_000_000);
     }
-    env.advance_block_at(START.into());
+    env.advance_block_at(start());
 
     let outcomes = MAX_OUTCOMES;
     let odds = 8 * ODDS_ONE;
@@ -83,11 +87,11 @@ fn the_largest_market_fits_the_guest() {
             ERC20Client::new(&token).adjust_allowance(&book, FUNDS);
             FixedOddsClient::new(&book).initialize(
                 Terms {
-                    token,
+                    token: Address::new(token),
                     resolver: ContractAddress::named("resolver"),
                     outcomes,
-                    close: CLOSE,
-                    resolve_by: CLOSE + 3_600 * SECOND,
+                    close: close(),
+                    resolve_by: close() + TimeSpan::from_hours(1),
                     min_stake: 1,
                     entry_bond: BOND,
                 },
@@ -129,7 +133,7 @@ fn the_largest_market_fits_the_guest() {
     eprintln!("withdraw, {} cases: {withdrew} gas", outcomes + 1);
     assert!(withdrew < MAX_TX_GAS);
 
-    env.advance_block_at(CLOSE.into());
+    env.advance_block_at(close());
     env.transact(|tx| {
         tx.call(&ContractAddress::named("resolver"))
             .run(move || FixedOddsClient::new(&book).resolve(outcomes - 1))

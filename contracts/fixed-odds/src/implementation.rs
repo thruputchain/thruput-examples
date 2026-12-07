@@ -21,18 +21,20 @@ pub type Odds = VecM<u64, MAX_OUTCOMES>;
 /// An amount for each outcome.
 pub type Amounts = VecM<i128, MAX_OUTCOMES>;
 
-const OUTCOMES: usize = MAX_OUTCOMES as usize;
-
-// The headrooms: one an outcome, and one more for the market being void.
+// Storage lengths: a slot for every outcome a market could have, and a headroom slot for every
+// case -- each outcome, and one more for the market being void, at index `VOID`.
+const OUTCOME_SLOTS: usize = MAX_OUTCOMES as usize;
+const CASE_SLOTS: usize = OUTCOME_SLOTS + 1;
 const VOID: u32 = MAX_OUTCOMES;
-const CASES: usize = OUTCOMES + 1;
 
 /// What a market is, fixed when it starts.
 #[contract_type]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
+// `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Terms {
     /// The token stakes, payouts and the bankroll are in. The native token works like any other.
-    pub token: ContractAddress,
+    pub token: Address<ERC20Client>,
 
     /// Who says how the market ended: an oracle, or a party both sides trust. Bettors should
     /// check who it is. A house that resolved its own book could declare whichever outcome paid
@@ -43,13 +45,13 @@ pub struct Terms {
     /// or the market is void.
     pub outcomes: u32,
 
-    /// When betting closes, as a block timepoint in Unix nanoseconds. A block at or past it
-    /// takes no bets, and is the first in which the market can be resolved.
-    pub close: u64,
+    /// When betting closes. A block whose timepoint is at or past it takes no bets, and is the
+    /// first in which the market can be resolved.
+    pub close: TimePoint,
 
     /// If the market is still unresolved at this timepoint, anyone may void it, and every stake
     /// goes back. It keeps a missing resolver from holding the stakes forever.
-    pub resolve_by: u64,
+    pub resolve_by: TimePoint,
 
     /// The smallest stake a bet may have.
     pub min_stake: i128,
@@ -66,7 +68,8 @@ pub struct Terms {
 }
 
 #[contract_type]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Market {
     /// Who quotes the odds and holds the bankroll: whoever started the market.
     pub house: ContractAddress,
@@ -239,11 +242,11 @@ pub struct FixedOdds {
 
     // What the house would keep in each case: an outcome each, and `VOID`. Set to the bankroll by
     // `initialize`, and from then on only consumed and released.
-    headroom: Array<CapacityConstraint, CASES>,
+    headroom: Array<CapacityConstraint, CASE_SLOTS>,
 
     // Each bettor's position on each outcome: opened by its first bet there, added to by later
     // ones, and deleted by the claim that settles them.
-    positions: Map<ContractAddress, Array<Node<StoredPosition>, OUTCOMES>>,
+    positions: Map<ContractAddress, Array<Node<StoredPosition>, OUTCOME_SLOTS>>,
 
     // Written once to settle the market, with an exclusive lock: a resolution and a void in one
     // block cannot both commit.
@@ -266,22 +269,22 @@ impl FixedOdds {
         market
     }
 
-    fn now() -> u64 {
-        get_block_timepoint().into_inner()
+    fn now() -> TimePoint {
+        get_block_timepoint()
     }
 
     fn require_open(&self) {
         ensure(self.outcome.get() == Outcome::Open, BookError::NotOpen);
     }
 
-    fn valid(terms: &Terms, here: &ContractAddress) -> bool {
+    fn valid_terms(terms: &Terms, here: &ContractAddress) -> bool {
         (2..=MAX_OUTCOMES).contains(&terms.outcomes)
             && terms.close > Self::now()
             && terms.resolve_by > terms.close
             && terms.min_stake > 0
             && terms.entry_bond >= 0
-            && terms.token != ContractAddress::default()
-            && terms.token != *here
+            && *terms.token != ContractAddress::default()
+            && *terms.token != *here
     }
 
     fn check_odds(odds: &Odds, outcomes: u32) {
@@ -297,9 +300,12 @@ impl FixedOdds {
     // Take `amount` from case `case`'s headroom, if it has that much in this block: as of the
     // block's start, less what this transaction has already taken. That check gives a clear error
     // to what could never fit; whether a block's takings fit together is the runtime's check.
-    fn take(&mut self, case: u32, amount: i128, error: BookError) {
+    fn take(&mut self, case: u32, amount: i128) {
         let mut room = self.headroom.at_mut(case);
-        ensure(room.get_remaining_capacity() >= amount, error);
+        ensure(
+            room.get_remaining_capacity() >= amount,
+            BookError::NotEnoughHeadroom,
+        );
         room.consume_capacity(amount);
     }
 
@@ -307,6 +313,12 @@ impl FixedOdds {
     // runtime checks a block's takings against the headroom as of its start.
     fn give(&mut self, case: u32, amount: i128) {
         self.headroom.at_mut(case).consume_capacity(-amount);
+    }
+
+    // End the market. Exclusive, so a resolution and a void in one block cannot both commit.
+    fn finish(&mut self, outcome: Outcome) {
+        self.outcome.set_exclusive(&outcome);
+        log_event(&Resolved { outcome });
     }
 }
 
@@ -329,7 +341,7 @@ impl FixedOdds {
             BookError::AlreadyInitialized,
         );
         let here = get_current_address();
-        ensure(Self::valid(&terms, &here), BookError::InvalidTerms);
+        ensure(Self::valid_terms(&terms, &here), BookError::InvalidTerms);
         Self::check_odds(&odds, terms.outcomes);
         ensure(bankroll >= 0, BookError::InvalidAmount);
         ensure(
@@ -350,7 +362,7 @@ impl FixedOdds {
         self.outcome.set(&Outcome::Open);
         self.settled.set(&false);
         if bankroll > 0 {
-            ERC20Client::new(&terms.token).transfer_from(&house, &here, bankroll);
+            terms.token.client().transfer_from(&house, &here, bankroll);
         }
         log_event(&OddsSet { odds });
     }
@@ -378,7 +390,7 @@ impl FixedOdds {
         // If `outcome` wins, the house pays out `payout`, having taken `stake`: it is down the
         // difference. If any other outcome wins, or the market is void and the stake goes back,
         // the house is up `stake`, or even. Neither the void case nor the stake read anything.
-        self.take(outcome, payout - stake, BookError::NotEnoughHeadroom);
+        self.take(outcome, payout - stake);
         for other in 0..terms.outcomes {
             if other != outcome {
                 self.give(other, stake);
@@ -387,7 +399,7 @@ impl FixedOdds {
 
         let bettor = get_caller();
         let here = get_current_address();
-        ERC20Client::new(&terms.token).transfer_from(&bettor, &here, stake);
+        terms.token.client().transfer_from(&bettor, &here, stake);
 
         // The bettor's own position is the one thing a bet reads, and only to learn whether this
         // bet opens it. Opening takes the bond, and an exclusive lock, so a position is bonded
@@ -440,7 +452,10 @@ impl FixedOdds {
         for case in (0..terms.outcomes).chain([VOID]) {
             self.give(case, amount);
         }
-        ERC20Client::new(&terms.token).transfer_from(&get_caller(), &get_current_address(), amount);
+        terms
+            .token
+            .client()
+            .transfer_from(&get_caller(), &get_current_address(), amount);
     }
 
     /// Take `amount` out of the book. It comes out of every case's headroom, so the house can take
@@ -451,9 +466,9 @@ impl FixedOdds {
         self.require_open();
         ensure(amount > 0, BookError::InvalidAmount);
         for case in (0..terms.outcomes).chain([VOID]) {
-            self.take(case, amount, BookError::NotEnoughHeadroom);
+            self.take(case, amount);
         }
-        ERC20Client::new(&terms.token).transfer(&house, amount);
+        terms.token.client().transfer(&house, amount);
     }
 
     /// Declare that `outcome` happened. Resolver only, once betting has closed, and once.
@@ -515,7 +530,7 @@ impl FixedOdds {
         claim.bonds = entries * terms.entry_bond;
 
         if claim.paid > 0 {
-            ERC20Client::new(&terms.token).transfer(bettor, claim.paid);
+            terms.token.client().transfer(bettor, claim.paid);
         }
         if claim.bonds > 0 {
             ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer(bettor, claim.bonds);
@@ -546,7 +561,7 @@ impl FixedOdds {
         self.settled.set_exclusive(&true);
         let amount = self.headroom.at(case).get_remaining_capacity();
         if amount > 0 {
-            ERC20Client::new(&terms.token).transfer(&house, amount);
+            terms.token.client().transfer(&house, amount);
         }
         log_event(&Settled { house, amount });
         amount
@@ -595,12 +610,5 @@ impl FixedOdds {
 
     pub fn is_settled(&self) -> bool {
         self.settled.get()
-    }
-}
-
-impl FixedOdds {
-    fn finish(&mut self, outcome: Outcome) {
-        self.outcome.set_exclusive(&outcome);
-        log_event(&Resolved { outcome });
     }
 }
