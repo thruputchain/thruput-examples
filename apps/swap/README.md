@@ -25,7 +25,7 @@ Swap uses its transaction pattern.
 ## Local setup
 
 Complete [root setup](../../README.md#setup), including `npm ci`, and use CLI
-0.48.0 or newer. Start `thruput node --port 9545 --json`, or reuse the node
+0.49.0 or newer. Start `thruput node --port 9545 --json`, or reuse the node
 running Launchpad. Then:
 
 ```sh
@@ -168,7 +168,7 @@ npm run test:setup:integration --workspace apps/swap
 ```
 
 `test:setup:integration` runs after `generate:contracts`. It needs Linux and
-uses `thruput` (CLI 0.48.0 or newer) from `PATH`. It checks the setup report on
+uses `thruput` (CLI 0.49.0 or newer) from `PATH`. It checks the setup report on
 a real node, then loses every send response: setup observes each transaction
 without another submission, and reconciliation finds the same transactions.
 

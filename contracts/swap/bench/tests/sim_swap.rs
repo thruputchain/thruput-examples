@@ -40,7 +40,9 @@ use batch_driver::{RequestAccepted, RequestFailed};
 use swap_if::SwapEvent;
 use thruput_erc20_if::Amount;
 use thruput_event::Event;
-use thruput_json_rpc_types::responses::{ReceiptExecution, TransactionReceipt, TransactionStatus};
+use thruput_json_rpc_types::responses::{
+    ExecutorErrorName, ReceiptExecution, SchedulerError, TransactionReceipt, TransactionStatus,
+};
 use thruput_json_rpc_types::transaction::TxHash;
 use thruput_testkit::xdr::types::ContractAddress;
 use thruput_testkit::{
@@ -348,7 +350,14 @@ async fn observe_block(ctx: &AgentContext, ledger: &SharedLedger, height: i64) -
             // (`ExecResultTxNonDeterministicError`) is left out of the block and
             // reported as one to retry: it is gone from the mempool, and lands only
             // if the same signed transaction is submitted again.
-            TransactionStatus::Retry { error, .. } if error.code == 3 => {
+            TransactionStatus::Retry {
+                error:
+                    SchedulerError::Executor {
+                        name: Some(ExecutorErrorName::NonDeterministicError),
+                        ..
+                    },
+                ..
+            } => {
                 assert_eq!(kind, Kind::Crank, "a swap request was dropped: {hash:?}");
                 lock(ledger).txs[index].outcome = Some(Outcome::Dropped { height });
             }

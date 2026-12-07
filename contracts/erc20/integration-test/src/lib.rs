@@ -742,9 +742,9 @@ mod tests {
 
     #[test]
     fn dropped_and_retry_are_advisory() {
-        let error = thruput_json_rpc_types::responses::SchedulerError {
-            source: thruput_json_rpc_types::responses::SchedulerErrorSource::Scheduler,
+        let error = thruput_json_rpc_types::responses::SchedulerError::Scheduler {
             code: 7,
+            name: None,
         };
         assert!(
             unresolved_outcome(

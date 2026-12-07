@@ -38,7 +38,7 @@ impl OracleConsumer {
             .and_then(|since_epoch| TimePoint::UNIX_EPOCH.checked_add(since_epoch))
             .or_throw(ConsumerError::FutureObservation);
         let age = get_block_timepoint()
-            .checked_duration_since(&observed)
+            .checked_duration_since(observed)
             .or_throw(ConsumerError::FutureObservation);
         ensure(
             age.as_secs() <= max_age_seconds,

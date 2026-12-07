@@ -14,7 +14,7 @@ pattern.
 ## Local setup
 
 Complete [repository setup](../../README.md#setup) and run `npm ci` from the root.
-Use CLI 0.48.0 or newer with its compatible managed runtime. Voting uses client
+Use CLI 0.49.0 or newer with its compatible managed runtime. Voting uses client
 0.29.0, React SDK 0.12.0, and protocol packages 0.20.0, matching the other apps.
 Start a local node in another terminal:
 
@@ -177,7 +177,7 @@ not in the browser. Checks cover contract permissions and input limits, poll
 creation, voting with two wallets, closure, reload recovery, and mobile/desktop
 layouts in both themes. See [repository checks](../../scripts/README.md#checks).
 
-`test:setup:integration` needs Linux and CLI 0.48.0 or newer, and uses
+`test:setup:integration` needs Linux and CLI 0.49.0 or newer, and uses
 `thruput` from `PATH`. Run `generate:contracts` first. It tests local and devnet
 setup modes on an isolated local node, checks the returned client, and preserves
 the previous environment on failure. When a deployment's send response is lost, setup observes it without
