@@ -29,7 +29,7 @@ fn routes(list: Vec<Route>) -> Routes {
 
 // Whether storage is free, as in most of these tests, or priced as the network prices it.
 #[derive(Clone, Copy)]
-enum Storage {
+enum StoragePricing {
     Free,
     Priced,
 }
@@ -43,16 +43,16 @@ struct Network {
 impl Network {
     // A network with no pair bond, on free storage. Returns in the block after it started.
     fn new() -> Self {
-        Self::start(Storage::Free, 0, 0, &[])
+        Self::start(StoragePricing::Free, 0, 0, &[])
     }
 
     // A network that asks `bond` of whoever opens a pair, and starts out holding `reserve` native
     // tokens. Each of `members` is given native tokens, and grants the network an allowance for its
     // bonds. Returns in the block after that.
-    fn start(storage: Storage, bond: i128, reserve: i128, members: &[&str]) -> Self {
-        let env = match storage {
-            Storage::Free => TestEnvironment::no_cost(),
-            Storage::Priced => TestEnvironment::default(),
+    fn start(pricing: StoragePricing, bond: i128, reserve: i128, members: &[&str]) -> Self {
+        let env = match pricing {
+            StoragePricing::Free => TestEnvironment::no_cost(),
+            StoragePricing::Priced => TestEnvironment::default(),
         };
         let founder = addr("founder");
         // The native token pays for its own allowance rows, like any token.
@@ -218,8 +218,7 @@ fn line(limit: i128, owed: i128) -> Line {
 }
 
 // Commit `txs` in order, and return how each fared.
-fn commit_all(txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
-    let mut txs = txs;
+fn commit_all(mut txs: Vec<MockTransactionHandler>) -> Vec<TryCommitResult> {
     let results = txs
         .iter_mut()
         .map(|tx| tx.try_commit_transaction())
@@ -324,30 +323,33 @@ fn a_hundred_payments_through_one_member_land_in_one_block() {
     assert_eq!(owed_to_hub, n.line("shop", "hub").owed);
 }
 
+// How many members take part in the mixed block.
+const MIXED_MEMBERS: usize = 20;
+
 // In one block, half the members buy more from the shop, and the shop refunds the other half.
 // Committed in either order, the network ends up the same: each payment only adds to and takes from
 // rooms, and those deltas add up whatever their order.
 fn mixed_block(order: impl Iterator<Item = usize>) -> Network {
-    let members = names("member", 20);
+    let members = names("member", MIXED_MEMBERS);
     let n = hub_and_shop(&members, 50, 10_000);
     for member in &members {
         n.pay(member, "shop", &["hub"], 20);
     }
     n.env.advance_block();
 
-    let txs: Vec<_> = members
+    // Each payment in a slot, so `order` can take them out in any sequence.
+    let mut slots: Vec<_> = members
         .iter()
         .enumerate()
         .map(|(i, member)| {
-            if i % 2 == 0 {
+            Some(if i % 2 == 0 {
                 n.pending_pay(member, "shop", &["hub"], 5)
             } else {
                 n.pending_pay("shop", member, &["hub"], 15)
-            }
+            })
         })
         .collect();
-    let mut txs: Vec<_> = txs.into_iter().map(Some).collect();
-    let ordered: Vec<_> = order.map(|i| txs[i].take().unwrap()).collect();
+    let ordered: Vec<_> = order.map(|i| slots[i].take().unwrap()).collect();
     let results = commit_all(ordered);
     assert_eq!(admitted(&results), members.len());
     n.env.advance_block();
@@ -356,10 +358,10 @@ fn mixed_block(order: impl Iterator<Item = usize>) -> Network {
 
 #[test]
 fn payments_in_a_block_commute() {
-    let forward = mixed_block(0..20);
-    let backward = mixed_block((0..20).rev());
+    let forward = mixed_block(0..MIXED_MEMBERS);
+    let backward = mixed_block((0..MIXED_MEMBERS).rev());
 
-    let members = names("member", 20);
+    let members = names("member", MIXED_MEMBERS);
     for (i, member) in members.iter().enumerate() {
         let expected = if i % 2 == 0 {
             line(50, 25)
@@ -609,7 +611,7 @@ fn routes_that_share_a_line_take_from_one_room() {
 #[test]
 fn a_pair_opens_once() {
     let bond = 1_000;
-    let n = Network::start(Storage::Free, bond, 2 * bond, &["alice", "bob"]);
+    let n = Network::start(StoragePricing::Free, bond, 2 * bond, &["alice", "bob"]);
     let (alice, bob) = (addr("alice"), addr("bob"));
 
     let results = commit_all(vec![
@@ -668,7 +670,7 @@ fn the_same_raise_twice_in_a_block_lands_once() {
 #[test]
 fn a_pair_closes_once_and_returns_its_bond() {
     let bond = 1_000;
-    let n = Network::start(Storage::Free, bond, 2 * bond, &["alice", "bob"]);
+    let n = Network::start(StoragePricing::Free, bond, 2 * bond, &["alice", "bob"]);
     let (alice, bob) = (addr("alice"), addr("bob"));
     n.trust("bob", "alice", 100);
     n.env.advance_block();
@@ -891,7 +893,12 @@ fn bonded_pairs_pay_for_their_own_storage() {
     let bond = pair_cost();
     let members = names("member", 20);
     let everyone: Vec<&str> = members.iter().map(String::as_str).chain(["hub"]).collect();
-    let n = Network::start(Storage::Priced, bond, reserve_needed(bond), &everyone);
+    let n = Network::start(
+        StoragePricing::Priced,
+        bond,
+        reserve_needed(bond),
+        &everyone,
+    );
     let start = n.native(n.credit);
 
     // The hub opens a pair with every member, all in one block, and in the next each member trusts
@@ -950,7 +957,7 @@ fn bonded_pairs_pay_for_their_own_storage() {
 // opens enough of them spends what the network holds, and from then on nobody can open a pair.
 #[test]
 fn without_a_bond_pairs_drain_the_reserve() {
-    let n = Network::start(Storage::Priced, 0, 5 * pair_cost(), &["hub"]);
+    let n = Network::start(StoragePricing::Priced, 0, 5 * pair_cost(), &["hub"]);
 
     let members = names("member", 20);
     let results: Vec<_> = members

@@ -129,6 +129,9 @@ pub fn reserve_needed(pair_bond: i128) -> i128 {
     pair_bond.saturating_mul(2)
 }
 
+/// The data items a pair stores: its two rooms, and its terms.
+const PAIR_DATA_ITEMS: i128 = 3;
+
 /// The most bytes a pair's terms can take in storage. Integers are stored in as few bytes as their
 /// value needs, so a pair's terms grow as its limits do, up to this.
 pub const MAX_TERMS_BYTES: usize = match <PairTerms as __xdrs::cxs::ConstMaxSize>::MAX_SIZE {
@@ -141,7 +144,7 @@ pub const MAX_TERMS_BYTES: usize = match <PairTerms as __xdrs::cxs::ConstMaxSize
 /// and the terms at their largest. A `pair_bond` of at least this keeps every pair paying for
 /// itself.
 pub fn pair_storage_cost(base_data_item_cost: i128, bytestring_cost_per_byte: i128) -> i128 {
-    3 * base_data_item_cost + MAX_TERMS_BYTES as i128 * bytestring_cost_per_byte
+    PAIR_DATA_ITEMS * base_data_item_cost + MAX_TERMS_BYTES as i128 * bytestring_cost_per_byte
 }
 
 /// Two members' terms with each other: how far each trusts the other, and who paid to open them.
@@ -290,6 +293,7 @@ impl MutualCredit {
 
         let (low, high) = ordered(&creditor, &debtor);
         let mine = side(&creditor, &low);
+        let mine_index = mine as usize;
         let mut row = self.pairs.at_mut(&low);
         let mut pair = row.at_mut(&high);
 
@@ -297,7 +301,7 @@ impl MutualCredit {
             None => {
                 ensure(limit > 0, CreditError::InvalidLimit);
                 let mut limits = [0; 2];
-                limits[mine as usize] = limit;
+                limits[mine_index] = limit;
                 // The exclusive write is what opens a pair once: two transactions that both found
                 // it missing cannot both commit.
                 pair.terms.set_exclusive(&PairTerms {
@@ -317,7 +321,7 @@ impl MutualCredit {
                 }
             }
             Some(mut terms) => {
-                let change = limit - terms.limits[mine as usize];
+                let change = limit - terms.limits[mine_index];
                 if change > 0 {
                     give(&mut pair.room.at_mut(mine), change);
                 } else if change < 0 {
@@ -327,7 +331,7 @@ impl MutualCredit {
                         CreditError::LimitBelowDebt,
                     );
                 }
-                terms.limits[mine as usize] = limit;
+                terms.limits[mine_index] = limit;
                 // Exclusive: two changes to one pair in a block would each compute theirs from
                 // the same old limits.
                 pair.terms.set_exclusive(&terms);
