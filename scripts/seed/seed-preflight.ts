@@ -2,8 +2,7 @@ import { createHash } from "node:crypto";
 import {
   bytesEqual,
   HttpTransport,
-  NativeRpcError,
-  NativeRpcErrorCode,
+  isThruputError,
   type ThruputClient,
 } from "@thruputchain/client";
 import type { ContractAddress } from "@thruputchain/protocol";
@@ -20,8 +19,8 @@ export async function waitForView<T>(read: () => Promise<T>): Promise<T> {
       return await read();
     } catch (error) {
       if (
-        !(error instanceof NativeRpcError) ||
-        error.code !== NativeRpcErrorCode.StateHeightUnavailable ||
+        !isThruputError(error, "nativeRpcError") ||
+        error.context.kind !== "stateHeightUnavailable" ||
         Date.now() >= deadline
       )
         throw error;
@@ -54,7 +53,7 @@ export async function verifySwapRelationship(
   router: ContractAddress,
 ): Promise<void> {
   // No ABI getter or initialization event exists. These slots follow the pinned
-  // #[storage] layout in contracts/swap-{factory,router}/src/{factory,router}.rs.
+  // #[storage] layout in contracts/swap/{factory,router}/src/{factory,router}.rs.
   // Factory.router is field 2; Router.cfg is field 0 and Cfg has only factory.
   // Both Value payloads are CXS fixed-opaque Address (exactly 32 bytes).
   for (const [contract, domain, slot, expected] of [

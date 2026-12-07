@@ -1,6 +1,6 @@
 mod common;
 
-use oracle_consumer::{ConsumerError, OracleConsumerClient};
+use oracle_consumer::ConsumerError;
 use thruput_sdk::*;
 
 #[test]
@@ -8,11 +8,11 @@ use thruput_sdk::*;
 fn reads_and_values_prices_through_guest_consumer() {
     let env = TestEnvironment::no_cost();
     let artifact = load_rv32_contract("../../target/thruput/oracle_consumer.rv32a");
-    let hash = env.setup_create_contract(&artifact);
+    let hash = CodeHash::new(env.setup_create_contract(&artifact));
     let (oracle, consumer) = common::setup(&env, hash);
     env.transact(|tx| {
         tx.call(&ContractAddress::named("reader")).run(|| {
-            let client = OracleConsumerClient::new(&consumer);
+            let client = consumer.client();
             assert_eq!(
                 client.latest_price(&oracle, 1, 100),
                 common::price().observation

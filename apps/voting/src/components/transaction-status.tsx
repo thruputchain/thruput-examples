@@ -1,3 +1,6 @@
+import { CheckCircle2Icon, LoaderCircleIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import type { Transaction } from "../transactions/use-transaction";
 
 export function TransactionStatus({
@@ -6,82 +9,47 @@ export function TransactionStatus({
   transaction: Transaction;
 }) {
   if (!tx.pending && !tx.message && !tx.busy)
-    return tx.completed ? <p role="status">{tx.completed} confirmed.</p> : null;
+    return tx.completed ? (
+      <Alert role="status" className="text-success">
+        <CheckCircle2Icon />
+        <AlertTitle>{tx.completed} confirmed.</AlertTitle>
+      </Alert>
+    ) : null;
   return (
-    <section
-      className="notice"
-      aria-label="Transaction status"
-      aria-live="polite"
-    >
+    <Alert role="region" aria-label="Transaction status" aria-live="polite">
+      {tx.pending || tx.busy ? (
+        <LoaderCircleIcon className="animate-spin" />
+      ) : null}
       {tx.pending ? (
         <>
-          <h2>{tx.pending.label}</h2>
-          <p>
-            {tx.receipt.data
-              ? !tx.settled
-                ? "Unsupported execution result. Keep the saved transaction and check again."
-                : tx.confirmed
-                  ? "Confirmed on-chain."
-                  : "Transaction committed, but execution failed. No changes were applied."
-              : tx.receipt.error
-                ? "Outcome unknown. Check the original transaction; do not submit another."
+          <AlertTitle>{tx.pending.label}</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <p>
+              {tx.waitTimedOut
+                ? "No receipt yet. The transaction can still commit, so do not send it again."
                 : "Waiting for confirmation…"}
-          </p>
-          <p className="mono break-all">{tx.pending.record.hash}</p>
-          <p className="muted break-all">
-            Signed by {tx.pending.record.account.address}
-          </p>
-          <div className="actions">
-            {tx.settled ? (
-              <button type="button" disabled={tx.busy} onClick={tx.finish}>
-                Finish
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={tx.busy || tx.receipt.isFetching}
-                onClick={() => void tx.receipt.refetch()}
-              >
-                Check transaction
-              </button>
-            )}
-            {!tx.receipt.data ? (
-              <button
-                type="button"
-                disabled={tx.busy || tx.storageError}
-                onClick={tx.retrySubmission}
-              >
-                Submit original transaction
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                const url = URL.createObjectURL(
-                  new Blob([JSON.stringify(tx.pending, null, 2)], {
-                    type: "application/json",
-                  }),
-                );
-                const link = document.createElement("a");
-                link.href = url;
-                link.download = "voting-transaction.json";
-                link.click();
-                URL.revokeObjectURL(url);
-              }}
-            >
-              Export record
-            </button>
-          </div>
+            </p>
+            <p className="font-mono break-all">{tx.pending.hash}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void tx.checkAgain()}>
+                Check again
+              </Button>
+              {tx.unknownOutcome ? (
+                <Button variant="outline" onClick={tx.forgetUnknown}>
+                  Forget this transaction
+                </Button>
+              ) : null}
+            </div>
+          </AlertDescription>
         </>
       ) : tx.busy ? (
-        <p>Approve the transaction in your wallet.</p>
+        <AlertTitle>Approve the transaction in your wallet.</AlertTitle>
       ) : null}
-      {tx.message ? <p role="alert">{tx.message}</p> : null}
-      {tx.storageError ? (
-        <button type="button" onClick={tx.retryStorage}>
-          Retry storage
-        </button>
+      {tx.message ? (
+        <AlertDescription role="alert" className="text-destructive">
+          {tx.message}
+        </AlertDescription>
       ) : null}
-    </section>
+    </Alert>
   );
 }

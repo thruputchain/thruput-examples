@@ -12,37 +12,23 @@ version = "0.4.5"
 crate = "tokio"
 version = "1.53.3"
 
-# Security fix for RUSTSEC-2026-0574 to RUSTSEC-2026-0582 (heapless unsound
-# APIs, fixed in 0.9.4). Remove once 0.9.4 is past the cooldown (2026-11-26).
+# Security fix for RUSTSEC-2026-0620 (scalar multiplication bug in the
+# AVX-512 backend, fixed in curve25519-dalek 5.1.0). Remove once it is past
+# the cooldown (2026-12-07).
 [[allow.exact]]
-crate = "heapless"
-version = "0.9.4"
+crate = "curve25519-dalek"
+version = "5.1.0"
 
-# Required by the thruput-tools 0.47.0 crates (jsonrpsee ^0.26.2), which pin
-# hog-devnode 0.1.36. Remove once 0.26.2 is past the cooldown (2026-11-26).
+# Security fix for RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on
+# nested `blob:` URLs, fixed in url 2.5.9, which requires form_urlencoded
+# 1.2.3). Remove once both are past the cooldown (2026-11-29).
 [[allow.exact]]
-crate = "jsonrpsee"
-version = "0.26.2"
-
-[[allow.exact]]
-crate = "jsonrpsee-core"
-version = "0.26.2"
+crate = "url"
+version = "2.5.9"
 
 [[allow.exact]]
-crate = "jsonrpsee-http-client"
-version = "0.26.2"
-
-[[allow.exact]]
-crate = "jsonrpsee-proc-macros"
-version = "0.26.2"
-
-[[allow.exact]]
-crate = "jsonrpsee-server"
-version = "0.26.2"
-
-[[allow.exact]]
-crate = "jsonrpsee-types"
-version = "0.26.2"
+crate = "form_urlencoded"
+version = "1.2.3"
 
 # Security fix for RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on
 # nested `blob:` URLs, fixed in url 2.5.9, which requires form_urlencoded

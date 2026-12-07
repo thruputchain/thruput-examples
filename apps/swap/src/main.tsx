@@ -3,15 +3,18 @@ import { createRoot } from "react-dom/client";
 import { App } from "@/app";
 import { loadRuntimeConfig } from "@/config";
 import { createReadClient } from "@/thruput/client";
+import { AppShell, PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import "@/styles.css";
 
 const root = createRoot(document.getElementById("root")!);
 async function start() {
   root.render(
-    <main className="p-6" role="status">
-      Loading application configuration…
-    </main>,
+    <AppShell product="Swap">
+      <p role="status" className="text-muted-foreground">
+        Loading application configuration…
+      </p>
+    </AppShell>,
   );
   try {
     const config = await loadRuntimeConfig();
@@ -23,12 +26,15 @@ async function start() {
     );
   } catch (error) {
     root.render(
-      <main className="flex flex-col items-start gap-4 p-6">
-        <p role="alert">
+      <AppShell product="Swap">
+        <PageHeader
+          title="Swap could not start"
+          actions={<Button onClick={() => void start()}>Try again</Button>}
+        />
+        <p role="alert" className="text-destructive">
           {error instanceof Error ? error.message : "Could not start the app"}
         </p>
-        <Button onClick={() => void start()}>Try again</Button>
-      </main>,
+      </AppShell>,
     );
   }
 }

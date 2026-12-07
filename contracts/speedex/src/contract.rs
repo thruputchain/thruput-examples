@@ -46,10 +46,8 @@ use unique_ids::UniqueIds;
 
 pub use crate::engine::MAX_ASSETS;
 
-/// A contract address.
-pub type Address = ContractAddress;
 /// The exchange's assets, in index order; entries at or past `n_assets` are zero.
-pub type Assets = [Address; MAX_ASSETS];
+pub type Assets = [Address<ERC20Client>; MAX_ASSETS];
 /// The id stamped on an accepted offer.
 pub type OfferId = SHA256Hash;
 /// Which batch an offer belongs to: its block height divided by the epoch length.
@@ -134,7 +132,9 @@ pub enum SpeedexError {
 
 /// How the exchange was set up.
 #[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+// `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Config {
     pub n_assets: u32,
     pub assets: Assets,
@@ -169,7 +169,7 @@ pub struct GasReport {
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Offer {
-    pub owner: Address,
+    pub owner: ContractAddress,
     pub batch: BatchId,
     pub sell: u32,
     pub buy: u32,
@@ -181,7 +181,7 @@ pub struct Offer {
 #[derive(Event, Clone, Debug, PartialEq, Eq)]
 pub struct OfferAccepted<'a> {
     #[topic]
-    pub owner: &'a Address,
+    pub owner: &'a ContractAddress,
     #[topic]
     pub offer_id: &'a OfferId,
     pub batch: BatchId,
@@ -195,7 +195,7 @@ pub struct OfferAccepted<'a> {
 #[derive(Event, Clone, Debug, PartialEq, Eq)]
 pub struct OfferCancelled<'a> {
     #[topic]
-    pub owner: &'a Address,
+    pub owner: &'a ContractAddress,
     #[topic]
     pub offer_id: &'a OfferId,
 }
@@ -214,7 +214,7 @@ pub struct BatchCleared {
 #[derive(Event, Clone, Debug, PartialEq, Eq)]
 pub struct OfferSettled<'a> {
     #[topic]
-    pub owner: &'a Address,
+    pub owner: &'a ContractAddress,
     #[topic]
     pub offer_id: &'a OfferId,
     pub sold: u128,
@@ -275,7 +275,7 @@ impl Speedex {
 
     #[inline(never)]
     fn token(cfg: &Config, index: u32) -> ERC20Client {
-        ERC20Client::new(&cfg.assets[index as usize])
+        cfg.assets[index as usize].client()
     }
 
     #[inline(never)]
@@ -284,7 +284,7 @@ impl Speedex {
             .at(id)
             .try_get()
             .none_if_missing()
-            .unwrap_or_else(|| throw(SpeedexError::NoSuchOffer))
+            .or_throw(SpeedexError::NoSuchOffer)
     }
 }
 
@@ -320,7 +320,7 @@ impl Speedex {
                 && (1..=engine::MAX_ROUNDS).contains(&rounds),
             SpeedexError::InvalidConfiguration,
         );
-        let zero = Address::new([0; 32]);
+        let zero = Address::default();
         for i in 0..n {
             ensure(assets[i] != zero, SpeedexError::InvalidConfiguration);
             for j in 0..i {
@@ -362,7 +362,7 @@ impl Speedex {
         let grid = Self::grid(&cfg);
         let level = grid
             .level_for(min_price)
-            .unwrap_or_else(|| throw(SpeedexError::InvalidPrice));
+            .or_throw(SpeedexError::InvalidPrice);
 
         let owner = get_caller();
         Self::token(&cfg, sell).transfer_from(&owner, &get_current_address(), amount as i128);
@@ -601,7 +601,7 @@ impl Speedex {
             .at(&offer.batch)
             .try_get()
             .none_if_missing()
-            .unwrap_or_else(|| throw(SpeedexError::NotCleared));
+            .or_throw(SpeedexError::NotCleared);
 
         let book = engine::book(offer.sell as usize, offer.buy as usize) as u32;
         let traded = self
@@ -672,7 +672,7 @@ impl Speedex {
     pub fn level_for(&self, min_price: Price) -> u32 {
         Self::grid(&self.cfg())
             .level_for(min_price)
-            .unwrap_or_else(|| throw(SpeedexError::InvalidPrice))
+            .or_throw(SpeedexError::InvalidPrice)
     }
 
     /// The limit ratio (Q32) of a grid level.

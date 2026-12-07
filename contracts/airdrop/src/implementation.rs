@@ -3,9 +3,11 @@ use thruput_sdk::storage::{Map, Value};
 use thruput_sdk::*;
 
 #[contract_type]
-#[derive(Clone, Debug)]
+#[derive(Clone)]
+// `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Reward {
-    pub token: ContractAddress,
+    pub token: Address<ERC20Client>,
     pub amount: i128,
 }
 
@@ -13,7 +15,8 @@ pub type Rewards = VecM<Reward, 16>;
 pub type Addresses = VecM<ContractAddress, 256>;
 
 #[contract_type]
-#[derive(Clone, Debug)]
+#[derive(Clone)]
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Configuration {
     pub rewards: Rewards,
     pub restricted: bool,
@@ -80,7 +83,7 @@ impl Airdrop {
         self.configuration
             .try_get()
             .none_if_missing()
-            .unwrap_or_else(|| throw(AirdropError::NotInitialized))
+            .or_throw(AirdropError::NotInitialized)
     }
 
     pub fn eligible(&self, address: &ContractAddress) -> bool {
@@ -111,7 +114,7 @@ impl Airdrop {
         // A failed child transfer rolls back this mark and every earlier transfer.
         self.claimed.at_mut(&recipient).set_exclusive(&true);
         for reward in config.rewards.iter() {
-            ERC20Client::new(&reward.token).transfer(&recipient, reward.amount);
+            reward.token.client().transfer(&recipient, reward.amount);
         }
         log_event(&Claimed { recipient });
     }

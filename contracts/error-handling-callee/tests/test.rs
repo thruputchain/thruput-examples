@@ -1,23 +1,23 @@
 use error_handling_callee::*;
 use thruput_sdk::*;
 
-static CALLEE_NONCE: SHA256Hash = thruput_sdk::sha256_static!("CALLEE_TEST_NONCE");
+static CALLEE_NONCE: DeployNonce =
+    DeployNonce::new(thruput_sdk::sha256_static!("CALLEE_TEST_NONCE"));
 
 /// Helper: set up the callee contract in a test environment.
-fn setup() -> (TestEnvironmentHandle, SHA256Hash) {
+fn setup() -> (TestEnvironmentHandle, CodeHash<ErrorHandlingCalleeClient>) {
     let env = TestEnvironment::no_cost();
     let contract = error_handling_callee::register_mock_contract(&env);
-    (env, *contract.as_hash())
+    (env, CodeHash::of_mock(&contract))
 }
 
 #[test]
 fn test_succeed() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CALLEE_NONCE, &contract_hash);
-            let client = ErrorHandlingCalleeClient::new(&addr);
+            let client = code.deploy(&CALLEE_NONCE).client();
 
             assert_eq!(client.succeed(42), 42);
             assert_eq!(client.succeed(0), 0);
@@ -28,12 +28,11 @@ fn test_succeed() {
 
 #[test]
 fn test_throw_error() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CALLEE_NONCE, &contract_hash);
-            let client = ErrorHandlingCalleeClient::new(&addr);
+            let client = code.deploy(&CALLEE_NONCE).client();
 
             // throw_error throws CalleeError::Deliberate
             let err = client.try_throw_error().unwrap_err();
@@ -45,12 +44,11 @@ fn test_throw_error() {
 
 #[test]
 fn test_fault() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CALLEE_NONCE, &contract_hash);
-            let client = ErrorHandlingCalleeClient::new(&addr);
+            let client = code.deploy(&CALLEE_NONCE).client();
 
             // fault() panics, which becomes a Fault error
             match client.try_fault() {
@@ -64,12 +62,11 @@ fn test_fault() {
 
 #[test]
 fn test_spin_completes() {
-    let (env, contract_hash) = setup();
+    let (env, code) = setup();
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller")).run(|| {
-            let addr = deploy_contract(&CALLEE_NONCE, &contract_hash);
-            let client = ErrorHandlingCalleeClient::new(&addr);
+            let client = code.deploy(&CALLEE_NONCE).client();
 
             assert_eq!(client.spin(10), 10);
         })
