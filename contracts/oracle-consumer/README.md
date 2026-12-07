@@ -36,11 +36,16 @@ artifact against the native oracle fixture; it does not test a live relay.
    rounding, and overflow. The [fixture](tests/common/mod.rs) accepts invalid
    prices for testing and must not be used as a real oracle.
 
-The cross-contract call is:
+The caller passes the oracle as an `Address<OracleClient>`, which names the
+interface it is called through. The cross-contract call is:
 
 ```rust
-let observation = OracleClient::new(oracle).get_price(feed_id).observation;
+let observation = oracle.client().get_price(feed_id).observation;
 ```
+
+The age check uses the SDK's `TimePoint` and `TimeSpan`: the source timestamp
+becomes a timepoint, and its age is a span from the block's timepoint. The
+relay reports whole seconds, so the limit stays `max_age_seconds`.
 
 `latest_price(oracle, feed_id, max_age_seconds)` returns the price, feed ID,
 decimals, source timestamp, and round. It rejects non-positive prices, zero
@@ -84,7 +89,7 @@ For a live setup:
    and your application's maximum age in seconds.
 
 The relay revision uses SDK 0.51.1 and CLI 0.30.0; this example uses the workspace's
-SDK 0.62.0 and requires CLI 0.47.0 or newer. The local tests check the read ABI,
+SDK 0.64.0 and requires CLI 0.48.0 or newer. The local tests check the read ABI,
 not live runtime compatibility. A live deployment needs relay artifacts and
 tooling compatible with the chosen network; do not assume the older build can
 run on a newer node.

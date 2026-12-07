@@ -57,12 +57,11 @@ pub struct Terms {
     /// who they are: a poll whose admin is its only trustee is a poll its admin can read.
     pub trustees: VecM<ContractAddress, MAX_TRUSTEES>,
 
-    /// When voting ends, as a block timepoint in Unix nanoseconds. A block at or past it takes no
-    /// ballots.
-    pub close: u64,
+    /// When voting ends. A block at or past it takes no ballots.
+    pub close: TimePoint,
 
-    /// How long the trustees have to decrypt, in nanoseconds from the end of the count.
-    pub decrypt_window: u64,
+    /// How long the trustees have to decrypt, from the end of the count.
+    pub decrypt_window: TimeSpan,
 
     /// The token trustees' bonds are in. Not the native token, unless the poll is funded with
     /// that in mind: a contract's native tokens are what its storage is paid from, so bonds held
@@ -104,8 +103,8 @@ pub struct State {
     pub phase: Phase,
     /// The poll's public key, the sum of the trustees' keys. Set when the poll opens.
     pub key: Point,
-    /// When the count finished, which starts the trustees' window. Zero until then.
-    pub counted_at: u64,
+    /// When the count finished, which starts the trustees' window. The Unix epoch until then.
+    pub counted_at: TimePoint,
 }
 
 /// One option's part of a ballot: a ciphertext of 0 or 1, and the proof that it is one of those.
@@ -268,8 +267,8 @@ impl SecretBallot {
             .or_throw(BallotError::NotInitialized)
     }
 
-    fn now() -> u64 {
-        get_block_timepoint().into_inner()
+    fn now() -> TimePoint {
+        get_block_timepoint()
     }
 
     fn require(&self, phase: Phase) -> State {
@@ -297,7 +296,7 @@ impl SecretBallot {
                 .enumerate()
                 .all(|(i, t)| *t != ContractAddress::default() && !trustees[..i].contains(t))
             && terms.close > Self::now()
-            && terms.decrypt_window > 0
+            && terms.decrypt_window > TimeSpan::new(0)
             && terms.bond >= 0
             && terms.bond_token != get_current_address()
     }
@@ -328,7 +327,7 @@ impl SecretBallot {
         self.state.set(&State {
             phase: Phase::Setup,
             key: IDENTITY,
-            counted_at: 0,
+            counted_at: TimePoint::UNIX_EPOCH,
         });
         self.electorate.set(0);
         // Created now, so that the first ballots in a block do not each pay to create it.
@@ -408,7 +407,7 @@ impl SecretBallot {
         self.state.set_exclusive(&State {
             phase: Phase::Voting,
             key,
-            counted_at: 0,
+            counted_at: TimePoint::UNIX_EPOCH,
         });
         log_event(&Opened {
             key,
@@ -689,7 +688,7 @@ impl SecretBallot {
         // A poll that failed in setup never counted: nobody could have decrypted.
         let kept = match state.phase {
             Phase::Published => true,
-            Phase::Failed => state.counted_at == 0 || decrypted,
+            Phase::Failed => state.counted_at == TimePoint::UNIX_EPOCH || decrypted,
             _ => false,
         };
         let bonded = slot.bonded.try_get().none_if_missing().is_some();

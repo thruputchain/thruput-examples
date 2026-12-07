@@ -8,7 +8,9 @@ fn initializing_twice_is_refused() {
         let ctx = etx.ctx;
 
         let refused = etx.exec_tx(&TEST_ADDR, move || {
-            ctx.router().try_initialize(&ctx.request_handler_addr)
+            // Any factory: the router is already pointed at one.
+            let other_factory = Address::new(ContractAddress::named("another-factory"));
+            ctx.router().try_initialize(&other_factory)
         })?;
 
         assert_eq!(

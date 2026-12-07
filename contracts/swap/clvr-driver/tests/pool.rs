@@ -18,11 +18,11 @@ hash_ident! { static PROVIDER: ContractAddress; }
 hash_ident! { static ALICE: ContractAddress; }
 hash_ident! { static MALLORY: ContractAddress; }
 
-hash_ident! { static TOKEN_0_NONCE: SHA256Hash; }
-hash_ident! { static TOKEN_1_NONCE: SHA256Hash; }
-hash_ident! { static LP_NONCE: SHA256Hash; }
-hash_ident! { static HANDLER_NONCE: SHA256Hash; }
-hash_ident! { static DRIVER_NONCE: SHA256Hash; }
+hash_ident! { static TOKEN_0_NONCE: DeployNonce; }
+hash_ident! { static TOKEN_1_NONCE: DeployNonce; }
+hash_ident! { static LP_NONCE: DeployNonce; }
+hash_ident! { static HANDLER_NONCE: DeployNonce; }
+hash_ident! { static DRIVER_NONCE: DeployNonce; }
 
 const CONTRACT_FUNDING: i64 = 1_000_000_000;
 const POOL_DEPTH: Amount = 1_000_000_000_000;
@@ -33,12 +33,19 @@ const FRONT_RUN: Amount = POOL_DEPTH / 50;
 const VICTIM: Amount = POOL_DEPTH / 200;
 const BACK_RUN: Amount = POOL_DEPTH / 50;
 
+// The code of a pool's two tokens, its handler and its driver.
+type CodeHashes = (
+    CodeHash<ERC20Client>,
+    CodeHash<SwapHandlerClient>,
+    CodeHash<SwapDriverClient>,
+);
+
 #[derive(Clone)]
 struct Pool {
     env: TestEnvironmentHandle,
     tokens: Addresses,
-    handler: Address,
-    driver: Address,
+    handler: Address<SwapHandlerClient>,
+    driver: Address<SwapDriverClient>,
 }
 
 // Without anything to add liquidity with, the trades would all fail; a pool with liquidity, and
@@ -56,22 +63,22 @@ fn pool_with(capacity: u32) -> Pool {
     let env = TestEnvironment::new(None);
 
     #[cfg(not(feature = "guest_test"))]
-    let (token_hash, handler_hash, driver_hash) = (
-        *erc20::register_mock_contract(&env).as_hash(),
-        *swap_handler::register_mock_contract(&env).as_hash(),
-        *swap_clvr_driver::register_mock_contract(&env).as_hash(),
+    let (token_hash, handler_hash, driver_hash): CodeHashes = (
+        CodeHash::of_mock(&erc20::register_mock_contract(&env)),
+        CodeHash::of_mock(&swap_handler::register_mock_contract(&env)),
+        CodeHash::of_mock(&swap_clvr_driver::register_mock_contract(&env)),
     );
 
     #[cfg(feature = "guest_test")]
-    let (token_hash, handler_hash, driver_hash) = {
+    let (token_hash, handler_hash, driver_hash): CodeHashes = {
         let load = |name: &str| {
             let path = format!("../../../target/thruput/{name}.rv32a");
             env.setup_create_contract(&load_rv32_contract(path))
         };
         (
-            load("erc20"),
-            load("swap_handler"),
-            load("swap_clvr_driver"),
+            CodeHash::new(load("erc20")),
+            CodeHash::new(load("swap_handler")),
+            CodeHash::new(load("swap_clvr_driver")),
         )
     };
 
@@ -79,30 +86,26 @@ fn pool_with(capacity: u32) -> Pool {
     for addr in accounts {
         env.setup_grant_storage_tokens(addr, CONTRACT_FUNDING);
     }
-    let fund = |deployer: &ContractAddress, nonce: &SHA256Hash, hash: &SHA256Hash| -> Address {
-        let addr = exec(&env, deployer, || get_deploy_address(nonce, hash));
-        env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
-        addr
-    };
-    fund(&TEST_ADDR, &TOKEN_0_NONCE, &token_hash);
-    fund(&TEST_ADDR, &TOKEN_1_NONCE, &token_hash);
-    fund(&FACTORY_ADDR, &LP_NONCE, &token_hash);
-    fund(&FACTORY_ADDR, &HANDLER_NONCE, &handler_hash);
-    let driver = fund(&FACTORY_ADDR, &DRIVER_NONCE, &driver_hash);
+    let lp_hash = token_hash.cast::<LiquidityToken>();
+    fund_deploy_target(&env, &TEST_ADDR, &TOKEN_0_NONCE, &token_hash);
+    fund_deploy_target(&env, &TEST_ADDR, &TOKEN_1_NONCE, &token_hash);
+    fund_deploy_target(&env, &FACTORY_ADDR, &LP_NONCE, &lp_hash);
+    fund_deploy_target(&env, &FACTORY_ADDR, &HANDLER_NONCE, &handler_hash);
+    let driver = fund_deploy_target(&env, &FACTORY_ADDR, &DRIVER_NONCE, &driver_hash);
 
     let tokens = exec(&env, &TEST_ADDR, || {
         let tokens = [
-            deploy_contract(&TOKEN_0_NONCE, &token_hash),
-            deploy_contract(&TOKEN_1_NONCE, &token_hash),
+            token_hash.deploy(&TOKEN_0_NONCE),
+            token_hash.deploy(&TOKEN_1_NONCE),
         ];
         for token in &tokens {
             #[cfg(not(feature = "guest_test"))]
-            ERC20Client::new(token).initialize(&TEST_ADDR);
+            token.client().initialize(&TEST_ADDR);
             #[cfg(feature = "guest_test")]
             thruput_erc20_metadata_if::ERC20MetadataClient::new(token)
                 .initialize(&TEST_ADDR, None, None, None);
 
-            let token = ERC20Client::new(token);
+            let token = token.client();
             for user in users() {
                 token.mint(user, to_token(WALLET));
             }
@@ -113,10 +116,10 @@ fn pool_with(capacity: u32) -> Pool {
 
     // As the factory would: the handler (the pool, adopting its LP token), then its driver.
     let handler = exec(&env, &FACTORY_ADDR, || {
-        let lp = deploy_contract(&LP_NONCE, &token_hash);
-        let handler = deploy_contract(&HANDLER_NONCE, &handler_hash);
-        SwapHandlerClient::new(&handler).initialize(
-            &FACTORY_ADDR,
+        let lp = lp_hash.deploy(&LP_NONCE);
+        let handler = handler_hash.deploy(&HANDLER_NONCE);
+        handler.client().initialize(
+            Address::from_ref(&FACTORY_ADDR),
             &tokens[0],
             &tokens[1],
             &lp,
@@ -127,15 +130,17 @@ fn pool_with(capacity: u32) -> Pool {
     env.advance_block();
 
     exec(&env, &FACTORY_ADDR, || {
-        deploy_contract(&DRIVER_NONCE, &driver_hash);
-        SwapDriverClient::new(&driver).initialize(&handler, &ROUTER_ADDR, capacity, 4);
+        driver_hash.deploy(&DRIVER_NONCE);
+        driver
+            .client()
+            .initialize(&handler, &ROUTER_ADDR, capacity, 4);
     });
     env.advance_block();
 
     for user in users() {
         exec(&env, user, || {
             for token in &tokens {
-                ERC20Client::new(token).adjust_allowance(&handler, to_token(WALLET));
+                token.client().adjust_allowance(&handler, to_token(WALLET));
             }
         });
     }
@@ -155,7 +160,9 @@ impl Pool {
         let driver = self.driver;
         let request = std::sync::Mutex::new(Some(request));
         let id = exec(&self.env, &ROUTER_ADDR, move || {
-            SwapDriverClient::new(&driver).request(request.lock().unwrap().take().unwrap())
+            driver
+                .client()
+                .request(request.lock().unwrap().take().unwrap())
         });
         self.env.advance_block();
         id
@@ -179,7 +186,8 @@ impl Pool {
         let driver = self.driver;
         let r = self.env.transact(|tx| {
             tx.call(&TEST_ADDR).run(|| {
-                SwapDriverClient::new(&driver)
+                driver
+                    .client()
                     .with_gas_limit(process_requests_gas(batch_size))
                     .process_requests()
             })
@@ -191,14 +199,14 @@ impl Pool {
     fn reserves(&self) -> Amounts {
         let handler = self.handler;
         exec(&self.env, &TEST_ADDR, || {
-            SwapHandlerClient::new(&handler).pool_state().reserves
+            handler.client().pool_state().reserves
         })
     }
 
     fn balance(&self, user: &'static ContractAddress, token: usize) -> Amount {
         let token = self.tokens[token];
         exec(&self.env, &TEST_ADDR, || {
-            from_token(ERC20Client::new(&token).get_balance_of(user))
+            from_token(token.client().get_balance_of(user))
         })
     }
 }
@@ -228,8 +236,11 @@ fn a_sandwich_comes_apart() {
     assert_eq!(swap_request_ids(&crank), [victim, back, front]);
 
     // The victim was filled at p₀, exactly as a lone trade against the starting pool would be.
-    let alone = (U256::from(VICTIM) * 997 * U256::from(start[0]))
-        / (U256::from(start[1]) * 1000 + U256::from(VICTIM) * 997);
+    // `U256` division is a runtime operation, so compute it in a transaction.
+    let alone = exec(&pool.env, &TEST_ADDR, || {
+        (U256::from(VICTIM) * 997 * U256::from(start[0]))
+            / (U256::from(start[1]) * 1000 + U256::from(VICTIM) * 997)
+    });
     assert_eq!(
         pool.balance(&ALICE, 0),
         WALLET + Amount::try_from(alone).unwrap()
@@ -348,7 +359,8 @@ fn a_crank_owes_what_is_waiting_up_to_the_floor() {
 
     let driver = pool.driver;
     let refused = exec(&pool.env, &TEST_ADDR, move || {
-        SwapDriverClient::new(&driver)
+        driver
+            .client()
             .with_gas_limit(process_requests_gas(1))
             .try_process_requests()
             .err()
@@ -397,17 +409,18 @@ fn enqueue_trades(pool: &Pool, n: u32) {
 #[test]
 fn a_floor_above_the_largest_batch_is_refused() {
     let env = TestEnvironment::new(None);
-    let driver_hash = *swap_clvr_driver::register_mock_contract(&env).as_hash();
-    let driver = exec(&env, &FACTORY_ADDR, || {
-        get_deploy_address(&DRIVER_NONCE, &driver_hash)
-    });
-    env.setup_grant_storage_tokens(&driver, CONTRACT_FUNDING);
+    let driver_hash =
+        CodeHash::<SwapDriverClient>::of_mock(&swap_clvr_driver::register_mock_contract(&env));
+    fund_deploy_target(&env, &FACTORY_ADDR, &DRIVER_NONCE, &driver_hash);
 
     let floor = |min_crank_batch: u32| {
         exec(&env, &FACTORY_ADDR, move || {
-            let driver = deploy_contract(&DRIVER_NONCE, &driver_hash);
-            SwapDriverClient::new(&driver)
-                .try_initialize(&ROUTER_ADDR, &ROUTER_ADDR, 256, min_crank_batch)
+            let driver = driver_hash.deploy(&DRIVER_NONCE);
+            // No handler is ever called: the floor is refused first.
+            let handler = Address::from_ref(&ROUTER_ADDR);
+            driver
+                .client()
+                .try_initialize(handler, &ROUTER_ADDR, 256, min_crank_batch)
                 .err()
                 .and_then(|e| e.try_as::<SwapDriverError>())
         })
@@ -423,6 +436,19 @@ fn a_floor_above_the_largest_batch_is_refused() {
 
 fn users() -> [&'static ContractAddress; 3] {
     [&PROVIDER, &ALICE, &MALLORY]
+}
+
+// Grant storage tokens at the address `deployer` will deploy `code` to, so the contract is solvent
+// once it is there, and return that address.
+fn fund_deploy_target<C>(
+    env: &TestEnvironmentHandle,
+    deployer: &ContractAddress,
+    nonce: &DeployNonce,
+    code: &CodeHash<C>,
+) -> Address<C> {
+    let address = exec(env, deployer, || code.deploy_address(nonce));
+    env.setup_grant_storage_tokens(&address, CONTRACT_FUNDING);
+    address
 }
 
 fn exec<T>(

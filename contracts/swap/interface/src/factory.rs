@@ -1,9 +1,10 @@
 //! The factory interface: deploys and wires a whole pool (cf. UniswapV2Factory).
 
 use crate::{
-    Address, Addresses, Amount, ERC20Error, PoolCreated, SwapLibraryError, SwapPairError,
+    Addresses, Amount, ERC20Error, LiquidityToken, PoolCreated, SwapLibraryError, SwapPairError,
     SwapRequestError,
 };
+use crate::{ERC20Client, SwapDriverClient, SwapHandlerClient};
 use core::fmt;
 use thruput_sdk::*;
 
@@ -33,15 +34,17 @@ impl fmt::Display for SwapFactoryError {
 /// The set of contracts the factory creates and wires together for one token pair, returned by
 /// [`SwapFactory::create_pair`].
 #[contract_type]
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq)]
+// `Address` and `CodeHash` implement `Debug` on hosts only, so a guest build does not format them.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Pool {
-    pub liquidity_token: Address,
+    pub liquidity_token: Address<LiquidityToken>,
 
     /// The pool itself: it performs the pair's operations, holds its tokens, and answers for its
     /// state.
-    pub handler: Address,
+    pub handler: Address<SwapHandlerClient>,
 
-    pub driver: Address,
+    pub driver: Address<SwapDriverClient>,
 }
 
 /// What a factory asks for a new pool's contracts, from [`SwapFactory::pool_funding`].
@@ -62,11 +65,12 @@ pub struct PoolFunding {
 
 /// The code hashes of the contracts the factory deploys.
 #[contract_type]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone)]
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct SwapHashes {
-    pub token: SHA256Hash,
-    pub handler: SHA256Hash,
-    pub driver: SHA256Hash,
+    pub token: CodeHash<LiquidityToken>,
+    pub handler: CodeHash<SwapHandlerClient>,
+    pub driver: CodeHash<SwapDriverClient>,
 }
 
 /// A factory that deploys and initializes a pair's contracts, and holds the protocol `fee_to` that
@@ -85,11 +89,16 @@ pub trait SwapFactory {
     /// recipient (`None` disables the fee). `router` is the router that will front this factory's
     /// pools: each driver it creates will accept requests from that address alone. The router must
     /// therefore be deployed, though not yet initialized, before this is called.
-    fn initialize(&mut self, hashes: SwapHashes, fee_to: Option<Address>, router: &Address);
+    fn initialize(
+        &mut self,
+        hashes: SwapHashes,
+        fee_to: Option<ContractAddress>,
+        router: &ContractAddress,
+    );
 
     /// The protocol-fee recipient, consulted by each pair's fee logic.
     #[contract(effect = "readOnly")]
-    fn fee_to(&self) -> Option<Address>;
+    fn fee_to(&self) -> Option<ContractAddress>;
 
     /// What this factory asks for each of a new pool's three contracts.
     ///
@@ -109,18 +118,31 @@ pub trait SwapFactory {
     /// call aborts with [`InsufficientFunding`](SwapFactoryError::InsufficientFunding), leaving
     /// nothing behind; above it but still short, the transaction fails reservation instead and
     /// reports nothing (see that error).
-    fn create_pair(&mut self, token_a: &Address, token_b: &Address, funding: Amount) -> Pool;
+    fn create_pair(
+        &mut self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+        funding: Amount,
+    ) -> Pool;
 
     /// The addresses that [`create_pair`](Self::create_pair) would deploy the pool to for this
     /// token pair, computed deterministically without deploying anything (like a create2
     /// prediction). Useful for pre-funding the contracts on a cost-bearing network, where each must
     /// be solvent before it is initialized. This may also be used for pools that already exist.
     #[contract(effect = "readOnly")]
-    fn pool_addresses(&self, token_a: &Address, token_b: &Address) -> Pool;
+    fn pool_addresses(
+        &self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+    ) -> Pool;
 
     /// The pair created for `token_a`/`token_b`, if any (order-independent).
     #[contract(effect = "readOnly")]
-    fn get_pair(&self, token_a: &Address, token_b: &Address) -> Option<Address>;
+    fn get_pair(
+        &self,
+        token_a: &Address<ERC20Client>,
+        token_b: &Address<ERC20Client>,
+    ) -> Option<Address<SwapHandlerClient>>;
 
     /// The number of pairs created so far.
     #[contract(effect = "readOnly")]

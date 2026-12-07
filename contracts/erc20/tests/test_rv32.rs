@@ -19,7 +19,7 @@ extern crate alloc;
 fn erc20_test_rv32() {
     let contract = thruput_sdk::load_rv32_contract("../../target/thruput/erc20.rv32a");
     let env = thruput_sdk::TestEnvironment::no_cost();
-    let contract_hash = env.setup_create_contract(&contract);
+    let code = thruput_sdk::CodeHash::new(env.setup_create_contract(&contract));
 
-    env::test_erc20_contract(env, &contract_hash);
+    env::test_erc20_contract(env, &code);
 }

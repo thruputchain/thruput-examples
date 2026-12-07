@@ -30,6 +30,6 @@ heapless.workspace = true
 
 [dev-dependencies]
 secret-ballot = { path = ".", features = ["dev"] }
-curve25519-dalek.workspace = true
+curve25519-dalek = { version = "=5.1.0", default-features = false }
 erc20 = { path = "../erc20", features = ["dev"] }
 sha2.workspace = true

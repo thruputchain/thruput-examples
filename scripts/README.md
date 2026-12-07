@@ -25,7 +25,7 @@ Run all commands below from the repository root. Install the toolchain with
 | `bash scripts/build-guest.sh` | Build all guest artifacts | Rust, CLI, `jq`; writes `target/thruput/` |
 | `bash scripts/check-contracts.sh` | Native tests, guest builds/tests, RPC tests, Clippy, rustfmt | Full Rust/CLI/runtime toolchain; starts temporary nodes; expensive compared with one contract test |
 | `bash scripts/integration-tests.sh` | Counter and ERC20 RPC tests | CLI and matching runtime; builds artifacts and uses ephemeral nodes |
-| `bash contracts/counter-live/run.sh` | Beginner Counter Testkit example: deploy, increment, and check | CLI 0.47.0 and its installed runtime; builds Counter and starts a temporary node |
+| `bash contracts/counter-live/run.sh` | Beginner Counter Testkit example: deploy, increment, and check | CLI 0.48.1 and its installed runtime; builds Counter and starts a temporary node |
 | `bash scripts/check-thruput-version.test.sh` | Check CLI minimum-version parsing | Bash only; no node |
 | `bash contracts/swap/test-guest.sh` | Build Swap artifacts and run guest tests | Rust and CLI; no external RPC required |
 
@@ -125,6 +125,7 @@ npm run test:voting
 npm run test:token-launchpad
 npm run test:swap
 npm run test:launchpad-swap
+npm run test:swap-users
 npm run test:airdrop
 npm run test:seed
 npm run test:batching
@@ -146,6 +147,11 @@ search, a swap, liquidity added across a reload, and liquidity removed.
 `test:swap` checks both setup modes, first-pool creation from the public LP
 artifact, liquidity processing, and swap balances on an isolated nonzero-network
 node. It also checks network-pin rejection without replacing existing output.
+`test:swap-users` is a `node:test` scenario on a managed
+[`@thruputchain/testkit`](https://www.npmjs.com/package/@thruputchain/testkit)
+node. Alice provides liquidity and Bob swaps. Carol's swap fails on slippage
+without moving her tokens, and her duplicate pair creation is recorded as a
+failed transaction.
 Seeding checks fresh assets on rerun, balances, reserves, and indexing. Batching
 checks atomic rollback, storage top-ups, and pool operations. Freighter browser
 approval flows require separate acceptance testing.

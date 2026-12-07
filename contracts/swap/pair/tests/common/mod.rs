@@ -18,7 +18,8 @@ pub use stats::*;
 pub use user::*;
 pub use util::*;
 
-pub use swap_pair::{Amount, Amounts, Pair, SwapPairError, from_token, to_token};
+pub use swap_if::{LiquidityToken, SwapFactoryClient};
+pub use swap_pair::{Addresses, Amount, Amounts, Pair, SwapPairError, from_token, to_token};
 pub use thruput_erc20_if::{ERC20Client, ERC20Error};
 pub use thruput_sdk::storage::{Keypath, Node};
 pub use thruput_sdk::*;

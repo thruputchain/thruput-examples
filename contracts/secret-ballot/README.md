@@ -183,9 +183,9 @@ one whose window has passed with shares missing.
   | `cast`, 4 options | 1.38M |
   | `count`, 250 ballots | 34.4M |
   | `finish_count` | 2.07M |
-  | `decrypt`, 4 options | 0.70M |
+  | `decrypt`, 4 options | 0.71M |
   | `publish`, 7 trustees | 1.07M |
-  | `register`, 64 voters | 2.60M |
+  | `register`, 64 voters | 2.61M |
 
   The cap is 1,000M a transaction.
 

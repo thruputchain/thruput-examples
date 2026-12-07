@@ -2,22 +2,24 @@
 
 use core::fmt;
 
-use thruput_erc20_if::{Amount, ERC20Error};
+use thruput_erc20_if::{Amount, ERC20Client, ERC20Error};
 use thruput_erc20_metadata_if::{Name, Symbol};
 use thruput_sdk::*;
 
-use crate::TokenCreated;
+use crate::{StandardTokenClients, TokenCreated};
 
 /// Immutable configuration for one standard token factory deployment.
 #[contract_type]
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq)]
+// `Address` and `CodeHash` implement `Debug` on hosts only, so a guest build does not format them.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct FactoryConfig {
     /// Hash of the only token artifact this factory may deploy.
-    pub token_code_hash: SHA256Hash,
+    pub token_code_hash: CodeHash<StandardTokenClients>,
     /// Native-token amount required at a predicted token address before creation.
     pub required_token_funding: Amount,
     /// Native token contract used for funding and optional fees.
-    pub native_token: ContractAddress,
+    pub native_token: Address<ERC20Client>,
     /// Native-token fee charged to the creator, or zero when creation is free.
     pub creation_fee: Amount,
     /// Immutable fee recipient; required only for a nonzero fee.
@@ -68,11 +70,15 @@ pub trait StandardTokenFactory {
         decimals: Option<u32>,
         initial_holder: &ContractAddress,
         initial_supply: Amount,
-    ) -> ContractAddress;
+    ) -> Address<StandardTokenClients>;
 
     /// Predicts the token address for `creator` and its application nonce.
     #[contract(effect = "readOnly")]
-    fn predict_token(&self, creator: &ContractAddress, nonce: &SHA256Hash) -> ContractAddress;
+    fn predict_token(
+        &self,
+        creator: &ContractAddress,
+        nonce: &SHA256Hash,
+    ) -> Address<StandardTokenClients>;
 
     /// Returns the native-token amount required at a predicted token address.
     #[contract(effect = "readOnly")]

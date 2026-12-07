@@ -24,7 +24,7 @@ pub use pair::{Pair, PoolConfig, from_token, to_token};
 pub(crate) mod reserves;
 
 // The value types and errors the pair shares with the rest of the suite.
-pub use swap_if::{Address, Addresses, Amount, Amounts, ERC20Error, SwapPairError};
+pub use swap_if::{Addresses, Amount, Amounts, ERC20Error, SwapPairError};
 
 pub mod events {
     // Re-export the pair events for the implementation and tests

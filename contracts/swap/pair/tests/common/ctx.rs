@@ -2,25 +2,23 @@ use super::*;
 
 hash_ident! { pub static SOMEBODY: ContractAddress; }
 
-pub type Addresses = [ContractAddress; 2];
-
 // Contract context tracked in swap tests
 #[derive(Copy, Clone)]
 pub struct Ctx {
     pub pair_addr: ContractAddress,
-    pub liquidity_token: ContractAddress,
+    pub liquidity_token: Address<LiquidityToken>,
     pub token_addrs: Addresses,
 }
 
 impl Ctx {
     pub fn token0(&self) -> ERC20Client {
-        ERC20Client::new(&self.token_addrs[0])
+        self.token_addrs[0].client()
     }
     pub fn token1(&self) -> ERC20Client {
-        ERC20Client::new(&self.token_addrs[1])
+        self.token_addrs[1].client()
     }
     pub fn lp(&self) -> ERC20Client {
-        ERC20Client::new(&self.liquidity_token)
+        ERC20Client::at(&self.liquidity_token)
     }
 }
 

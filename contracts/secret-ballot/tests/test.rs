@@ -7,16 +7,20 @@ use secret_ballot::proofs::Ciphertext;
 use secret_ballot::*;
 use std::cell::RefCell;
 use std::panic::AssertUnwindSafe;
-use std::time::Duration;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
-// Blocks are a second apart from START. Voting closes an hour in, and the trustees have a day
+// Blocks are a second apart from the start. Voting closes an hour in, and the trustees have a day
 // from the end of the count.
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
-const CLOSE: u64 = START + 3_600 * SECOND;
-const WINDOW: u64 = 86_400 * SECOND;
+fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
+
+fn closing() -> TimePoint {
+    start() + TimeSpan::from_secs(3_600)
+}
+
+const WINDOW: TimeSpan = TimeSpan::from_secs(86_400);
 
 // What each trustee deposits, and starts with, in the bond token.
 const BOND: i128 = 1_000;
@@ -48,7 +52,7 @@ fn paper(options: usize) -> Paper {
 fn terms(trustees: usize, bond_token: ContractAddress) -> Terms {
     Terms {
         trustees: VecM(names("trustee", trustees).iter().map(|t| addr(t)).collect()),
-        close: CLOSE,
+        close: closing(),
         decrypt_window: WINDOW,
         bond_token,
         bond: BOND,
@@ -122,8 +126,8 @@ impl Fixture {
         for who in trustee_addrs.iter().chain([&admin, &ADDRESS_NATIVE_TOKEN]) {
             env.setup_grant_storage_tokens(who, NATIVE as i64);
         }
-        env.advance_block_at(START.into());
-        env.set_block_time_step(Some(Duration::from_secs(1)));
+        env.advance_block_at(start());
+        env.set_block_time_step(Some(TimeSpan::from_secs(1)));
 
         let code = register_mock_contract(&env);
         let token_code = erc20::register_mock_contract(&env);
@@ -305,7 +309,7 @@ impl Fixture {
 
     // Move to the first block at or after the close.
     fn close(&self) {
-        self.env.advance_block_at(CLOSE.into());
+        self.env.advance_block_at(closing());
     }
 
     // Close the poll, count it, and finish the count, visible from the next block.
@@ -826,7 +830,7 @@ fn a_trustee_who_withholds_its_share_loses_its_bond() {
         BallotError::TooEarly
     );
 
-    f.env.advance_block_at((counted_at + WINDOW).into());
+    f.env.advance_block_at(counted_at + WINDOW);
     let late = f.shares(1);
     assert_eq!(
         f.refused("trustee-1", |c| c.try_decrypt(late).err()),
@@ -866,7 +870,7 @@ fn a_poll_with_every_share_cannot_fail() {
     f.decrypt(0);
     f.decrypt(1);
     let counted_at = f.call("viewer", |c| c.state()).counted_at;
-    f.env.advance_block_at((counted_at + WINDOW).into());
+    f.env.advance_block_at(counted_at + WINDOW);
     assert_eq!(
         f.refused("anyone", |c| c.try_fail().err()),
         BallotError::SharesComplete
@@ -995,7 +999,7 @@ fn the_admin_cannot_change_an_open_poll() {
 #[test]
 fn bad_terms_are_refused() {
     let env = TestEnvironment::no_cost();
-    env.advance_block_at(START.into());
+    env.advance_block_at(start());
     let code = register_mock_contract(&env);
     let mut blank = paper(2);
     blank.options.0[1] = " ".try_into().unwrap();
@@ -1014,14 +1018,14 @@ fn bad_terms_are_refused() {
         (
             paper(2),
             Terms {
-                close: START,
+                close: start(),
                 ..terms(1, addr("token"))
             },
         ),
         (
             paper(2),
             Terms {
-                decrypt_window: 0,
+                decrypt_window: TimeSpan::new(0),
                 ..terms(1, addr("token"))
             },
         ),

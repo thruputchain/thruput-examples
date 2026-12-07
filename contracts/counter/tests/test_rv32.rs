@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use counter::{CounterClient, PingEvent};
 use thruput_sdk::*;
 
-static NONCE: SHA256Hash = thruput_sdk::sha256_static!("COUNTER_RV32_NONCE");
+static NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("COUNTER_RV32_NONCE"));
 
 fn counter_artifact() -> PathBuf {
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -31,13 +31,12 @@ fn counter_artifact() -> PathBuf {
 fn test_counter_rv32() {
     let contract = load_rv32_contract(counter_artifact());
     let env = TestEnvironment::no_cost();
-    let contract_hash = env.setup_create_contract(&contract);
+    let code = CodeHash::<CounterClient>::new(env.setup_create_contract(&contract));
     let call_addr = ContractAddress::named("counter_rv32");
 
     let result = env.transact(|tx| {
         tx.call(&call_addr).run(|| {
-            let addr = deploy_contract(&NONCE, &contract_hash);
-            let client = CounterClient::new(&addr);
+            let client = code.deploy(&NONCE).client();
 
             assert_eq!(client.get(), 0);
             client.initialize(10);
@@ -59,14 +58,13 @@ fn test_counter_rv32() {
 fn test_counter_event_rv32() {
     let contract = load_rv32_contract(counter_artifact());
     let env = TestEnvironment::no_cost();
-    let contract_hash = env.setup_create_contract(&contract);
+    let code = CodeHash::<CounterClient>::new(env.setup_create_contract(&contract));
     let tag = 42u64;
 
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("counter_event_rv32"))
             .run(|| {
-                let addr = deploy_contract(&NONCE, &contract_hash);
-                CounterClient::new(&addr).ping(tag);
+                code.deploy(&NONCE).client().ping(tag);
             })
     });
 

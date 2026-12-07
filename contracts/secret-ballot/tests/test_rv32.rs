@@ -17,10 +17,15 @@ fn artifact() -> PathBuf {
     workspace.join(target).join("thruput/secret_ballot.rv32a")
 }
 
-const SECOND: u64 = 1_000_000_000;
-const START: u64 = 4_000_000_000 * SECOND;
-const CLOSE: u64 = START + 3_600 * SECOND;
-const WINDOW: u64 = 86_400 * SECOND;
+fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
+
+fn closing() -> TimePoint {
+    start() + TimeSpan::from_secs(3_600)
+}
+
+const WINDOW: TimeSpan = TimeSpan::from_secs(86_400);
 const BOND: i128 = 1_000;
 
 // The most gas one transaction may budget, on a network that does not configure it.
@@ -64,7 +69,7 @@ fn the_largest_poll_fits_the_guest() {
     let trustees: Vec<_> = (0..MAX_TRUSTEES)
         .map(|i| ContractAddress::named(&format!("trustee-{i}")))
         .collect();
-    env.advance_block_at(START.into());
+    env.advance_block_at(start());
 
     let options = MAX_OPTIONS as usize;
     let paper = Paper {
@@ -77,7 +82,7 @@ fn the_largest_poll_fits_the_guest() {
     };
     let terms = Terms {
         trustees: VecM(trustees.clone()),
-        close: CLOSE,
+        close: closing(),
         decrypt_window: WINDOW,
         bond_token: admin,
         bond: BOND,
@@ -145,7 +150,7 @@ fn the_largest_poll_fits_the_guest() {
     }
     eprintln!("cast, {options} options: {cast} gas");
     assert!(cast < MAX_TX_GAS);
-    env.advance_block_at(CLOSE.into());
+    env.advance_block_at(closing());
 
     let anyone = ContractAddress::named("anyone");
     let (taken, counted) = metered(&env, &anyone, || client.count(0));

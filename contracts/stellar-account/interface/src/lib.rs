@@ -7,17 +7,21 @@
 #![cfg_attr(not(feature = "dev"), no_std)]
 
 pub use thruput_erc20_if::Amount;
+use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
 pub use thruput_sdk::{ContractAddress, Ed25519PublicKey, SHA256Hash};
 
 /// Immutable configuration for one account factory deployment.
 #[contract_type]
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq)]
+// `Address` and `CodeHash` implement `Debug` on hosts only, so a guest build does not format them.
+#[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct FactoryConfig {
-    /// Hash of the only account artifact this factory may deploy.
-    pub account_code_hash: SHA256Hash,
+    /// Hash of the only account artifact this factory may deploy. The factory calls only its
+    /// one-shot initializer.
+    pub account_code_hash: CodeHash<StellarAccountInitializerClient>,
     /// Native token contract used to check a new account's starting balance.
-    pub native_token: ContractAddress,
+    pub native_token: Address<ERC20Client>,
     /// Native-token amount an account address must hold before it can be created:
     /// Stellar's starting balance, and where hogd's deployment storage charge
     /// lands.
@@ -94,8 +98,8 @@ const DEPLOYMENT_DOMAIN: &str = "thruput-stellar-account-factory-v1";
 
 /// The deployment nonce for `master_key`: a domain-tagged hash, so the same
 /// key under a different factory version lands elsewhere.
-pub fn deployment_nonce(master_key: &Ed25519PublicKey) -> SHA256Hash {
-    (DEPLOYMENT_DOMAIN, master_key).hash()
+pub fn deployment_nonce(master_key: &Ed25519PublicKey) -> DeployNonce {
+    DeployNonce::derive(&(DEPLOYMENT_DOMAIN, master_key))
 }
 
 /// The account address for `master_key` as if `factory` performed the
@@ -103,10 +107,12 @@ pub fn deployment_nonce(master_key: &Ed25519PublicKey) -> SHA256Hash {
 /// host syscall.
 pub fn account_address(
     factory: &ContractAddress,
-    account_code_hash: &SHA256Hash,
+    account_code_hash: &CodeHash<StellarAccountInitializerClient>,
     master_key: &Ed25519PublicKey,
 ) -> ContractAddress {
-    get_deploy_address_for_other(factory, &deployment_nonce(master_key), account_code_hash)
+    account_code_hash
+        .deploy_address_for(factory, &deployment_nonce(master_key))
+        .into_address()
 }
 
 /// [`account_address`] without a host: the same `deployment_nonce`
@@ -117,13 +123,17 @@ pub fn account_address(
 #[cfg(feature = "dev")]
 pub fn account_address_offchain(
     factory: &ContractAddress,
-    account_code_hash: &SHA256Hash,
+    account_code_hash: &CodeHash<StellarAccountInitializerClient>,
     master_key: &Ed25519PublicKey,
 ) -> ContractAddress {
     use sha2::{Digest, Sha256};
     let nonce_preimage = thruput_sdk::xdr::cxs::encode(&(DEPLOYMENT_DOMAIN, master_key))
         .expect("encoding the nonce preimage");
     let nonce: [u8; 32] = Sha256::digest(nonce_preimage).into();
-    thruput_signing::derive_deploy_address(factory, &SHA256Hash::new(nonce), account_code_hash)
-        .expect("encoding the deployment preimage")
+    thruput_signing::derive_deploy_address(
+        factory,
+        &SHA256Hash::new(nonce),
+        account_code_hash.as_hash(),
+    )
+    .expect("encoding the deployment preimage")
 }

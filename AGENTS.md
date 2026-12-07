@@ -18,6 +18,18 @@ production services: do not add hardening that hides the Thruput calls.
   reference for the wallet transaction pattern; Launchpad and Swap copy it in
   `src/transactions/use-wallet-transaction.ts` and `saved-record.ts`. All four
   wallet apps copy `saved-outcome.ts`. Keep those copies identical.
+- App UI is shadcn/ui (`radix-nova`) on Tailwind, with thruput-explorer's
+  theme and component styles. Every app keeps identical copies of
+  `components.json`, `src/theme.css` (the theme),
+  `src/components/app-shell.tsx` and each `src/components/ui/*` file; the
+  wallet apps also copy `src/components/wallet-controls.tsx`. Add components
+  with `npx shadcn@latest add`, then match thruput-explorer's styles: 6px
+  radius, `bg-signal` for yellow fills, outline focus rings, and 36px buttons
+  and 44px inputs. `scripts/shared-files.test.mjs` (part of `npm test`)
+  checks every copy.
+- Every page renders inside `AppShell` and starts with `PageHeader`. Pages do
+  not set their own width or padding. Navigation uses sentence case, and a
+  "Create ..." link goes last; the header actions hold only the wallet button.
 - `apps/*/scripts/`: app setup and generation entrypoints.
 - `scripts/seed/`: shared app-seeding implementation, not a beginner example.
 - `scripts/`: repository-wide builds and checks; read `scripts/README.md`.
@@ -26,7 +38,7 @@ production services: do not add hardening that hides the Thruput calls.
 
 Follow the root README's Setup section. Use npm and the root `package-lock.json`.
 Node must be at least 22.13. Rust is pinned in `rust-toolchain.toml`.
-Use CLI 0.47.0 or newer and let it select its compatible managed runtime.
+Use CLI 0.48.0 or newer and let it select its compatible managed runtime.
 
 Rust crates come from crates.io and `@thruputchain/*` packages from the public
 npm registry; neither needs credentials. Never commit tokens or keys.
