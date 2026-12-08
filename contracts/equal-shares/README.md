@@ -53,13 +53,14 @@ a node or npm:
 cargo test -p equal-shares --locked
 ```
 
-Expected: **26 tests pass**, and 4 RV32 tests are ignored.
+Expected: **28 tests pass**, and 4 RV32 tests are ignored.
 
-[`tests/mes.rs`](tests/mes.rs) (8) checks the method itself. A majority spends
+[`tests/mes.rs`](tests/mes.rs) (10) checks the method itself. A majority spends
 only its share. Projects that two groups both approve are cheapest. A
 supporter who cannot pay the price pays what they have left. What nobody can
-afford is left over. The method also gives the same results as a
-floating-point version, written separately, on 2,000 random rounds.
+afford is left over. A group whose projects cost exactly its share buys them
+all, and with a unit less it buys less. The method also gives the same results
+as a floating-point version, written separately, on 2,000 random rounds.
 
 [`tests/test.rs`](tests/test.rs) (18) runs the round. It starts once, on terms
 it can run. Twenty funders land in one block, and so do thirty voters. Voting
@@ -88,7 +89,7 @@ of ten projects:
 | --- | ---: |
 | Tally: same stake on every ballot, all ten bought | 45.7M |
 | Tally: varied stakes and costs, all ten bought | 45.9M |
-| Tally: costly projects, four bought | 49.2M |
+| Tally: costly projects, four bought | 49.1M |
 | Move a vote to another ballot | 0.13M |
 | `approvals`, which reads every ballot | 39.6M |
 
@@ -144,9 +145,10 @@ a completion step that spends more. This round refunds the rest instead.
 
 [`mes.rs`](src/mes.rs) keeps a ballot's share per unit of stake in fixed point.
 The scale is chosen so that a share fills 127 bits, so every product of a share
-and a stake fits a `U256`. Shares and prices round up, but the scale keeps the
-total error under one unit of the currency. So the projects bought never cost
-more than the budget, and a voter with all the stake can spend all of it.
+and a stake fits a `U256`. Rounding goes the voters' way: a share rounds up,
+and a price rounds down. So rounding never stops a group buying what its share
+pays for exactly. The scale keeps all the rounding under one unit of the
+currency, so the projects bought never cost more than the budget.
 
 A ballot pays the price of each bought project it supports, until it runs out.
 So what it has left depends only on which bought projects it supports. The
@@ -188,7 +190,7 @@ the stakes are counted apart.
 | Moving or taking stake twice | A vote and a withdrawal write the voter's vote exclusively. Two alike from one voter in one block would otherwise both land, and move or pay out other voters' stake. | `two_votes_by_one_voter_in_one_block_conflict`, `two_withdrawals_by_one_voter_in_one_block_conflict` |
 | Paying a project twice | The outcome is written exclusively, so of two tallies in one block, one lands. | `the_tally_runs_once_after_the_close` |
 | A refund twice | A refund takes the funder's whole contribution, and two in one block do not both fit. | `two_refunds_to_one_funder_in_one_block_conflict` |
-| Overspending | Shares and prices round so that the projects bought never cost more than the budget. A budget past 2¹²⁶ is tallied as 2¹²⁶ − 1. | `the_widest_numbers_fit`, the random rounds |
+| Rounding | Shares round up and prices down, so a group buys what its share pays for exactly, and the scale keeps all rounding under a unit, so the projects bought never cost more than the budget. A budget past 2¹²² is tallied as 2¹²² − 1. | `groups_buy_exactly_what_their_shares_pay_for`, `the_widest_numbers_fit` |
 | Storage griefing | A non-refundable item fee in native tokens for each item a caller stores: a funder's first contribution, a voter's first vote and its ballot's counter, and a counter a vote moves to. The founder pays for the round's own items. | `callers_pay_for_what_they_store`, `the_largest_item_fits_the_fee` |
 
 What it does not protect against:

@@ -26,11 +26,12 @@
 //! less what it has paid, `2^-scale` currency units per unit of stake. The scale is chosen so
 //! that a share fills 127 bits, and every product of a share and a stake fits a [`U256`].
 //!
-//! The share rounds up, so that a voter with all the stake can afford all the budget; together
-//! the shares exceed the budget by less than `total / 2^scale`, and the scale is chosen to make
-//! that less than one unit. Prices round up too, so the supporters of a project pay at least its
-//! cost. The costs of the projects bought are whole units, and together they are less than the
-//! budget plus one, so they never exceed it.
+//! Rounding goes the voters' way, so that it never stops a group buying what its share pays for
+//! exactly: a share rounds up, and a price rounds down. Each rounding is less than a unit of fixed
+//! point per unit of stake, so all of them together, on the shares and on at most ten purchases,
+//! come to less than `11 * total / 2^scale` currency units. The scale is at least
+//! `bits(total) + 4`, which makes that less than one unit. The costs of the projects bought are
+//! whole units, and together they are less than the budget plus one, so they never exceed it.
 //!
 //! A ballot pays the price of each project it supports that is bought, and once it has paid all
 //! it had it pays nothing more. So what it has left depends only on which of the bought projects
@@ -56,6 +57,10 @@ pub const MAX_PROJECTS: usize = 10;
 
 /// How many ballots there can be: every set of projects.
 pub const BALLOTS: usize = 1 << MAX_PROJECTS;
+
+// The rounding a tally does is under `(MAX_PROJECTS + 1) * total / 2^scale`, and the scale is at
+// least `bits(total) + 4`: under a unit, while there are at most 15 projects.
+const _: () = assert!(MAX_PROJECTS + 1 < 1 << 4);
 
 // Projects in the low half of a ballot's bits, and how many sets of them there are; the same for
 // the high half.
@@ -89,7 +94,7 @@ impl Selection {
 /// Run the Method of Equal Shares.
 ///
 /// `costs[j]` is what project `j` costs, and `stakes[b]` the stake behind ballot `b`, so `stakes`
-/// has `2^costs.len()` entries. A budget of `2^126` or more is taken as `2^126 - 1`, which can
+/// has `2^costs.len()` entries. A budget of `2^122` or more is taken as `2^122 - 1`, which can
 /// only spend less. If the stakes add up to `2^127` or more, they are halved together until they
 /// do not, which keeps their proportions to within a unit.
 ///
@@ -98,7 +103,7 @@ impl Selection {
 pub fn equal_shares(budget: u128, costs: &[u128], stakes: &[u128]) -> Selection {
     let projects = costs.len();
     assert!(projects <= MAX_PROJECTS && stakes.len() == 1 << projects);
-    let budget = budget.min((1 << 126) - 1);
+    let budget = budget.min((1 << 122) - 1);
 
     let total = stakes
         .iter()
@@ -112,10 +117,10 @@ pub fn equal_shares(budget: u128, costs: &[u128], stakes: &[u128]) -> Selection 
     }
 
     // Everyone's share of the budget per unit of stake, `budget / total` rounded up, with `scale`
-    // fractional bits. The budget is below 2^126, so the scale is at least `bits(total)`, and the
-    // shares' excess `total / 2^scale` is below a unit. `budget * 2^scale` is below
-    // `2^(126 + bits(total))`, so the share is at most 2^127, and any share times any stake is
-    // below 2^254.
+    // fractional bits. The budget is below 2^122, so the scale is at least `bits(total) + 4`, and
+    // the rounding, under `(MAX_PROJECTS + 1) * total / 2^scale`, is below a unit. `budget *
+    // 2^scale` is below `2^(126 + bits(total))`, so the share is at most 2^127, and any share times
+    // any stake is below 2^254.
     let scale = 126 + bits(total) - bits(budget);
     let share = u128::try_from((U256::from(budget) << scale).ceil_div(U256::from(total)))
         .expect("a share is at most 2^127");
@@ -238,7 +243,9 @@ impl Ledger<'_> {
         for ballot in supporters() {
             let (left, stake) = (self.left(ballot), self.stake(ballot));
             if owed <= U256::widening_mul_u128(left, rest) {
-                let price = owed.ceil_div(U256::from(rest));
+                // Rounded down: the supporters pay less than the cost by under a unit of fixed
+                // point per unit of stake, which the scale leaves room for.
+                let price = owed / U256::from(rest);
                 return Some((u128::try_from(price).expect("within a share"), support));
             }
             // More than `left * stake`, since `rest` includes `stake`.

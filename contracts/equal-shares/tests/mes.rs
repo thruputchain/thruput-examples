@@ -154,15 +154,85 @@ fn nothing_to_spend_or_nobody_to_spend_it_buys_nothing() {
     );
 }
 
+/////////////////////// Exact budgets /////////////////////////////////////////////////////////////
+
+// A voter with all the stake approves two projects that cost exactly the budget between them, and
+// buys both. Rounding the first price up would have left them two units of fixed point short of
+// the second.
+#[test]
+fn a_budget_spent_exactly_buys_everything() {
+    let selection = equal_shares(3, &[1, 2], &stakes(2, &[(ballot(&[0, 1]), 3)]));
+    assert_eq!(selection.order(), &[0, 1]);
+    assert_eq!(selection.spent, 3);
+}
+
+// Split `total` into `projects` random costs of at least a unit each, onto `costs`.
+fn split(rng: &mut Rng, total: u128, projects: usize, costs: &mut Vec<u128>) {
+    let mut left = total;
+    for after in (0..projects as u128).rev() {
+        // Leave a unit for each project after this one.
+        let cost = if after == 0 {
+            left
+        } else {
+            1 + (left - after - 1) * u128::from(rng.below(1_000)) / 1_000
+        };
+        costs.push(cost);
+        left -= cost;
+    }
+}
+
+// Two groups, each approving projects that cost exactly its share: every project is bought, and the
+// budget is spent to the unit. A unit less, and something is left unbought: rounding never spends
+// more than the budget. Five hundred random rounds, with stakes and costs up to a billion times a
+// billion.
+#[test]
+fn groups_buy_exactly_what_their_shares_pay_for() {
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut rounds = vec![];
+    for _ in 0..500 {
+        let unit = 1 + u128::from(rng.below(1_000_000_000));
+        let (a, b) = (1 + rng.below(1_000) as u128, 1 + rng.below(1_000) as u128);
+        // Group A's projects cost its share between them, and group B's its share.
+        let mut costs = vec![];
+        let (for_a, for_b) = (1 + rng.below(5) as usize, 1 + rng.below(5) as usize);
+        split(&mut rng, unit * a * 1_000_000_000, for_a, &mut costs);
+        split(&mut rng, unit * b * 1_000_000_000, for_b, &mut costs);
+        let ballots = 1 << costs.len();
+        let mut stakes = vec![0u128; ballots];
+        stakes[(1 << for_a) - 1] = a * unit;
+        stakes[ballots - (1 << for_a)] = b * unit;
+        let budget: u128 = costs.iter().sum();
+        rounds.push((budget, costs.clone(), stakes.clone()));
+        rounds.push((budget - 1, costs, stakes));
+    }
+    let selections = within({
+        let rounds = rounds.clone();
+        move || {
+            let tally = |(budget, costs, stakes): &(u128, Vec<u128>, Vec<u128>)| {
+                mes::equal_shares(*budget, costs, stakes)
+            };
+            rounds.iter().map(tally).collect::<Vec<_>>()
+        }
+    });
+    for (pair, selections) in rounds.chunks(2).zip(selections.chunks(2)) {
+        let ((budget, costs, _), [exact, short]) = (&pair[0], selections) else {
+            unreachable!("rounds come in pairs");
+        };
+        assert_eq!(exact.count, costs.len(), "costs {costs:?}");
+        assert_eq!(exact.spent, *budget);
+        assert!(short.count < costs.len() && short.spent < *budget);
+    }
+}
+
 /////////////////////// The extremes //////////////////////////////////////////////////////////////
 
 // Every ballot has stake, every project is bought, and the arithmetic is at its widest: a budget
-// just under 2^126, and stakes that add up past 2^127, which the method halves.
+// just under 2^122, and stakes that add up past 2^127, which the method halves.
 #[test]
 fn the_widest_numbers_fit() {
-    let costs = [1u128 << 122; MAX_PROJECTS];
+    let costs = [1u128 << 118; MAX_PROJECTS];
     let stakes = vec![u128::MAX >> 1; BALLOTS];
-    let budget = (1 << 126) - 1;
+    let budget = (1 << 122) - 1;
     let selection = equal_shares(budget, &costs, &stakes);
     assert!(selection.spent <= budget);
     assert_eq!(selection.count, MAX_PROJECTS);
@@ -178,7 +248,7 @@ fn the_widest_numbers_fit() {
         assert_eq!(selection.order(), &[0]);
     }
 
-    // A budget past 2^126 spends as one just under it.
+    // A budget past 2^122 spends as one just under it.
     let selection = equal_shares(u128::MAX >> 1, &[budget, 1], &[0, 1, 1, 0]);
     assert_eq!(selection.order(), &[1]);
 }
