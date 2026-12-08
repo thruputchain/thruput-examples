@@ -31,7 +31,6 @@ canary = { path = "../canary" }
 canary-account = { path = ".", features = ["dev"] }
 erc20 = { path = "../../erc20", features = ["dev"] }
 ed25519-dalek.workspace = true
-sha2.workspace = true
 thruput-domain-separator = { workspace = true, features = ["std"] }
 thruput-signing.workspace = true
 thruput-xdr.workspace = true

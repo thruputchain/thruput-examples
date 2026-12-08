@@ -40,9 +40,6 @@ swap-driver = { path = "../driver", features = ["dev"] }
 swap-router = { path = "../router", features = ["dev"] }
 erc20 = { path = "../../erc20", features = ["dev"] }
 thruput-erc20-if = { workspace = true }
-# Registering the native token at its precompiled address, which the
-# factory spends the pool's funding from.
-thruput-xdr = { workspace = true }
 
 [lints]
 clippy.result_large_err = "allow"

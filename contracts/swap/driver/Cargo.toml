@@ -25,9 +25,6 @@ bench = false
 [dependencies]
 thruput-sdk = { workspace = true }
 thruput-erc20-if = { workspace = true }
-uint = { version = "0.10.0", default-features = false }
-heapless = { workspace = true }
-thiserror = { workspace = true }
 batch-driver = { path = "../batch-driver" }
 swap-if = { path = "../interface" }
 swap-pair = { path = "../pair" }
