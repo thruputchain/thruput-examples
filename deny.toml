@@ -7,7 +7,14 @@
 all-features = true
 
 [advisories]
-ignore = []
+# `bulletproofs` 5.0.0, the latest release, is a dev-dependency of the
+# commitments/payment-change example only: its tests make range proofs with
+# it, and no contract or app runs it. It pulls in both crates below, and no
+# release fixes them yet.
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3, through bulletproofs in one example's tests; the AVX-512 bug needs an attacker-chosen point" },
+    { id = "RUSTSEC-2026-0283", reason = "clear_on_drop is unmaintained, through bulletproofs in one example's tests" },
+]
 # Informational advisories (unsound, unmaintained) default to workspace-direct
 # dependencies only.
 unsound = "all"
