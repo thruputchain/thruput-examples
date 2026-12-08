@@ -7,7 +7,7 @@ static CONTRACT_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static
 /// Helper: register both trait implementations on a single contract.
 fn setup() -> (
     TestEnvironmentHandle,
-    CodeHash<(AdderClient, MultiplierClient)>,
+    ContractHash<(AdderClient, MultiplierClient)>,
 ) {
     let env = TestEnvironment::no_cost();
     let contract = {
@@ -16,7 +16,7 @@ fn setup() -> (
             .register(<MathContract as Multiplier>::__mock);
         c.as_contract()
     };
-    let code = CodeHash::new(env.setup_create_contract(&contract));
+    let code = ContractHash::new(env.setup_create_contract(&contract));
     (env, code)
 }
 

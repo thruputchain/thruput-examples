@@ -15,7 +15,7 @@ For a simple counter app with a browser wallet, run
 ## Local setup
 
 Complete [root setup](../../README.md#setup) and run `npm ci` from the root. Use
-CLI 0.48.0 or newer with its compatible managed runtime.
+CLI 0.49.0 or newer with its compatible managed runtime.
 In a separate terminal:
 
 ```sh
@@ -148,7 +148,7 @@ Root `npm run test:counter` checks an isolated node and real browser input after
 the artifact and app are built. See
 [checks and prerequisites](../../scripts/README.md#checks).
 
-`test:setup:integration` needs Linux and CLI 0.48.0 or newer, and uses
+`test:setup:integration` needs Linux and CLI 0.49.0 or newer, and uses
 `thruput` from `PATH`. Run `generate:contracts` first. It tests local and devnet setup modes against an
 isolated local node, and preserves an existing environment on failure. When a
 deployment's send response is lost, setup observes it without another

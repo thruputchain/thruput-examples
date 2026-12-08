@@ -1,6 +1,6 @@
 use serde_json::Value;
 use standard_token_factory_if::{deployment_nonce, predicted_token};
-use thruput_sdk::{CodeHash, ContractAddress, Named, SHA256Hash, TestEnvironment};
+use thruput_sdk::{ContractAddress, ContractHash, Named, SHA256Hash, TestEnvironment};
 
 fn parse_32(value: &str) -> [u8; 32] {
     hex::decode(value)
@@ -28,7 +28,7 @@ fn deterministic_vectors_match_language_neutral_fixture() {
         let factory = ContractAddress::from(parse_32(vector["factory"].as_str().unwrap()));
         let creator = ContractAddress::from(parse_32(vector["creator"].as_str().unwrap()));
         let nonce = SHA256Hash::from(parse_32(vector["application_nonce"].as_str().unwrap()));
-        let token_hash = CodeHash::new(SHA256Hash::from(parse_32(
+        let token_hash = ContractHash::new(SHA256Hash::from(parse_32(
             vector["token_hash"].as_str().unwrap(),
         )));
         let expected_nonce = parse_32(vector["deployment_nonce"].as_str().unwrap());
@@ -89,13 +89,13 @@ fn different_token_hashes_derive_different_children() {
                     &factory,
                     &creator,
                     &nonce,
-                    &CodeHash::new(SHA256Hash::from([0xcc; 32]))
+                    &ContractHash::new(SHA256Hash::from([0xcc; 32]))
                 ),
                 predicted_token(
                     &factory,
                     &creator,
                     &nonce,
-                    &CodeHash::new(SHA256Hash::from([0xdd; 32]))
+                    &ContractHash::new(SHA256Hash::from([0xdd; 32]))
                 )
             );
         })

@@ -22,7 +22,7 @@ project: the factory and the standard token it deploys.
 ## Local setup
 
 Complete [root setup](../../README.md#setup), including `npm ci`, and use CLI
-0.48.0 or newer. Start `thruput node --port 9545 --json` in another terminal.
+0.49.0 or newer. Start `thruput node --port 9545 --json` in another terminal.
 Then:
 
 ```sh
@@ -151,7 +151,7 @@ needs, `/healthz` reports it.
 
 Run `typecheck`, `test`, or `build` with `--workspace apps/token-launchpad`.
 Run `npm run test:setup:integration --workspace apps/token-launchpad` after
-`generate:contracts`. It needs Linux and uses `thruput` (CLI 0.48.0 or newer)
+`generate:contracts`. It needs Linux and uses `thruput` (CLI 0.49.0 or newer)
 from `PATH`. It checks the setup report on a real node, then loses every send
 response: setup observes each transaction without another submission, and
 reconciliation finds the same transactions.

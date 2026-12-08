@@ -31,7 +31,6 @@ use thruput_json_rpc_client::DecodedResponse;
 use thruput_json_rpc_client::types::requests::EmptyRequest;
 use thruput_sdk::types::transaction::Uniquifier;
 use thruput_sdk::types::{Ed25519PublicKey, Ed25519Signature};
-use thruput_sdk::xdr::BytesM;
 use thruput_signed_op_if::Operation;
 use thruput_testkit::xdr::types::ContractAddress;
 use thruput_testkit::{
@@ -118,7 +117,7 @@ fn sign_request(
     nonce: u64,
     expiry: i64,
     body: &WalletRequest,
-) -> (Operation, Ed25519Signature) {
+) -> (Operation<WalletRequest>, Ed25519Signature) {
     let key = SigningKey::from_bytes(&ALICE_SEED);
     let expiry = thruput_sdk::BlockHeight::from(expiry);
     let preimage = SignedOpPreimage {
@@ -136,7 +135,7 @@ fn sign_request(
     let op = Operation {
         block_expiry_height: expiry,
         nonce,
-        body: BytesM(thruput_sdk::xdr::cxs::encode(body).expect("encoding the body")),
+        body: thruput_sdk::Encoded::new(body).expect("encoding the body"),
     };
     (op, Ed25519Signature::from(key.sign(&preimage).to_bytes()))
 }

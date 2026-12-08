@@ -395,7 +395,7 @@ const STARTING_BALANCE: i128 = 300;
 /// `setup_with_hash()`; the account package is registered only there.
 fn setup_factory(
     env: &TestEnvironmentHandle,
-    account_hash: CodeHash<stellar_account_factory::StellarAccountInitializerClient>,
+    account_hash: ContractHash<stellar_account_factory::StellarAccountInitializerClient>,
 ) {
     stellar_account_factory::register_mock_contract(env).deploy_contract_to(&FACTORY);
     env.transact(|tx| {

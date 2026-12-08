@@ -174,10 +174,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("voting"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("voting::implementation"),
-              declared: __gh_s("VotingError"),
+              name: {
+                crate_name: __gh_s("voting"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("voting::implementation"),
+                declared: __gh_s("VotingError"),
+              },
+              args: [],
             },
           },
         },
@@ -230,10 +233,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("voting"),
-                  major: __gh_s("0.1"),
-                  module_path: __gh_s("voting::implementation"),
-                  declared: __gh_s("Definition"),
+                  name: {
+                    crate_name: __gh_s("voting"),
+                    major: __gh_s("0.1"),
+                    module_path: __gh_s("voting::implementation"),
+                    declared: __gh_s("Definition"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -253,10 +259,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("voting"),
-                  major: __gh_s("0.1"),
-                  module_path: __gh_s("voting::implementation"),
-                  declared: __gh_s("Definition"),
+                  name: {
+                    crate_name: __gh_s("voting"),
+                    major: __gh_s("0.1"),
+                    module_path: __gh_s("voting::implementation"),
+                    declared: __gh_s("Definition"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -275,10 +284,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("voting"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("voting::implementation"),
-              declared: __gh_s("PollHeader"),
+              name: {
+                crate_name: __gh_s("voting"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("voting::implementation"),
+                declared: __gh_s("PollHeader"),
+              },
+              args: [],
             },
           },
           effect: null,
@@ -298,10 +310,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("voting"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("voting::implementation"),
-              declared: __gh_s("Question"),
+              name: {
+                crate_name: __gh_s("voting"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("voting::implementation"),
+                declared: __gh_s("Question"),
+              },
+              args: [],
             },
           },
           effect: null,
@@ -379,6 +394,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("voting::implementation"),
           declared: __gh_s("Definition"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("title"),
@@ -396,10 +412,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 element: {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("voting"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("voting::implementation"),
-                    declared: __gh_s("Question"),
+                    name: {
+                      crate_name: __gh_s("voting"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("voting::implementation"),
+                      declared: __gh_s("Question"),
+                    },
+                    args: [],
                   },
                 },
                 max_len: 8n,
@@ -418,6 +437,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("voting::implementation"),
           declared: __gh_s("PollHeader"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("admin"),
@@ -428,10 +448,13 @@ export const spec: __gh_client_contract.ContractSpec = {
             ty: {
               v: __gh_contract_spec.ContractTypeKind.Named,
               named: {
-                crate_name: __gh_s("voting"),
-                major: __gh_s("0.1"),
-                module_path: __gh_s("voting::implementation"),
-                declared: __gh_s("Status"),
+                name: {
+                  crate_name: __gh_s("voting"),
+                  major: __gh_s("0.1"),
+                  module_path: __gh_s("voting::implementation"),
+                  declared: __gh_s("Status"),
+                },
+                args: [],
               },
             },
           },
@@ -459,6 +482,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("voting::implementation"),
           declared: __gh_s("Question"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("title"),

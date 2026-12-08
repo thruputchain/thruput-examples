@@ -160,7 +160,7 @@ test(
           // The handler's slippage check throws SwapRequestError.
           const requestErrorSelector = handlerSpec.interfaces[0]!.throws.find(
             ({ ty }) =>
-              "named" in ty && ty.named?.declared === "SwapRequestError",
+              "named" in ty && ty.named?.name.declared === "SwapRequestError",
           )!.selector;
           // Swaps take input tokens from the user when the driver processes them.
           const approve = (token: ContractAddress, amount: bigint) =>

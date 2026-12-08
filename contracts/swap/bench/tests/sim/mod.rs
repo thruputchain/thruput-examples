@@ -3,7 +3,7 @@
 use swap_factory::POOL_FUNDING;
 use swap_if::{ERC20Client, Pool, SwapHashes};
 use thruput_erc20_if::{Amount, Difference};
-use thruput_sdk::CodeHash;
+use thruput_sdk::ContractHash;
 use thruput_testkit::xdr::types::ContractAddress;
 use thruput_testkit::{AgentContext, Caller, DeployOptions, Result, xdrs};
 
@@ -137,9 +137,9 @@ pub async fn deploy_and_init(
     let factory = SwapFactoryRemote::new(ctx.caller().clone(), &factory);
     let router = SwapRouterRemote::new(ctx.caller().clone(), &router);
     let hashes = SwapHashes {
-        token: CodeHash::new(ctx.contract_hash("erc20")?),
-        handler: CodeHash::new(ctx.contract_hash("swap_handler")?),
-        driver: CodeHash::new(ctx.contract_hash("swap_driver")?),
+        token: ContractHash::new(ctx.contract_hash("erc20")?),
+        handler: ContractHash::new(ctx.contract_hash("swap_handler")?),
+        driver: ContractHash::new(ctx.contract_hash("swap_driver")?),
     };
     factory
         .initialize(hashes, fee_to, &router.address())

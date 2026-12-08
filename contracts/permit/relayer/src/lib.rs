@@ -58,16 +58,19 @@ impl PermitRelayer {
     pub fn relay(
         wallet: &Address<SignedOpClient>,
         token: &Address<ERC20PermitClient>,
-        op: Operation,
+        op: Operation<WalletRequest>,
         signature: &Ed25519Signature,
     ) {
         // The body says which grant the wallet will mint. Reading it here
         // decides nothing about authorization: the wallet still verifies the
         // signature over these same bytes before minting anything.
-        let request: WalletRequest = thruput_sdk::xdr::cxs::decode(op.body.0.as_slice())
-            .or_throw(RelayError::NotAWalletRequest);
+        let request = op.body.decode().or_throw(RelayError::NotAWalletRequest);
 
-        let minted = wallet.client().execute_signed_op(op, signature);
+        // The wallet's client is the generic signed-op one, which takes the
+        // body as opaque bytes: the same bytes the owner signed.
+        let minted = wallet
+            .client()
+            .execute_signed_op(op.into_opaque(), signature);
         let token = token.client();
         match request {
             WalletRequest::Permit(_) => {

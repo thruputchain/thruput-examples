@@ -33,10 +33,10 @@ fn assert_fee_events(result: &TransactResult, setup: &Setup) {
 #[test]
 fn fee_configuration_rejects_missing_or_zero_treasury() {
     let env = TestEnvironment::no_cost();
-    let factory_hash = CodeHash::<StandardTokenFactoryClient>::of_mock(
+    let factory_hash = ContractHash::<StandardTokenFactoryClient>::of_mock(
         &standard_token_factory::register_mock_contract(&env),
     );
-    let token_hash = CodeHash::new(SHA256Hash::new([0xa1; 32]));
+    let token_hash = ContractHash::new(SHA256Hash::new([0xa1; 32]));
     let native_token = ContractAddress::new([0xa2; 32]).into();
 
     for index in 0..4 {

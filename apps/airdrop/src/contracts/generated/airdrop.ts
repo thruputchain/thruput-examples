@@ -105,10 +105,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("airdrop"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("airdrop::implementation"),
-              declared: __gh_s("AirdropError"),
+              name: {
+                crate_name: __gh_s("airdrop"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("airdrop::implementation"),
+                declared: __gh_s("AirdropError"),
+              },
+              args: [],
             },
           },
         },
@@ -126,10 +129,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("airdrop"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("airdrop::implementation"),
-              declared: __gh_s("Configuration"),
+              name: {
+                crate_name: __gh_s("airdrop"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("airdrop::implementation"),
+                declared: __gh_s("Configuration"),
+              },
+              args: [],
             },
           },
           effect: null,
@@ -167,10 +173,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                   element: {
                     v: __gh_contract_spec.ContractTypeKind.Named,
                     named: {
-                      crate_name: __gh_s("airdrop"),
-                      major: __gh_s("0.1"),
-                      module_path: __gh_s("airdrop::implementation"),
-                      declared: __gh_s("Reward"),
+                      name: {
+                        crate_name: __gh_s("airdrop"),
+                        major: __gh_s("0.1"),
+                        module_path: __gh_s("airdrop::implementation"),
+                        declared: __gh_s("Reward"),
+                      },
+                      args: [],
                     },
                   },
                   max_len: 16n,
@@ -222,6 +231,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("airdrop::implementation"),
           declared: __gh_s("Configuration"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("rewards"),
@@ -231,10 +241,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 element: {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("airdrop"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("airdrop::implementation"),
-                    declared: __gh_s("Reward"),
+                    name: {
+                      crate_name: __gh_s("airdrop"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("airdrop::implementation"),
+                      declared: __gh_s("Reward"),
+                    },
+                    args: [],
                   },
                 },
                 max_len: 16n,
@@ -257,6 +270,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("airdrop::implementation"),
           declared: __gh_s("Reward"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("token"),

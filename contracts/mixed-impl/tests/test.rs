@@ -11,11 +11,11 @@ static CONTRACT_NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static
 /// impl and the trait impl.
 fn setup() -> (
     TestEnvironmentHandle,
-    CodeHash<(VaultClient, ResettableClient)>,
+    ContractHash<(VaultClient, ResettableClient)>,
 ) {
     let env = TestEnvironment::no_cost();
     let contract = mixed_impl::register_mock_contract(&env);
-    let code = CodeHash::of_mock(&contract);
+    let code = ContractHash::of_mock(&contract);
     (env, code)
 }
 

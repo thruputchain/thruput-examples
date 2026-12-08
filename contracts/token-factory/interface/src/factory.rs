@@ -11,11 +11,11 @@ use crate::{StandardTokenClients, TokenCreated};
 /// Immutable configuration for one standard token factory deployment.
 #[contract_type]
 #[derive(Copy, Clone, PartialEq, Eq)]
-// `Address` and `CodeHash` implement `Debug` on hosts only, so a guest build does not format them.
+// `Address` and `ContractHash` implement `Debug` on hosts only, so a guest build does not format them.
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct FactoryConfig {
     /// Hash of the only token artifact this factory may deploy.
-    pub token_code_hash: CodeHash<StandardTokenClients>,
+    pub token_code_hash: ContractHash<StandardTokenClients>,
     /// Native-token amount required at a predicted token address before creation.
     pub required_token_funding: Amount,
     /// Native token contract used for funding and optional fees.

@@ -1,8 +1,8 @@
-// Generated from erc20.spec.xdr - ERC20 interface v0.1.79
-// Generated from erc20.spec.xdr - ERC20Burn interface v0.1.79
-// Generated from erc20.spec.xdr - ERC20Clawback interface v0.1.79
-// Generated from erc20.spec.xdr - ERC20Metadata interface v0.1.79
-// Generated from erc20.spec.xdr - ERC20Permit interface v0.1.79
+// Generated from erc20.spec.xdr - ERC20 interface v0.1.83
+// Generated from erc20.spec.xdr - ERC20Burn interface v0.1.83
+// Generated from erc20.spec.xdr - ERC20Clawback interface v0.1.83
+// Generated from erc20.spec.xdr - ERC20Metadata interface v0.1.83
+// Generated from erc20.spec.xdr - ERC20Permit interface v0.1.83
 // DO NOT EDIT. Re-run codegen to update.
 
 import * as __gh_protocol from "@thruputchain/protocol";
@@ -398,17 +398,20 @@ export const spec: __gh_client_contract.ContractSpec = {
   interfaces: [
     {
       name: __gh_s("ERC20"),
-      vers: __gh_s("0.1.79"),
+      vers: __gh_s("0.1.83"),
       throws: [
         {
           selector: 0xf63c8b1f5e7e2fe0n,
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -548,17 +551,20 @@ export const spec: __gh_client_contract.ContractSpec = {
     },
     {
       name: __gh_s("ERC20Burn"),
-      vers: __gh_s("0.1.79"),
+      vers: __gh_s("0.1.83"),
       throws: [
         {
           selector: 0x1c4de7b2473e7555n,
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-controls-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_controls_if::error"),
-              declared: __gh_s("ERC20ControlsError"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-controls-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_controls_if::error"),
+                declared: __gh_s("ERC20ControlsError"),
+              },
+              args: [],
             },
           },
         },
@@ -567,10 +573,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -606,17 +615,20 @@ export const spec: __gh_client_contract.ContractSpec = {
     },
     {
       name: __gh_s("ERC20Clawback"),
-      vers: __gh_s("0.1.79"),
+      vers: __gh_s("0.1.83"),
       throws: [
         {
           selector: 0x1c4de7b2473e7555n,
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-controls-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_controls_if::error"),
-              declared: __gh_s("ERC20ControlsError"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-controls-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_controls_if::error"),
+                declared: __gh_s("ERC20ControlsError"),
+              },
+              args: [],
             },
           },
         },
@@ -625,10 +637,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -653,7 +668,7 @@ export const spec: __gh_client_contract.ContractSpec = {
     },
     {
       name: __gh_s("ERC20Metadata"),
-      vers: __gh_s("0.1.79"),
+      vers: __gh_s("0.1.83"),
       throws: [],
       methods: [
         {
@@ -719,17 +734,20 @@ export const spec: __gh_client_contract.ContractSpec = {
     },
     {
       name: __gh_s("ERC20Permit"),
-      vers: __gh_s("0.1.79"),
+      vers: __gh_s("0.1.83"),
       throws: [
         {
           selector: 0x1aaf2b9becb7ddc4n,
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-permit-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_permit_if::error"),
-              declared: __gh_s("ERC20PermitError"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-permit-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_permit_if::error"),
+                declared: __gh_s("ERC20PermitError"),
+              },
+              args: [],
             },
           },
         },
@@ -738,10 +756,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -754,15 +775,16 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("grant"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: {
-                    v: __gh_contract_spec.ContractTypeKind.Named,
-                    named: {
+                signed_token_payload: {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
                       crate_name: __gh_s("thruput-erc20-permit-if"),
                       major: __gh_s("0.1"),
                       module_path: __gh_s("thruput_erc20_permit_if"),
                       declared: __gh_s("DeleteAllowanceGrant"),
                     },
+                    args: [],
                   },
                 },
               },
@@ -778,15 +800,16 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("grant"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: {
-                    v: __gh_contract_spec.ContractTypeKind.Named,
-                    named: {
+                signed_token_payload: {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
                       crate_name: __gh_s("thruput-erc20-permit-if"),
                       major: __gh_s("0.1"),
                       module_path: __gh_s("thruput_erc20_permit_if"),
                       declared: __gh_s("PermitGrant"),
                     },
+                    args: [],
                   },
                 },
               },
@@ -802,15 +825,16 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("grant"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.SignedToken,
-                signed_token_preimage: {
-                  preimage_type: {
-                    v: __gh_contract_spec.ContractTypeKind.Named,
-                    named: {
+                signed_token_payload: {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
                       crate_name: __gh_s("thruput-erc20-permit-if"),
                       major: __gh_s("0.1"),
                       module_path: __gh_s("thruput_erc20_permit_if"),
                       declared: __gh_s("PermitGrant"),
                     },
+                    args: [],
                   },
                 },
               },
@@ -877,6 +901,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("thruput_erc20_permit_if"),
           declared: __gh_s("DeleteAllowanceGrant"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("spender"),
@@ -894,6 +919,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("thruput_erc20_permit_if"),
           declared: __gh_s("PermitGrant"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("spender"),
@@ -1101,7 +1127,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "adjust_allowance",
       publicName: "adjustAllowance",
       entrypoint: __gh_entrypoints.ERC20.v0_1.adjustAllowance,
@@ -1135,7 +1161,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "allowance",
       publicName: "allowance",
       entrypoint: __gh_entrypoints.ERC20.v0_1.allowance,
@@ -1169,7 +1195,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "delete_allowance",
       publicName: "deleteAllowance",
       entrypoint: __gh_entrypoints.ERC20.v0_1.deleteAllowance,
@@ -1198,7 +1224,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "delete_balance",
       publicName: "deleteBalance",
       entrypoint: __gh_entrypoints.ERC20.v0_1.deleteBalance,
@@ -1221,7 +1247,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "get_balance",
       publicName: "getBalance",
       entrypoint: __gh_entrypoints.ERC20.v0_1.getBalance,
@@ -1244,7 +1270,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "get_balance_of",
       publicName: "getBalanceOf",
       entrypoint: __gh_entrypoints.ERC20.v0_1.getBalanceOf,
@@ -1273,7 +1299,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "initialize",
       publicName: "initialize",
       entrypoint: __gh_entrypoints.ERC20.v0_1.initialize,
@@ -1302,7 +1328,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "mint",
       publicName: "mint",
       entrypoint: __gh_entrypoints.ERC20.v0_1.mint,
@@ -1336,7 +1362,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "total_supply",
       publicName: "totalSupply",
       entrypoint: __gh_entrypoints.ERC20.v0_1.totalSupply,
@@ -1359,7 +1385,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "transfer",
       publicName: "transfer",
       entrypoint: __gh_entrypoints.ERC20.v0_1.transfer,
@@ -1393,7 +1419,7 @@ export const ERC20 = {
       ERC20.v0_1.DeclaredException
     >({
       interfaceName: "ERC20",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "transfer_from",
       publicName: "transferFrom",
       entrypoint: __gh_entrypoints.ERC20.v0_1.transferFrom,
@@ -1436,7 +1462,7 @@ export const ERC20Burn = {
       ERC20Burn.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Burn",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "burn",
       publicName: "burn",
       entrypoint: __gh_entrypoints.ERC20Burn.v0_1.burn,
@@ -1469,7 +1495,7 @@ export const ERC20Burn = {
       ERC20Burn.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Burn",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "burn_from",
       publicName: "burnFrom",
       entrypoint: __gh_entrypoints.ERC20Burn.v0_1.burnFrom,
@@ -1512,7 +1538,7 @@ export const ERC20Clawback = {
       ERC20Clawback.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Clawback",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "clawback",
       publicName: "clawback",
       entrypoint: __gh_entrypoints.ERC20Clawback.v0_1.clawback,
@@ -1555,7 +1581,7 @@ export const ERC20Metadata = {
       ERC20Metadata.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Metadata",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "decimals",
       publicName: "decimals",
       entrypoint: __gh_entrypoints.ERC20Metadata.v0_1.decimals,
@@ -1571,7 +1597,7 @@ export const ERC20Metadata = {
       ERC20Metadata.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Metadata",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "initialize",
       publicName: "initialize",
       entrypoint: __gh_entrypoints.ERC20Metadata.v0_1.initialize,
@@ -1608,7 +1634,7 @@ export const ERC20Metadata = {
       ERC20Metadata.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Metadata",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "name",
       publicName: "name",
       entrypoint: __gh_entrypoints.ERC20Metadata.v0_1.name,
@@ -1624,7 +1650,7 @@ export const ERC20Metadata = {
       ERC20Metadata.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Metadata",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "symbol",
       publicName: "symbol",
       entrypoint: __gh_entrypoints.ERC20Metadata.v0_1.symbol,
@@ -1645,7 +1671,7 @@ export const ERC20Permit = {
       ERC20Permit.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Permit",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "delete_allowance_signed",
       publicName: "deleteAllowanceSigned",
       entrypoint: __gh_entrypoints.ERC20Permit.v0_1.deleteAllowanceSigned,
@@ -1678,7 +1704,7 @@ export const ERC20Permit = {
       ERC20Permit.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Permit",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "increase_allowance_signed",
       publicName: "increaseAllowanceSigned",
       entrypoint: __gh_entrypoints.ERC20Permit.v0_1.increaseAllowanceSigned,
@@ -1711,7 +1737,7 @@ export const ERC20Permit = {
       ERC20Permit.v0_1.DeclaredException
     >({
       interfaceName: "ERC20Permit",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.1.83",
       abiName: "transfer_from_signed",
       publicName: "transferFromSigned",
       entrypoint: __gh_entrypoints.ERC20Permit.v0_1.transferFromSigned,

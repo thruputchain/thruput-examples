@@ -29,7 +29,7 @@ pub type Token = (
     ERC20MetadataClient,
 );
 
-pub fn erc20_test_setup(code: &CodeHash<Token>) -> Address<Token> {
+pub fn erc20_test_setup(code: &ContractHash<Token>) -> Address<Token> {
     // Deploy the target contract
     code.deploy(&TEST_NONCE)
 }
@@ -165,7 +165,7 @@ pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
 
 /// Test the administrator checks: initialization happens once, and only the
 /// configured administrator can mint or claw back.
-pub fn erc20_admin_test(code: &CodeHash<Token>, deployed_addr: &Address<Token>) {
+pub fn erc20_admin_test(code: &ContractHash<Token>, deployed_addr: &Address<Token>) {
     let caller = get_current_address();
 
     // `deployed_addr` is already initialized by `erc20_test`

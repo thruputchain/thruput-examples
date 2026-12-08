@@ -29,7 +29,7 @@ fn deploy_address_of<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
     nonce: &DeployNonce,
-    code: &CodeHash<C>,
+    code: &ContractHash<C>,
 ) -> Address<C> {
     exec_tx(env, deployer, || code.deploy_address(nonce)).expect("compute deploy address")
 }
@@ -38,7 +38,7 @@ fn fund_deploy_target<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
     nonce: &DeployNonce,
-    code: &CodeHash<C>,
+    code: &ContractHash<C>,
 ) {
     let addr = deploy_address_of(env, deployer, nonce, code);
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
@@ -61,15 +61,15 @@ pub fn setup_etx_native() -> Result<Etx> {
 
     // Register the token contract
     let token_contract = erc20::register_mock_contract(&env);
-    let token_hash = CodeHash::of_mock(&token_contract);
+    let token_hash = ContractHash::of_mock(&token_contract);
 
     // Register the request-handler contract
     let handler_contract = swap_handler::register_mock_contract(&env);
-    let handler_hash = CodeHash::of_mock(&handler_contract);
+    let handler_hash = ContractHash::of_mock(&handler_contract);
 
     // Register the driver contract
     let driver_contract = swap_driver::register_mock_contract(&env);
-    let driver_hash = CodeHash::of_mock(&driver_contract);
+    let driver_hash = ContractHash::of_mock(&driver_contract);
 
     setup_contracts(&env, token_hash, handler_hash, driver_hash)
 }
@@ -88,9 +88,9 @@ pub fn setup_etx_guest() -> Result<Etx> {
 
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
-    let token_hash = CodeHash::new(env.setup_create_contract(&token_contract));
-    let handler_hash = CodeHash::new(env.setup_create_contract(&handler_contract));
-    let driver_hash = CodeHash::new(env.setup_create_contract(&driver_contract));
+    let token_hash = ContractHash::new(env.setup_create_contract(&token_contract));
+    let handler_hash = ContractHash::new(env.setup_create_contract(&handler_contract));
+    let driver_hash = ContractHash::new(env.setup_create_contract(&driver_contract));
 
     setup_contracts(&env, token_hash, handler_hash, driver_hash)
 }
@@ -98,9 +98,9 @@ pub fn setup_etx_guest() -> Result<Etx> {
 #[rustfmt::skip]
 pub fn setup_contracts(
     env: &TestEnvironmentHandle,
-    token_hash: CodeHash<ERC20Client>,
-    handler_hash: CodeHash<SwapHandlerClient>,
-    driver_hash: CodeHash<SwapDriverClient>,
+    token_hash: ContractHash<ERC20Client>,
+    handler_hash: ContractHash<SwapHandlerClient>,
+    driver_hash: ContractHash<SwapDriverClient>,
 ) -> Result<Etx> {
 
     // Pre-fund the test addresses and each contract we deploy (at its deterministic address), so
@@ -173,7 +173,7 @@ pub fn setup_etx_primed() -> Result<Etx> {
 // Contract code
 
 // Deploy and init A/B token contracts, given the hash of a registered token contract.
-fn ab_tokens_deploy_init(token_hash: &CodeHash<ERC20Client>) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &ContractHash<ERC20Client>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
@@ -230,8 +230,8 @@ fn airdrop_tokens(token_addrs: &Addresses) {
 // Deploy and init the handler, which is the pool: it adopts the LP token and performs the pair's
 // operations in its own frame.
 fn handler_deploy_init(
-    handler_hash: &CodeHash<SwapHandlerClient>,
-    token_hash: &CodeHash<ERC20Client>,
+    handler_hash: &ContractHash<SwapHandlerClient>,
+    token_hash: &ContractHash<ERC20Client>,
     token_addrs: Addresses,
     driver_addr: &Address<SwapDriverClient>,
 ) -> (Address<SwapHandlerClient>, Address<LiquidityToken>) {
@@ -256,7 +256,7 @@ fn handler_deploy_init(
 
 // Deploy and init a driver contract, pointed at the request handler.
 fn driver_deploy_init(
-    driver_hash: &CodeHash<SwapDriverClient>,
+    driver_hash: &ContractHash<SwapDriverClient>,
     handler_addr: &Address<SwapHandlerClient>,
 ) -> Address<SwapDriverClient> {
     assert_eq!(&get_current_address(), &FACTORY_ADDR);

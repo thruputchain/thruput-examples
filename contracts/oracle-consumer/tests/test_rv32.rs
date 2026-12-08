@@ -8,7 +8,7 @@ use thruput_sdk::*;
 fn reads_and_values_prices_through_guest_consumer() {
     let env = TestEnvironment::no_cost();
     let artifact = load_rv32_contract("../../target/thruput/oracle_consumer.rv32a");
-    let hash = CodeHash::new(env.setup_create_contract(&artifact));
+    let hash = ContractHash::new(env.setup_create_contract(&artifact));
     let (oracle, consumer) = common::setup(&env, hash);
     env.transact(|tx| {
         tx.call(&ContractAddress::named("reader")).run(|| {

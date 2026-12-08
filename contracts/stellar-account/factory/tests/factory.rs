@@ -26,12 +26,12 @@ fn key(seed: u8) -> Ed25519PublicKey {
 
 struct Setup {
     env: TestEnvironmentHandle,
-    account_hash: CodeHash<StellarAccountInitializerClient>,
+    account_hash: ContractHash<StellarAccountInitializerClient>,
 }
 
 fn setup() -> Setup {
     let env = TestEnvironment::no_cost();
-    let account_hash = CodeHash::of_mock(&stellar_account::register_mock_contract(&env));
+    let account_hash = ContractHash::of_mock(&stellar_account::register_mock_contract(&env));
     stellar_account_factory::register_mock_contract(&env).deploy_contract_to(&FACTORY);
     erc20::register_mock_contract(&env).deploy_contract_to(&NATIVE);
     env.transact(|tx| {

@@ -21,12 +21,12 @@ pub fn setup_etx_native() -> Result<Etx> {
     // Register the contracts the factory deploys, plus the factory and the single suite-wide router
     // (both deployed directly).
     let hashes = SwapHashes {
-        token: CodeHash::of_mock(&erc20::register_mock_contract(&env)),
-        handler: CodeHash::of_mock(&swap_handler::register_mock_contract(&env)),
-        driver: CodeHash::of_mock(&swap_driver::register_mock_contract(&env)),
+        token: ContractHash::of_mock(&erc20::register_mock_contract(&env)),
+        handler: ContractHash::of_mock(&swap_handler::register_mock_contract(&env)),
+        driver: ContractHash::of_mock(&swap_driver::register_mock_contract(&env)),
     };
-    let factory_hash = CodeHash::of_mock(&swap_factory::register_mock_contract(&env));
-    let router_hash = CodeHash::of_mock(&swap_router::register_mock_contract(&env));
+    let factory_hash = ContractHash::of_mock(&swap_factory::register_mock_contract(&env));
+    let router_hash = ContractHash::of_mock(&swap_router::register_mock_contract(&env));
 
     setup_contracts(&env, hashes, factory_hash, router_hash)
 }
@@ -46,12 +46,12 @@ pub fn setup_etx_guest() -> Result<Etx> {
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
     let hashes = SwapHashes {
-        token: CodeHash::new(env.setup_create_contract(&token_contract)),
-        handler: CodeHash::new(env.setup_create_contract(&handler_contract)),
-        driver: CodeHash::new(env.setup_create_contract(&driver_contract)),
+        token: ContractHash::new(env.setup_create_contract(&token_contract)),
+        handler: ContractHash::new(env.setup_create_contract(&handler_contract)),
+        driver: ContractHash::new(env.setup_create_contract(&driver_contract)),
     };
-    let factory_hash = CodeHash::new(env.setup_create_contract(&factory_contract));
-    let router_hash = CodeHash::new(env.setup_create_contract(&router_contract));
+    let factory_hash = ContractHash::new(env.setup_create_contract(&factory_contract));
+    let router_hash = ContractHash::new(env.setup_create_contract(&router_contract));
 
     setup_contracts(&env, hashes, factory_hash, router_hash)
 }
@@ -70,7 +70,7 @@ hash_ident! { static ROUTER_NONCE: DeployNonce; }
 // Under the default cost model, a contract must pay for the storage it writes. Grant storage tokens
 // to the (deterministic) address `TEST_ADDR` will deploy `hash` to with `nonce`, so the freshly
 // deployed contract is solvent.
-fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code: &CodeHash<C>) {
+fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code: &ContractHash<C>) {
     let addr =
         exec_tx(env, &TEST_ADDR, || code.deploy_address(nonce)).expect("compute deploy address");
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
@@ -82,8 +82,8 @@ fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code:
 pub fn setup_contracts(
     env: &TestEnvironmentHandle,
     hashes: SwapHashes,
-    factory_hash: CodeHash<SwapFactoryClient>,
-    router_hash: CodeHash<SwapRouterClient>,
+    factory_hash: ContractHash<SwapFactoryClient>,
+    router_hash: ContractHash<SwapRouterClient>,
 ) -> Result<Etx> {
 
     // The native token is a precompile: it is live at its address from genesis and cannot be
@@ -206,7 +206,7 @@ fn sorted(tokens: Addresses) -> Addresses {
 }
 
 // Deploy and init A/B token contracts, given the hash of a registered token contract.
-fn ab_tokens_deploy_init(token_hash: &CodeHash<ERC20Client>) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &ContractHash<ERC20Client>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
