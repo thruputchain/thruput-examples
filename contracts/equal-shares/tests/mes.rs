@@ -27,6 +27,18 @@ fn equal_shares(budget: u128, costs: &[u128], stakes: &[u128]) -> Selection {
     within(move || mes::equal_shares(budget, &costs, &stakes))
 }
 
+// A round's budget, costs and stakes.
+type Round = (u128, Vec<u128>, Vec<u128>);
+
+// Run the method on each of `rounds`, in one call frame.
+fn tally_all(rounds: &[Round]) -> Vec<Selection> {
+    let rounds = rounds.to_vec();
+    within(move || {
+        let tally = |(budget, costs, stakes): &Round| mes::equal_shares(*budget, costs, stakes);
+        rounds.iter().map(tally).collect()
+    })
+}
+
 // A ballot approving `projects`.
 fn ballot(projects: &[usize]) -> usize {
     projects.iter().map(|project| 1 << project).sum()
@@ -205,15 +217,7 @@ fn groups_buy_exactly_what_their_shares_pay_for() {
         rounds.push((budget, costs.clone(), stakes.clone()));
         rounds.push((budget - 1, costs, stakes));
     }
-    let selections = within({
-        let rounds = rounds.clone();
-        move || {
-            let tally = |(budget, costs, stakes): &(u128, Vec<u128>, Vec<u128>)| {
-                mes::equal_shares(*budget, costs, stakes)
-            };
-            rounds.iter().map(tally).collect::<Vec<_>>()
-        }
-    });
+    let selections = tally_all(&rounds);
     for (pair, selections) in rounds.chunks(2).zip(selections.chunks(2)) {
         let ((budget, costs, _), [exact, short]) = (&pair[0], selections) else {
             unreachable!("rounds come in pairs");
@@ -271,24 +275,25 @@ fn reference(budget: f64, costs: &[f64], stakes: &[f64]) -> Option<Vec<u8>> {
                 continue;
             }
             let mut supporters: Vec<usize> = (0..stakes.len())
-                .filter(|&b| b & (1 << project) != 0 && stakes[b] > 0.0)
+                .filter(|&ballot| ballot & (1 << project) != 0 && stakes[ballot] > 0.0)
                 .collect();
-            let affordable: f64 = supporters.iter().map(|&b| left[b]).sum();
+            let affordable: f64 = supporters.iter().map(|&ballot| left[ballot]).sum();
             if close(affordable, cost) {
                 return None;
             }
             if affordable < cost {
                 continue;
             }
-            supporters.sort_by(|&a, &b| (left[a] / stakes[a]).total_cmp(&(left[b] / stakes[b])));
-            let support: f64 = supporters.iter().map(|&b| stakes[b]).sum();
+            let ratio = |ballot: usize| left[ballot] / stakes[ballot];
+            supporters.sort_by(|&first, &second| ratio(first).total_cmp(&ratio(second)));
+            let support: f64 = supporters.iter().map(|&ballot| stakes[ballot]).sum();
             let (mut owed, mut rest) = (cost, support);
-            for &b in &supporters {
-                if owed <= left[b] / stakes[b] * rest {
+            for &ballot in &supporters {
+                if owed <= ratio(ballot) * rest {
                     break;
                 }
-                owed -= left[b];
-                rest -= stakes[b];
+                owed -= left[ballot];
+                rest -= stakes[ballot];
             }
             prices.push((owed / rest, support, project));
         }
@@ -302,9 +307,9 @@ fn reference(budget: f64, costs: &[f64], stakes: &[f64]) -> Option<Vec<u8>> {
         {
             return None;
         }
-        for (b, stake) in stakes.iter().enumerate() {
-            if b & (1 << project) != 0 {
-                left[b] -= left[b].min(price * stake);
+        for (ballot, stake) in stakes.iter().enumerate() {
+            if ballot & (1 << project) != 0 {
+                left[ballot] -= left[ballot].min(price * stake);
             }
         }
         order.push(project as u8);
@@ -344,15 +349,7 @@ fn it_agrees_with_a_reference_on_random_rounds() {
         }
         rounds.push((budget, costs, stakes));
     }
-    let selections = within({
-        let rounds = rounds.clone();
-        move || {
-            let tally = |(budget, costs, stakes): &(u128, Vec<u128>, Vec<u128>)| {
-                mes::equal_shares(*budget, costs, stakes)
-            };
-            rounds.iter().map(tally).collect::<Vec<_>>()
-        }
-    });
+    let selections = tally_all(&rounds);
 
     let (mut compared, mut bought) = (0, 0);
     for ((budget, costs, stakes), selection) in rounds.iter().zip(selections) {

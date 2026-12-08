@@ -203,7 +203,7 @@ impl Round {
             .or_throw(EqualSharesError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn valid_terms(terms: &Terms) -> bool {
         let usable = |token: ContractAddress| {
             token != ContractAddress::default()
                 && token != get_current_address()
@@ -270,7 +270,7 @@ impl Round {
             self.terms.try_get().none_if_missing().is_none(),
             EqualSharesError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), EqualSharesError::InvalidTerms);
+        ensure(Self::valid_terms(&terms), EqualSharesError::InvalidTerms);
         ensure(
             !projects.is_empty() && projects.iter().all(Self::valid_project),
             EqualSharesError::InvalidProjects,

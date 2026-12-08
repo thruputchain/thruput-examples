@@ -7,8 +7,9 @@
 
 use equal_shares::mes::{BALLOTS, MAX_PROJECTS};
 use equal_shares::*;
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
 
@@ -45,14 +46,14 @@ fn run<T: Send + 'static>(
     who: &ContractAddress,
     f: impl Fn() -> T,
 ) -> (T, Cost) {
-    let f = std::panic::AssertUnwindSafe(f);
-    let out = Arc::new(Mutex::new(None));
+    let f = AssertUnwindSafe(f);
+    let out = Mutex::new(None);
     let result = env.transact(|tx| {
         tx.call(who).run(|| {
             let before = stats::gas_remaining();
             let value = (*f)();
             let used = before - stats::gas_remaining();
-            *Arc::clone(&out).lock().unwrap() = Some((value, used));
+            *out.lock().unwrap() = Some((value, used));
         })
     });
     result.assert_success();
@@ -63,7 +64,7 @@ fn run<T: Send + 'static>(
         .max()
         .unwrap_or(0);
     env.advance_block();
-    let (value, gas) = Arc::into_inner(out).unwrap().into_inner().unwrap().unwrap();
+    let (value, gas) = out.into_inner().unwrap().unwrap();
     (value, Cost { gas, stack })
 }
 

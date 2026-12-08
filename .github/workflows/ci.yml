@@ -144,7 +144,7 @@ jobs:
       # computes U256 division only inside a transaction.
       - name: Run U256 crates on the native executor
         run: |
-          for p in equal-shares oracle-consumer swap-pair swap-driver swap-router swap-factory swap-gsr-driver swap-clvr-driver; do
+          for p in oracle-consumer swap-pair swap-driver swap-router swap-factory swap-gsr-driver swap-clvr-driver equal-shares; do
               cargo test -p "$p" --locked
           done
 
