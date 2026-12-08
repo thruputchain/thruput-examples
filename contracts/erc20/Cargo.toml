@@ -48,7 +48,6 @@ thruput-erc20-permit-if = { workspace = true, optional = true }
 
 [dev-dependencies]
 erc20 = { path = ".", features = ["dev"] }
-sha2.workspace = true
 
 # RPC integration test (tests/integration.rs), run via `thruput test --integration`.
 integration-test = { path = "integration-test" }

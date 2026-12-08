@@ -322,7 +322,6 @@ dependencies = [
  "canary-account",
  "ed25519-dalek",
  "erc20",
- "sha2",
  "thruput-domain-separator",
  "thruput-erc20-if",
  "thruput-sdk",
@@ -659,12 +658,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crunchy"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
-
-[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -922,7 +915,6 @@ version = "0.1.0"
 dependencies = [
  "erc20",
  "integration-test",
- "sha2",
  "thruput-erc20-controls-if",
  "thruput-erc20-if",
  "thruput-erc20-metadata-if",
@@ -1579,7 +1571,6 @@ name = "integration-test"
 version = "0.1.0"
 dependencies = [
  "hex",
- "jsonrpsee-core 0.25.1",
  "serde_json",
  "tempfile",
  "thruput",
@@ -1720,26 +1711,12 @@ version = "0.26.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3769133682899672859b79e20d975ce26a5dd04cf945162de29c094eef217ea2"
 dependencies = [
- "jsonrpsee-core 0.26.2",
+ "jsonrpsee-core",
  "jsonrpsee-http-client",
  "jsonrpsee-proc-macros",
  "jsonrpsee-server",
- "jsonrpsee-types 0.26.2",
+ "jsonrpsee-types",
  "tokio",
- "tracing",
-]
-
-[[package]]
-name = "jsonrpsee-core"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "693c93cbb7db25f4108ed121304b671a36002c2db67dff2ee4391a688c738547"
-dependencies = [
- "async-trait",
- "jsonrpsee-types 0.25.1",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
  "tracing",
 ]
 
@@ -1755,7 +1732,7 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
- "jsonrpsee-types 0.26.2",
+ "jsonrpsee-types",
  "parking_lot",
  "pin-project",
  "rand 0.9.5",
@@ -1779,8 +1756,8 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
- "jsonrpsee-core 0.26.2",
- "jsonrpsee-types 0.26.2",
+ "jsonrpsee-core",
+ "jsonrpsee-types",
  "rustls",
  "rustls-platform-verifier 0.5.3",
  "serde",
@@ -1816,8 +1793,8 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "jsonrpsee-core 0.26.2",
- "jsonrpsee-types 0.26.2",
+ "jsonrpsee-core",
+ "jsonrpsee-types",
  "pin-project",
  "route-recognizer",
  "serde",
@@ -1829,18 +1806,6 @@ dependencies = [
  "tokio-util",
  "tower",
  "tracing",
-]
-
-[[package]]
-name = "jsonrpsee-types"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "66df7256371c45621b3b7d2fb23aea923d577616b9c0e9c0b950a6ea5c2be0ca"
-dependencies = [
- "http",
- "serde",
- "serde_json",
- "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -2283,10 +2248,8 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "erc20",
- "hex",
  "permit-relayer",
  "permit-wallet",
- "serde_json",
  "thiserror 2.0.20",
  "thruput-domain-separator",
  "thruput-erc20-if",
@@ -3314,7 +3277,6 @@ dependencies = [
  "ed25519-dalek",
  "erc20",
  "hex",
- "serde_json",
  "stellar-account",
  "stellar-account-factory",
  "stellar-account-factory-if",
@@ -3438,16 +3400,13 @@ version = "0.1.0"
 dependencies = [
  "batch-driver",
  "erc20",
- "heapless",
  "swap-driver",
  "swap-handler",
  "swap-if",
  "swap-pair",
- "thiserror 2.0.20",
  "thruput-erc20-if",
  "thruput-erc20-metadata-if",
  "thruput-sdk",
- "uint",
 ]
 
 [[package]]
@@ -3463,7 +3422,6 @@ dependencies = [
  "swap-router",
  "thruput-erc20-if",
  "thruput-sdk",
- "thruput-xdr",
 ]
 
 [[package]]
@@ -3509,7 +3467,6 @@ name = "swap-pair"
 version = "0.1.0"
 dependencies = [
  "erc20",
- "heapless",
  "swap-if",
  "swap-pair",
  "thruput-erc20-controls-if",
@@ -3528,7 +3485,6 @@ dependencies = [
  "swap-if",
  "swap-pair",
  "swap-router",
- "thiserror 2.0.20",
  "thruput-erc20-if",
  "thruput-erc20-metadata-if",
  "thruput-sdk",
@@ -4850,18 +4806,6 @@ name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
-
-[[package]]
-name = "uint"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f9227a75a5a540a464c832ad4a4195dbdbecd8787610a56262721fde6f04f90"
-dependencies = [
- "byteorder",
- "crunchy",
- "hex",
- "static_assertions",
-]
 
 [[package]]
 name = "unicase"
