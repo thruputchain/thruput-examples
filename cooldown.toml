@@ -26,6 +26,13 @@ version = "1.53.3"
 crate = "curve25519-dalek"
 version = "5.1.0"
 
+# Security fix for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (serde_json RawValue
+# validation and stack depth, fixed in 1.0.157). Remove once it is past the
+# cooldown (2026-12-15).
+[[allow.exact]]
+crate = "serde_json"
+version = "1.0.157"
+
 # Security fix for RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on
 # nested `blob:` URLs, fixed in url 2.5.9, which requires form_urlencoded
 # 1.2.3). Remove once both are past the cooldown (2026-11-29).
