@@ -31,7 +31,9 @@ impl OracleFixture {
 }
 
 pub fn price() -> PriceRecord {
-    let now = get_block_timepoint().into_inner() / 1_000_000_000;
+    let now = get_block_timepoint()
+        .duration_since(TimePoint::UNIX_EPOCH)
+        .as_secs();
     PriceRecord {
         observation: PriceUpdate {
             feed_id: 1,
