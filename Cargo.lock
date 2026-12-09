@@ -821,6 +821,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dilemma"
+version = "0.1.0"
+dependencies = [
+ "dilemma",
+ "erc20",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
