@@ -269,7 +269,7 @@ impl Speedex {
 
     #[inline(never)]
     fn batch_of_height(cfg: &Config) -> BatchId {
-        let height = get_block_height().blocks_since(BlockHeight::ZERO).max(0) as u64;
+        let height = get_block_height().as_blocks().max(0) as u64;
         height / cfg.epoch_len
     }
 

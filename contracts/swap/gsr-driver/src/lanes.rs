@@ -142,7 +142,7 @@ impl<R: BatchRequest, const N: usize> LanedQueue<R, N> {
 
         let id = self.ids.next_id();
         self.lanes.at_mut(lane as u32).insert(&Stamped {
-            height: get_block_height().blocks_since(BlockHeight::ZERO),
+            height: get_block_height().as_blocks(),
             request: stamp(id),
         });
 
@@ -173,7 +173,7 @@ impl<R: BatchRequest, const N: usize> LanedQueue<R, N> {
         let entry_gas = gas_remaining();
 
         // Only earlier blocks' requests are taken: this block's batch may not all be here yet.
-        let now = get_block_height().blocks_since(BlockHeight::ZERO);
+        let now = get_block_height().as_blocks();
 
         // The batch at the head of each lane, if it holds a request to take. A lane found without
         // one stays so for the rest of this transaction -- a crank does not see requests its own

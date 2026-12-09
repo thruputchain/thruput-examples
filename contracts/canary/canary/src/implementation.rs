@@ -443,7 +443,7 @@ impl Canary {
         Self::charge(&terms, &get_caller(), 1);
         // A commitment made again moves to the later block. That never stops a claim: any claim
         // that sees the new block's commitment is in a later block still.
-        let height = get_block_height().blocks_since(BlockHeight::ZERO);
+        let height = get_block_height().as_blocks();
         self.commitments
             .at_mut(&commitment)
             .set(&height.to_be_bytes());
@@ -463,7 +463,7 @@ impl Canary {
         // logarithm. One made earlier in this same transaction is there, so check the block.
         ensure(
             self.committed(digest)
-                .is_some_and(|made| made < get_block_height().blocks_since(BlockHeight::ZERO)),
+                .is_some_and(|made| made < get_block_height().as_blocks()),
             CanaryError::NotCommitted,
         );
 

@@ -318,7 +318,7 @@ impl FeeMarket {
         self.state.set(&FeeState::new(
             target,
             max_fee,
-            get_block_height().blocks_since(BlockHeight::ZERO),
+            get_block_height().as_blocks(),
         ));
 
         Ok(())
@@ -343,8 +343,6 @@ impl FeeMarket {
 
     // The state for the current block.
     fn current(&self, load: u128) -> FeeState {
-        self.state
-            .get()
-            .at(get_block_height().blocks_since(BlockHeight::ZERO), load)
+        self.state.get().at(get_block_height().as_blocks(), load)
     }
 }
