@@ -240,8 +240,10 @@ What it does not protect against:
   tournament's ranking can turn on it.
 - **Censored reveals.** A block producer can keep reveals out of their blocks.
 - **The queue's order within a block.** The runtime orders the entries of one
-  block. The order sets the indices, which decide only who gets the rounding of
-  the payout when two shares tie for the largest.
+  block, and the order sets the indices. Without noise, the indices decide only
+  who gets the payout's rounding when two shares tie for the largest. With
+  noise, they are part of the seed and of each match's draws, so the order of
+  the same field can change the scores, the populations and the payouts.
 - The currency is trusted, as in any prize.
 
 ## Try a change

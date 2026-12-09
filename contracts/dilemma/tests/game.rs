@@ -28,7 +28,7 @@ impl Random {
     }
 }
 
-fn results(field: &[Machine], noise: u32, seed: u64) -> Results {
+fn results_of(field: &[Machine], noise: u32, seed: u64) -> Results {
     tournament(field, 200, noise, seed, MAX_GENERATIONS)
 }
 
@@ -134,7 +134,7 @@ fn without_noise_every_match_is_the_same() {
 fn tit_for_tat_wins_the_classics() {
     let field = classics();
     let machines: Vec<Machine> = field.iter().map(|&(_, machine)| machine).collect();
-    let results = results(&machines, 0, 0);
+    let results = results_of(&machines, 0, 0);
     let tit = field
         .iter()
         .position(|&(name, _)| name == "tit for tat")
@@ -173,12 +173,12 @@ fn the_round_robins_winner_can_die_out() {
 #[test]
 fn noise_turns_tit_for_tats_echoes_against_it() {
     let field = [tit_for_tat(), pavlov()];
-    let quiet = results(&field, 0, 0);
+    let quiet = results_of(&field, 0, 0);
     assert_eq!(quiet.shares[0], quiet.shares[1]);
 
     let pavlov_wins = (0..100)
         .filter(|&seed| {
-            let noisy = results(&field, 500, seed);
+            let noisy = results_of(&field, 500, seed);
             noisy.shares[1] > noisy.shares[0]
         })
         .count();

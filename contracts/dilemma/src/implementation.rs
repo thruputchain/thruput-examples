@@ -206,14 +206,15 @@ pub fn commitment(
     salt: &SHA256Hash,
 ) -> SHA256Hash {
     let mut bytes = [0u8; COMMITMENT_DOMAIN.len() + 3 * 32 + game::MACHINE_BYTES];
-    let fields: [&[u8]; 4] = [
+    let fields: [&[u8]; 5] = [
+        COMMITMENT_DOMAIN,
         tournament.as_ref(),
         entrant.as_ref(),
         &**salt,
         &machine.to_bytes(),
     ];
     let mut at = 0;
-    for field in [COMMITMENT_DOMAIN].iter().chain(&fields) {
+    for field in fields {
         bytes[at..at + field.len()].copy_from_slice(field);
         at += field.len();
     }
@@ -261,6 +262,16 @@ pub struct Dilemma {
     outcome: Value<Outcome>,
 }
 
+// The revealed entries, and how they did: what `settle` pays out from.
+struct Played {
+    // The revealed entries' indices, in entry order. The first `revealed` count.
+    indices: [u32; MAX_SEATS],
+    revealed: usize,
+    seed: SHA256Hash,
+    // In the order of `indices`.
+    results: game::Results,
+}
+
 // A machine to fill an array with before the revealed ones are read in.
 const NO_MACHINE: Machine = Machine {
     moves: [0; game::STATES],
@@ -276,7 +287,7 @@ impl Dilemma {
             .or_throw(DilemmaError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         let currency = terms.currency;
         currency != ContractAddress::default()
             && currency != get_current_address()
@@ -293,13 +304,13 @@ impl Dilemma {
             && terms.entries_close < terms.reveals_close
     }
 
-    // Read the revealed entries, in entry order, and play them: their indices, how many there
-    // are, the seed, and the results. If nobody sealed, nobody revealed.
+    // Read the revealed entries, in entry order, and play them. If nobody sealed, nobody
+    // revealed.
     //
     // Never inlined, so that the machines live only in this call, and `settle` holds neither them
     // nor the scores while it reads and writes storage.
     #[inline(never)]
-    fn play(&self, terms: &Terms) -> ([u32; MAX_SEATS], usize, SHA256Hash, game::Results) {
+    fn play(&self, terms: &Terms) -> Played {
         let mut indices = [0; MAX_SEATS];
         let mut machines = [NO_MACHINE; MAX_SEATS];
         let mut n = 0;
@@ -319,7 +330,12 @@ impl Dilemma {
             u64::from_be_bytes(first_eight),
             terms.generations,
         );
-        (indices, n, seed, results)
+        Played {
+            indices,
+            revealed: n,
+            seed,
+            results,
+        }
     }
 
     // Take the item fee for `items` items from `payer`, in native tokens, on an allowance.
@@ -354,7 +370,7 @@ impl Dilemma {
             self.terms.try_get().none_if_missing().is_none(),
             DilemmaError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), DilemmaError::InvalidTerms);
+        ensure(Self::is_valid(&terms), DilemmaError::InvalidTerms);
         self.terms.set_exclusive(&terms);
         self.seats.set_capacity(i128::from(terms.seats));
     }
@@ -477,8 +493,9 @@ impl Dilemma {
         );
         ensure(self.outcome().is_none(), DilemmaError::AlreadySettled);
 
-        let (indices, n, seed, results) = self.play(&terms);
-        let (indices, shares) = (&indices[..n], &results.shares[..n]);
+        let played = self.play(&terms);
+        let n = played.revealed;
+        let (indices, shares) = (&played.indices[..n], &played.results.shares[..n]);
 
         let pool = self.pool.get();
         let parts = game::split(pool, shares);
@@ -486,7 +503,7 @@ impl Dilemma {
         for (k, &index) in indices.iter().enumerate() {
             let entrant = self.entries.at(index).get().entrant;
             let standing = Standing {
-                score: results.totals[k],
+                score: played.results.totals[k],
                 share: shares[k],
                 paid: parts[k],
             };
@@ -511,7 +528,7 @@ impl Dilemma {
             revealed: n as u32,
             survivors: shares.iter().filter(|&&share| share > 0).count() as u32,
             winner: game::leader(shares).map(|k| indices[k]),
-            seed,
+            seed: played.seed,
             pool,
         };
         // Exclusive, so that of two settlements in one block, one lands.

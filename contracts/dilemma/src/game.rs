@@ -18,11 +18,16 @@ pub const MAX_ROUNDS: u32 = 1_000;
 /// The most generations of the ecology a tournament may ask for.
 pub const MAX_GENERATIONS: u32 = 1_000;
 
-/// What a move scores, against what the other player played. These are Axelrod's.
-pub const REWARD: u32 = 3; // Both cooperate.
-pub const SUCKER: u32 = 0; // Cooperate against a defection.
-pub const TEMPTATION: u32 = 5; // Defect against a cooperation.
-pub const PUNISHMENT: u32 = 1; // Both defect.
+// What a move scores, against what the other player played. These are Axelrod's.
+
+/// What each of two cooperators scores.
+pub const REWARD: u32 = 3;
+/// What a cooperator scores against a defector.
+pub const SUCKER: u32 = 0;
+/// What a defector scores against a cooperator.
+pub const TEMPTATION: u32 = 5;
+/// What each of two defectors scores.
+pub const PUNISHMENT: u32 = 1;
 
 /// The noise a tournament gives is in basis points: the chance, out of this, that a move slips.
 pub const NOISE_SCALE: u32 = 10_000;
@@ -93,7 +98,8 @@ impl Machine {
     }
 }
 
-/// What playing `mine` against `theirs` scores.
+/// What a player scores in a round: `mine_defects` is whether it defected, and `theirs_defects`
+/// whether the other player did.
 pub fn payoff(mine_defects: bool, theirs_defects: bool) -> u32 {
     match (mine_defects, theirs_defects) {
         (false, false) => REWARD,
