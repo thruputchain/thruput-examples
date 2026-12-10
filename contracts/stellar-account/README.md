@@ -56,9 +56,10 @@ admitting any transaction for the account again.
 The medium-threshold signature covers the application target, entrypoint, payload, token,
 spender, and maximum amount in `invoke_with_permit`. The account mints the authorization for
 the application in the executing block and invokes its entrypoint with empty calldata and
-one authorization handle. The application consumes a signed intent containing its
-payload (up to 256 bytes) and one nested `Signed<PermitGrant>` field. It checks its
-recipient and operation rules before spending.
+one authorization handle. The [test application's](account/tests/account.rs) entrypoint
+is `spend(intent: Signed<PaymentIntent>)`. Encode `recipient` and `amount` with CXS for the
+application payload (up to 256 bytes). The wallet supplies the nested `Signed<PermitGrant>`
+field. The application consumes the intent and checks its recipient and operation rules.
 
 The token checks the calling spender and the amount on `transfer_from_signed`. That method
 spends once without creating an allowance. Where the token supports `increase_allowance_signed`,
