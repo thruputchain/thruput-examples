@@ -13,6 +13,7 @@ members = [
     "contracts/counter-live",
     "contracts/cross-call",
     "contracts/cross-trait-throws",
+    "contracts/divvy",
     "contracts/erc20",
     "contracts/error-handling-callee",
     "contracts/error-handling-caller",
@@ -96,4 +97,9 @@ opt-level = "z"
 # The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
+opt-level = "s"
+
+# The Divvy example's market (128-bit fixed-point arithmetic, and the measures of envy and share)
+# is 54 KiB at opt-level 3, near the 64 KiB cap, and 40 KiB optimized for size.
+[profile.release.package.divvy]
 opt-level = "s"
