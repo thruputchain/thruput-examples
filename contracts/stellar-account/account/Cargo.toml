@@ -38,6 +38,7 @@ bench = false
 # `alloc`: `invoke` returns the child's bytes as a `BytesM`.
 thruput-sdk = { workspace = true, features = ["alloc"] }
 thruput-erc20-if = { workspace = true }
+thruput-erc20-permit-if = { workspace = true }
 stellar-account-factory-if = { path = "../interface", version = "=0.1.0" }
 thiserror = { workspace = true, optional = true }
 
