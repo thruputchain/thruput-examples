@@ -156,8 +156,8 @@ pub fn commitment(
     salt: &SHA256Hash,
     report: &Report,
 ) -> SHA256Hash {
-    const AT: usize = COMMITMENT_DOMAIN.len() + 3 * 32;
-    let mut bytes = [0u8; AT + 4 * MAX_TOKENS];
+    const REPORT_AT: usize = COMMITMENT_DOMAIN.len() + 3 * 32;
+    let mut bytes = [0u8; REPORT_AT + 4 * MAX_TOKENS];
     bytes[..COMMITMENT_DOMAIN.len()].copy_from_slice(COMMITMENT_DOMAIN);
     for (i, field) in [divvy.as_ref(), member.as_ref(), &**salt]
         .iter()
@@ -167,9 +167,10 @@ pub fn commitment(
         bytes[at..at + 32].copy_from_slice(field);
     }
     for (i, value) in report.iter().enumerate() {
-        bytes[AT + 4 * i..AT + 4 * i + 4].copy_from_slice(&value.to_be_bytes());
+        let at = REPORT_AT + 4 * i;
+        bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
     }
-    sha256(&bytes[..AT + 4 * report.len()])
+    sha256(&bytes[..REPORT_AT + 4 * report.len()])
 }
 
 /// The most bytes each kind of item a divvy stores can hold, with [`MAX_MEMBERS`] members and
@@ -282,7 +283,8 @@ impl Divvy {
         let account = own.or_throw(DivvyError::NotMember);
 
         let divvy = get_current_address();
-        let owed = terms.tokens.iter().enumerate().map(|(index, token)| {
+        let mut owed = Vec::with_capacity(terms.tokens.len());
+        for (index, token) in terms.tokens.iter().enumerate() {
             // A token that cannot say what the divvy holds owes nothing now, and holds up no other.
             let held = token
                 .client()
@@ -298,11 +300,10 @@ impl Divvy {
             // The fractions of a token sum to at most one, so what a member is due never exceeds
             // what they have been paid and what the divvy holds. The `min` keeps that obvious, and
             // keeps the amount within an `i128`.
-            let owed = due.saturating_sub(account.claimed[index]);
-            u128::try_from(owed.min(U256::from(held as u128))).unwrap_or(0) as i128
-        });
-        let owed = VecM(owed.collect());
-        (account, owed)
+            let unpaid = due.saturating_sub(account.claimed[index]);
+            owed.push(u128::try_from(unpaid.min(U256::from(held as u128))).unwrap_or(0) as i128);
+        }
+        (account, VecM(owed))
     }
 }
 
@@ -391,15 +392,15 @@ impl Divvy {
         let tokens = terms.tokens.len();
         let mut market = Market::new(tokens);
         let mut buyer_of = [None; MAX_MEMBERS];
-        let mut all = 0u128;
-        let mut buying = 0u128;
+        let mut total_shares = 0u128;
+        let mut buying_shares = 0u128;
         for (index, member) in terms.members.iter().enumerate() {
-            all += u128::from(member.shares);
+            total_shares += u128::from(member.shares);
             if let Some(report) = self.reports.at(&member.address).try_get().none_if_missing() {
                 let mut values = [0; MAX_TOKENS];
                 values[..tokens].copy_from_slice(&report);
                 buyer_of[index] = Some(market.add(member.shares, &values));
-                buying += u128::from(member.shares);
+                buying_shares += u128::from(member.shares);
             }
         }
         let rounds = if market.buyers() > 0 {
@@ -409,11 +410,12 @@ impl Divvy {
         };
 
         for (index, member) in terms.members.iter().enumerate() {
-            let pro_rata = (u128::from(member.shares) * u128::from(ONE) / all) as u64;
+            let pro_rata = (u128::from(member.shares) * u128::from(ONE) / total_shares) as u64;
             let fractions = (0..tokens).map(|token| match buyer_of[index] {
                 // The buyers' part of the token, split by the market.
                 Some(buyer) if market.price(token) > 0 => {
-                    (u128::from(market.fraction(buyer, token)) * buying / all) as u64
+                    (u128::from(market.fraction(buyer, token)) * buying_shares / total_shares)
+                        as u64
                 }
                 _ => pro_rata,
             });

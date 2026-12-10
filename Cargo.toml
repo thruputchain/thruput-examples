@@ -100,6 +100,6 @@ opt-level = "z"
 opt-level = "s"
 
 # The Divvy example's market (128-bit fixed-point arithmetic, and the measures of envy and share)
-# is 54 KiB at opt-level 3, near the 64 KiB cap, and 40 KiB optimized for size.
+# is 54 KiB at opt-level 3, near the 64 KiB cap, and 41 KiB optimized for size.
 [profile.release.package.divvy]
 opt-level = "s"

@@ -59,7 +59,9 @@ enum Storage {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    _codes: [MockContract; 2],
+    divvy_code: MockContract,
+    // Held so that the token's mock stays registered.
+    _token_code: MockContract,
     divvy: ContractAddress,
     tokens: Vec<ContractAddress>,
     terms: Terms,
@@ -156,7 +158,8 @@ impl Fixture {
 
         Self {
             env,
-            _codes: [code, token_code],
+            divvy_code: code,
+            _token_code: token_code,
             divvy,
             tokens,
             terms,
@@ -696,7 +699,7 @@ fn a_broken_token_holds_up_no_other() {
     let refusing =
         ContractHash::<RefusingTokenClient>::of_mock(&f.env.register_mock(RefusingToken::__mock));
     let founder = addr("founder");
-    let code = f._codes[0].as_hash();
+    let code = f.divvy_code.as_hash();
     let (mut terms, good) = (f.terms.clone(), f.tokens[0]);
     let mut divvy = founder;
     f.env
@@ -755,7 +758,7 @@ fn a_divvy_starts_once_on_terms_it_can_run() {
     add(&|t| t.reports_close = start());
     add(&|t| t.reveals_close = t.reports_close);
 
-    let code = f._codes[0].as_hash();
+    let code = f.divvy_code.as_hash();
     for (i, terms) in bad.into_iter().enumerate() {
         let result = f.env.transact(|tx| {
             tx.call(&addr("founder")).run(AssertUnwindSafe(|| {

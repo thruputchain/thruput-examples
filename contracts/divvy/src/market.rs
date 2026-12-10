@@ -61,7 +61,7 @@ pub struct Market {
 impl Market {
     /// A market for `goods` goods, from 1 to [`MAX_GOODS`], with no buyers yet.
     pub fn new(goods: usize) -> Self {
-        assert!((1..=MAX_GOODS).contains(&goods), "1 to 8 goods");
+        assert!((1..=MAX_GOODS).contains(&goods), "1 to {MAX_GOODS} goods");
         Self {
             goods,
             buyers: 0,
@@ -77,7 +77,7 @@ impl Market {
     ///
     /// The buyer's first bids are in proportion to their values.
     pub fn add(&mut self, shares: u32, values: &Values) -> usize {
-        assert!(self.buyers < MAX_BUYERS, "at most 32 buyers");
+        assert!(self.buyers < MAX_BUYERS, "at most {MAX_BUYERS} buyers");
         assert!(shares > 0, "a budget");
         let mut weights = [0u128; MAX_GOODS];
         for (weight, value) in weights.iter_mut().zip(&values[..self.goods]) {
@@ -128,17 +128,18 @@ impl Market {
     pub fn worst_envy_ppm(&self) -> u64 {
         let fractions = self.fractions();
         let mut worst = 0;
-        for i in 0..self.buyers {
-            let own = self.value_of(i, &fractions[i]);
-            for (k, theirs) in fractions[..self.buyers].iter().enumerate() {
-                if k == i {
+        for buyer in 0..self.buyers {
+            let own = self.value_of(buyer, &fractions[buyer]);
+            for (other, theirs) in fractions[..self.buyers].iter().enumerate() {
+                if other == buyer {
                     continue;
                 }
-                // Buyer `k`'s goods, as worth to `i`, scaled from `k`'s budget to `i`'s.
+                // The other buyer's goods, as worth to this one, scaled from the other's budget to
+                // this one's.
                 let theirs = mul_div_u128(
-                    self.value_of(i, theirs),
-                    u128::from(self.shares[i]),
-                    u128::from(self.shares[k]),
+                    self.value_of(buyer, theirs),
+                    u128::from(self.shares[buyer]),
+                    u128::from(self.shares[other]),
                 );
                 if theirs > own {
                     let envy = checked_mul_div_u128(theirs - own, u128::from(PPM), own)
@@ -155,19 +156,23 @@ impl Market {
     /// gives everybody exactly [`PPM`]; at the equilibrium, nobody gets less.
     pub fn worst_share_ppm(&self) -> u64 {
         let fractions = self.fractions();
-        let all: u128 = self.shares[..self.buyers]
+        let total_shares: u128 = self.shares[..self.buyers]
             .iter()
             .map(|s| u128::from(*s))
             .sum();
         let mut worst = u64::MAX;
-        for (i, own) in fractions[..self.buyers].iter().enumerate() {
+        for (buyer, own) in fractions[..self.buyers].iter().enumerate() {
             // The buyer's value for every good, in parts of ONE.
-            let everything: u128 = self.values[i][..self.goods]
+            let everything: u128 = self.values[buyer][..self.goods]
                 .iter()
                 .map(|v| u128::from(*v) * u128::from(ONE))
                 .sum();
-            let due = everything * u128::from(self.shares[i]);
-            let share = mul_div_u128(self.value_of(i, own), u128::from(PPM) * all, due);
+            let due = everything * u128::from(self.shares[buyer]);
+            let share = mul_div_u128(
+                self.value_of(buyer, own),
+                u128::from(PPM) * total_shares,
+                due,
+            );
             worst = worst.min(u64::try_from(share).unwrap_or(u64::MAX));
         }
         worst
