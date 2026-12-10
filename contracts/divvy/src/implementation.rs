@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::crypto::sha256;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
-use thruput_sdk::storage::{Array, Balance, Map, Value};
+use thruput_sdk::storage::{Map, Value};
 use thruput_sdk::*;
 
 /// The most members a divvy splits among.
@@ -31,6 +31,10 @@ pub type Fractions = VecM<u64, { MAX_TOKENS as u32 }>;
 
 /// An amount of each token, in the order of [`Terms::tokens`].
 pub type Amounts = VecM<i128, { MAX_TOKENS as u32 }>;
+
+/// A total of each token over a divvy's life, in the order of [`Terms::tokens`]. Tokens may pass
+/// through a divvy again and again, so a total has 256 bits, and outgrows no token.
+pub type Totals = VecM<U256, { MAX_TOKENS as u32 }>;
 
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -61,7 +65,7 @@ pub struct Terms {
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Account {
     pub fractions: Fractions,
-    pub claimed: Amounts,
+    pub claimed: Totals,
 }
 
 /// What settling found.
@@ -174,23 +178,21 @@ pub fn commitment(
 pub const TERMS_BYTES: u32 = 1_460;
 pub const COMMITMENT_BYTES: u32 = 32;
 pub const REPORT_BYTES: u32 = 41;
-pub const ACCOUNT_BYTES: u32 = 218;
+pub const ACCOUNT_BYTES: u32 = 330;
 pub const OUTCOME_BYTES: u32 = 28;
 
-/// The native tokens that pay for everything a divvy with `members` members and `tokens` tokens
-/// stores, at the network's prices: its terms and outcome; a commitment, a report and an account
-/// for each member; and a running total paid out of each token. The founder sends the divvy this
-/// much before it starts, and nobody else pays for storage.
+/// The native tokens that pay for everything a divvy with `members` members stores, at the
+/// network's prices: its terms and outcome, and a commitment, a report and an account for each
+/// member. The founder sends the divvy this much before it starts, and nobody else pays for
+/// storage.
 ///
 /// `base` is `baseDataItemCost`, and `per_byte` is `bytestringCostPerByte`, in the RPC's storage
 /// costs.
-pub fn storage_needed(members: u32, tokens: u32, base: u64, per_byte: u32) -> i128 {
+pub fn storage_needed(members: u32, base: u64, per_byte: u32) -> i128 {
     let item = |bytes: u32| i128::from(base) + i128::from(per_byte) * i128::from(bytes);
-    let members = i128::from(members);
     item(TERMS_BYTES)
         + item(OUTCOME_BYTES)
-        + members * (item(COMMITMENT_BYTES) + item(REPORT_BYTES) + item(ACCOUNT_BYTES))
-        + i128::from(tokens) * i128::from(base)
+        + i128::from(members) * (item(COMMITMENT_BYTES) + item(REPORT_BYTES) + item(ACCOUNT_BYTES))
 }
 
 /// A pot of tokens, split among members by a market each member has a budget in, so that nobody
@@ -212,10 +214,8 @@ pub struct Divvy {
     commitments: Map<ContractAddress, Value<SHA256Hash>>,
     reports: Map<ContractAddress, Value<Report>>,
     outcome: Value<Outcome>,
+    // Each member's fractions, and what they have been paid. A claim writes only its member's.
     accounts: Map<ContractAddress, Value<Account>>,
-    // What claims have paid out of each token. Claims add, and additions merge, so every member's
-    // claim lands in one block.
-    paid: Array<Balance, MAX_TOKENS>,
 }
 
 impl Divvy {
@@ -261,8 +261,26 @@ impl Divvy {
         self.outcome.try_get().none_if_missing()
     }
 
-    // What `account` is owed of each token now.
-    fn owed_on(&self, terms: &Terms, account: &Account) -> Amounts {
+    // `member`'s account, and what they are owed of each token now: their fraction of everything
+    // the divvy has received of it, less what they have been paid.
+    //
+    // What the divvy has received is what it holds, and what every member has been paid. So this
+    // reads every member's account, as the block began: a claim writes only its own, and claims by
+    // different members land in one block.
+    fn owed_on(&self, terms: &Terms, member: &ContractAddress) -> (Account, Amounts) {
+        let mut paid = [U256::ZERO; MAX_TOKENS];
+        let mut own = None;
+        for each in terms.members.iter() {
+            let account = self.accounts.at(&each.address).get();
+            for (total, claimed) in paid.iter_mut().zip(account.claimed.iter()) {
+                *total = total.saturating_add(*claimed);
+            }
+            if each.address == *member {
+                own = Some(account);
+            }
+        }
+        let account = own.or_throw(DivvyError::NotMember);
+
         let divvy = get_current_address();
         let owed = terms.tokens.iter().enumerate().map(|(index, token)| {
             // A token that cannot say what the divvy holds owes nothing now, and holds up no other.
@@ -271,20 +289,20 @@ impl Divvy {
                 .try_get_balance_of(&divvy)
                 .unwrap_or(0)
                 .max(0);
-            // Everything the divvy has received of the token: what it holds, and what claims have
-            // paid. Both are under 2¹²⁷, so the sum fits.
-            let received = held as u128 + self.paid.at(index as u32).get() as u128;
-            let due = mul_div_u128(
+            let received = U256::from(held as u128).saturating_add(paid[index]);
+            let due = U256::mul_div(
                 received,
-                u128::from(account.fractions[index]),
-                u128::from(ONE),
+                U256::from_u64(account.fractions[index]),
+                U256::from_u64(ONE),
             );
             // The fractions of a token sum to at most one, so what a member is due never exceeds
-            // what they have been paid and what the divvy holds. The clamp keeps that obvious.
-            let due = i128::try_from(due).unwrap_or(i128::MAX);
-            (due - account.claimed[index]).clamp(0, held)
+            // what they have been paid and what the divvy holds. The `min` keeps that obvious, and
+            // keeps the amount within an `i128`.
+            let owed = due.saturating_sub(account.claimed[index]);
+            u128::try_from(owed.min(U256::from(held as u128))).unwrap_or(0) as i128
         });
-        VecM(owed.collect())
+        let owed = VecM(owed.collect());
+        (account, owed)
     }
 }
 
@@ -401,7 +419,7 @@ impl Divvy {
             });
             self.accounts.at_mut(&member.address).set(&Account {
                 fractions: VecM(fractions.collect()),
-                claimed: VecM(Vec::from_iter((0..tokens).map(|_| 0))),
+                claimed: VecM(Vec::from_iter((0..tokens).map(|_| U256::ZERO))),
             });
         }
 
@@ -436,15 +454,14 @@ impl Divvy {
         ensure(self.settled().is_some(), DivvyError::NotSettled);
         let member = get_caller();
         Self::ensure_member(&terms, &member);
-        let mut account = self.accounts.at(&member).get();
-        let mut paid = self.owed_on(&terms, &account);
+        let (mut account, mut paid) = self.owed_on(&terms, &member);
 
         // Record the payments before making them, so that a token that calls back into the divvy
         // finds nothing more owed. Exclusive, so that of two claims by one member in one block,
         // which both read the same account, one lands. Claims by different members write
         // different accounts.
         for (claimed, amount) in account.claimed.0.iter_mut().zip(paid.iter()) {
-            *claimed += amount;
+            *claimed += U256::from(*amount as u128);
         }
         self.accounts.at_mut(&member).set_exclusive(&account);
 
@@ -455,14 +472,13 @@ impl Divvy {
                 continue;
             }
             if token.client().try_transfer(&member, amount).is_ok() {
-                self.paid.at_mut(index as u32).lazy_increase(amount);
                 log_event(&Claimed {
                     member,
                     token: **token,
                     amount,
                 });
             } else {
-                account.claimed.0[index] -= amount;
+                account.claimed.0[index] -= U256::from(amount as u128);
                 paid.0[index] = 0;
                 refused = true;
             }
@@ -500,9 +516,10 @@ impl Divvy {
     /// What a claim by `member` would pay of each token now. Nothing before settling.
     pub fn owed(&self, member: ContractAddress) -> Amounts {
         let terms = self.load();
-        match self.account(member) {
-            Some(account) => self.owed_on(&terms, &account),
-            None => VecM(terms.tokens.iter().map(|_| 0).collect()),
+        if self.settled().is_some() && terms.members.iter().any(|m| m.address == member) {
+            self.owed_on(&terms, &member).1
+        } else {
+            VecM(terms.tokens.iter().map(|_| 0).collect())
         }
     }
 }

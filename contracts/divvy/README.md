@@ -38,12 +38,13 @@ What makes it a Thruput example:
   it records the worst envy and the worst share it left.
 - **A crowd reports and claims at once.** A member's commitment, report and
   account are their own, so all 32 commit in one block, reveal in one block,
-  and claim in one block. A claim adds to a running total paid of each token,
-  and additions merge. Every claim takes from the divvy's balance of a token,
-  which each one reads as its block began.
+  and claim in one block. A claim writes only its member's account. It reads
+  every member's account, and the divvy's balance of each token, as its block
+  began, and takes from that balance, which every claim in the block can.
 - **The split keeps working.** A member's part of a token is a fraction of
   everything the divvy ever receives of it, so tokens that arrive after it
-  settles are split the same way, and members claim again.
+  settles are split the same way, and members claim again. A member's totals
+  have 256 bits, so no amount of a token that passes through outgrows them.
 
 Read [Counter](../counter/README.md) and [Airdrop](../airdrop/README.md) first.
 
@@ -56,7 +57,7 @@ a node or npm:
 cargo test -p divvy --locked
 ```
 
-Expected: **23 tests pass**, and 3 RV32 tests are ignored.
+Expected: **24 tests pass**, and 3 RV32 tests are ignored.
 
 [`tests/market.rs`](tests/market.rs) (8) runs the market alone. Two members who
 want different tokens each get theirs. Members who agree split pro-rata. A
@@ -66,12 +67,12 @@ member gets what an independent floating-point equilibrium gives them, to a
 part in a thousand of everything. Most of those markets end with no envy at
 all, and none with more than 0.1%.
 
-[`tests/test.rs`](tests/test.rs) (15) runs the contract: the DAO below, a
+[`tests/test.rs`](tests/test.rs) (16) runs the contract: the DAO below, a
 member who reveals nothing, a divvy with no reports, a token nobody values,
-tokens that arrive later, sealed reports, 32 members reporting and claiming in
-one block, conflicts that keep a claim or a settlement from landing twice,
-tokens that refuse a transfer or fail outright, the terms, and storage paid for
-by the founder.
+tokens that arrive later, more of a token passing through than it can hold,
+sealed reports, 32 members reporting and claiming in one block, conflicts that
+keep a claim or a settlement from landing twice, tokens that refuse a transfer
+or fail outright, the terms, and storage paid for by the founder.
 
 Expected exceptions can appear in the output; the final result is what
 determines success.
@@ -93,7 +94,7 @@ They measure, in the RV32 guest:
 | Reveal a report of 8 values | 132k |
 | Settle 32 members and 8 tokens, every value set: 1,000 rounds | 155M |
 | Settle 32 members who agree: 2 rounds | 3.5M |
-| Claim 8 tokens | 0.78M |
+| Claim 8 tokens, reading 32 accounts | 1.95M |
 
 `SETTLE_GAS` is 300 million, and the RV32 tests check that the costliest
 settlement stays under two thirds of it. The costliest has every value set, so
@@ -101,7 +102,7 @@ that no bid is zero, and runs every round. How large the values are does not
 matter, since a 128-bit division has a flat price. The stack
 peaks at 11.5 KiB. The guest splits the pot to the unit as the native build
 does. The contract is compiled for size (`opt-level = "s"` in the workspace
-`Cargo.toml`): its code is 40 KiB, where at the default level it is 54 KiB.
+`Cargo.toml`): its code is 41 KiB, where at the default level it is 54 KiB.
 
 ## Read in this order
 
@@ -179,9 +180,10 @@ outcome records how far from fair it ended:
 | Claiming twice | A claim writes the member's account with `set_exclusive`. Two claims by one member in one block read the same account, and of the two, one lands. Claims by different members write different accounts, and all land. | `two_claims_by_one_member_in_one_block_conflict`, `every_member_claims_in_one_block` |
 | Settling twice | The outcome is written with `set_exclusive`, and settling refuses once it is there. | `the_divvy_settles_once_after_reveals_close` |
 | Paying out more than the pot | A member's fractions of a token sum, with everybody's, to at most one, and every payout rounds down. A claim pays at most what the divvy holds. | `every_member_claims_in_one_block`, `it_finds_the_equilibrium_of_random_markets` |
+| Totals that overflow | What a divvy has received of a token is what it holds and what every member has been paid. Members' totals have 256 bits, and no shared counter keeps them, so tokens that pass through again and again are still split. | `tokens_pass_through_without_limit` |
 | A broken token | A token that fails to say what the divvy holds owes nothing now, and a transfer it refuses is skipped and owed later. Neither holds up the other tokens. | `a_broken_token_holds_up_no_other` |
 | Heavy settling | At most 32 members, 8 tokens and 1,000 rounds, so settling's gas is bounded, and the RV32 tests measure the costliest. Whoever settles pays for it, once for everybody. | RV32 tests |
-| Storage | Members are fixed, so everything a divvy stores is bounded: its terms and outcome; a commitment, a report and an account for each member; and a total paid for each token. The founder sends the divvy `storage_needed` in native tokens when it starts, and nobody else pays. Committing again, and claiming again, store nothing new. | `the_founder_pays_for_everything_the_divvy_stores`, `the_largest_items_fit_their_sizes` |
+| Storage | Members are fixed, so everything a divvy stores is bounded: its terms and outcome, and a commitment, a report and an account for each member. The founder sends the divvy `storage_needed` in native tokens when it starts, and nobody else pays. Committing again, and claiming again, store nothing new. | `the_founder_pays_for_everything_the_divvy_stores`, `the_largest_items_fit_their_sizes` |
 
 What it does not protect against:
 

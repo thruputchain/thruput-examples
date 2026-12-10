@@ -92,7 +92,6 @@ impl Fixture {
                 let prices = env.get_current_cost_model().as_xdr();
                 storage_needed(
                     members.len() as u32,
-                    pots.len() as u32,
                     prices.base_data_item_cost,
                     prices.bytestring_cost_per_byte,
                 )
@@ -285,12 +284,12 @@ impl Fixture {
             .collect()
     }
 
-    // The founder sends the divvy `amount` more of token `token`.
-    fn deposit(&self, token: usize, amount: i128) {
+    // `sender` sends the divvy `amount` more of token `token`.
+    fn deposit(&self, sender: &str, token: usize, amount: i128) {
         let (token, divvy) = (self.tokens[token], self.divvy);
         self.env
             .transact(|tx| {
-                tx.call(&addr("founder")).run(move || {
+                tx.call(&addr(sender)).run(move || {
                     ERC20Client::new(&token).transfer(&divvy, amount);
                 })
             })
@@ -436,12 +435,31 @@ fn tokens_that_arrive_later_are_split_the_same_way() {
     assert_eq!(*bob, [ONE / 2, ONE]);
 
     assert_eq!(f.claim("alice"), [500, 0]);
-    f.deposit(0, 400);
-    f.deposit(1, 100);
+    f.deposit("founder", 0, 400);
+    f.deposit("founder", 1, 100);
     assert_eq!(f.claim("alice"), [200, 0]);
     assert_eq!(f.claim("bob"), [700, 1_100]);
     assert_eq!(f.claim("bob"), [0, 0]);
     assert_eq!(f.balance(0, &f.divvy), 0);
+}
+
+// A token may pass through a divvy without limit: a member's lifetime totals have 256 bits, and
+// outgrow no token. Alice, alone, claims a tenth of the most a token can hold and gives it back,
+// eleven times: more than the token could ever hold at once has passed through, and she is paid
+// every time.
+#[test]
+fn tokens_pass_through_without_limit() {
+    let pot = i128::MAX / 10;
+    let f = Fixture::new(&[("alice", 1)], &[pot]);
+    f.close_reveals();
+    f.settle();
+    for _ in 0..11 {
+        assert_eq!(f.claim("alice"), [pot]);
+        f.deposit("alice", 0, pot);
+    }
+    let claimed = f.account("alice").claimed[0];
+    assert_eq!(claimed, U256::from(11 * (pot as u128)));
+    assert!(claimed > U256::from(i128::MAX as u128));
 }
 
 /////////////////////// Reports ///////////////////////////////////////////////////////////////////
@@ -705,7 +723,10 @@ fn a_broken_token_holds_up_no_other() {
         })
         .assert_return_as::<(Amounts, Account, Amounts)>();
     assert_eq!(paid.to_vec(), [600, 0, 0]);
-    assert_eq!(account.claimed.to_vec(), [600, 0, 0]);
+    assert_eq!(
+        account.claimed.to_vec(),
+        [U256::from(600), U256::ZERO, U256::ZERO]
+    );
     assert_eq!(owed.to_vec(), [0, 1_000, 0]);
 }
 
@@ -775,7 +796,7 @@ fn the_largest_items_fit_their_sizes() {
     assert_eq!(encode_xdr(&report).unwrap().len(), REPORT_BYTES as usize);
     let account = Account {
         fractions: VecM(vec![u64::MAX; MAX_TOKENS]),
-        claimed: VecM(vec![i128::MAX; MAX_TOKENS]),
+        claimed: VecM(vec![U256::MAX; MAX_TOKENS]),
     };
     assert_eq!(encode_xdr(&account).unwrap().len(), ACCOUNT_BYTES as usize);
     let outcome = Outcome {
