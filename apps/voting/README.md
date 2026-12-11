@@ -30,7 +30,7 @@ npm run dev --workspace apps/voting
 ```
 
 Open **http://127.0.0.1:5176**. Connect
-[a Thruput wallet](https://www.thruput.network/docs/tools/wallets/) to the same localnode
+[a Thruput wallet](https://www.thruput.network/docs/tools/wallets/) to the same local node
 and request test native tokens in the wallet. Public browsing needs no wallet.
 
 Setup builds the contract and bindings, creates a named Voting Deployer and bound

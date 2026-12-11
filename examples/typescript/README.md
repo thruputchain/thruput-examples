@@ -3,7 +3,7 @@
 The local-node scripts teach one operation using the published
 `@thruputchain/client` package. The hosted firehose consumer uses only Node
 built-ins and connects to a separate service from the JSON-RPC gateway.
-No browser, wallet extension, app server, or registry database is required.
+No browser, wallet, app server, or registry database is required.
 The SDK repository's own examples exercise its source checkout; these exercise
 the packages installed by this repository.
 

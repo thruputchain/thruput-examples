@@ -75,7 +75,7 @@ npm run dev --workspace apps/counter
 ```
 
 Counter runs on 5175, Launchpad on 5173, Swap on 5174, Voting on 5176, and
-Airdrop on 5177. Read the selected app README before setup. The wallets are
+Airdrop on 5177. Read the selected app README before setup. Thruput wallets are
 maintained separately.
 
 ## State and generated files
