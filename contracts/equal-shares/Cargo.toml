@@ -1,0 +1,33 @@
+[package]
+name = "equal-shares"
+version = "0.1.0"
+description = "A grants round tallied on chain by the Method of Equal Shares, so every group of voters spends its share"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "equal_shares"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+# The tally keeps the stake behind every ballot in a `Vec`, so the guest needs the SDK's allocator.
+entrypoints = ["thruput-sdk/alloc"]
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk.workspace = true
+thruput-erc20-if.workspace = true
+heapless.workspace = true
+
+[dev-dependencies]
+equal-shares = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }

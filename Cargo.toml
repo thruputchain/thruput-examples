@@ -13,6 +13,7 @@ members = [
     "contracts/counter-live",
     "contracts/cross-call",
     "contracts/cross-trait-throws",
+    "contracts/equal-shares",
     "contracts/erc20",
     "contracts/error-handling-callee",
     "contracts/error-handling-caller",
@@ -96,4 +97,9 @@ opt-level = "z"
 # The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
+opt-level = "s"
+
+# The Equal Shares round's code is near the 64 KiB cap at opt-level 3, and well under it optimized
+# for size, for a few percent more gas in its tally.
+[profile.release.package.equal-shares]
 opt-level = "s"
