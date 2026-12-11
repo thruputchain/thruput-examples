@@ -262,14 +262,48 @@ broadcast, and verifies the recipient balance. Keep the evidence file. If the
 request times out, inspect its original hash instead of running the script again.
 Never use a production key for this lesson.
 
+## 10. Approve a spend with a signed permit
+
+In [permit.ts](permit.ts), Alice signs a permit off chain with her wallet's
+generated `signedOperation.sign` helper. Only the spender submits the permit.
+Its wallet makes two calls in one transaction:
+
+```ts
+const issue = SignedOp.v0_2.executeSignedOp.call({
+  address: aliceWallet, gasLimit: callGas, args: permit,
+});
+const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
+  address: token, gasLimit: callGas,
+  args: { grant: returnedToken(issue).as("PermitGrant") },
+});
+await spender.executeCallsAndWait({ calls: [issue, allow], gasLimit: walletGas }, wait);
+```
+
+The first call checks Alice's signature. `returnedToken(issue)` tells the wallet
+to pass the resulting grant to the second call, which records the allowance.
+The [Rust relayer](../../contracts/permit/relayer/README.md) makes the same calls
+from a contract.
+
+With a local node running:
+
+```sh
+npm run examples:generate
+npm run example:permit
+```
+
+The spender draws 100 tokens. Replaying the same permit fails with
+`AlreadyConsumed` and leaves the allowance unchanged. Alice then signs a
+revocation; after the spender submits it, another draw fails. Look for
+`"drawn":"100"` and `"revoked":true` in the output.
+
 ## Supporting code
 
 - `local-client.ts` shares endpoint selection and localnet client creation.
 - `wait-for-view.ts` handles the gap between a committed receipt and an available
   read snapshot. Calls specify `minStateBlockHeight`; only `StateHeightUnavailable` is
   retried, for at most 15 seconds. It never retries signing or submission.
-- `generate.sh` builds the artifact and matching binding.
-- `generated/counter.ts` is generated, not a hand-written teaching example.
+- `generate.sh` builds the artifacts and matching bindings.
+- `generated/` holds generated bindings, not hand-written teaching examples.
 
 Scripts exit nonzero on errors.
 

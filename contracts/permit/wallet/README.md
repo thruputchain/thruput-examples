@@ -2,8 +2,10 @@
 
 Learn how an owner authorizes an ERC20 allowance with a signature made off
 chain, like ERC-2612 `permit`. This wallet checks the signature and mints a
-grant auth token. The [permit relayer](../relayer/README.md) carries that
-token to the ERC20 contract in the same call frame.
+grant auth token. The [permit relayer](../relayer/README.md), or a client's
+wallet transaction, carries that token to the ERC20 contract in the same
+transaction. The wallet's `SignedOp` interface names `WalletRequest` as its
+request type, so the generated client binding can sign it.
 
 Read [ERC20](../../erc20/README.md) first.
 

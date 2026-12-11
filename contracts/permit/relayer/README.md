@@ -1,10 +1,14 @@
 # Permit relayer: deliver a signed permit to a token
 
 The [permit wallet](../wallet/README.md) mints a grant auth token from an
-owner's signature. A token minted in one call frame must be used in the same
-frame, so a contract has to make both calls back to back. This contract does
-that. Anyone can call `relay`, as anyone can submit an ERC-2612 `permit`. It has
-no storage.
+owner's signature. The grant is valid only in the transaction that mints it, so
+one frame must call the wallet and then the ERC20. This contract makes both
+calls. Anyone can call `relay`, as anyone can submit an ERC-2612 `permit`. It
+has no storage.
+
+A client can make the same two calls without this contract: a native
+DefaultWallet transaction passes the grant from the first call to the second.
+See the [TypeScript permit example](../../../examples/typescript/README.md#10-approve-a-spend-with-a-signed-permit).
 
 ## Run
 
