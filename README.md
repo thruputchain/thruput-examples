@@ -101,6 +101,9 @@ Then run `npm run example:chain-tip` for a first read.
 - [scripts/README.md](scripts/README.md): repository layout, tools, and checks.
 - [CONTRIBUTING.md](CONTRIBUTING.md): checks and dependency updates.
 - [AGENTS.md](AGENTS.md): instructions for coding agents.
+- [thruput-soroban-examples](https://github.com/thruputchain/thruput-soroban-examples):
+  the Soroban example contracts, ported to Thruput, for developers who know
+  Stellar.
 
 ## License
 
