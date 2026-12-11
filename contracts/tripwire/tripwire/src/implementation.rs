@@ -136,7 +136,7 @@ pub struct Withdrawn {
 /// An exploit broke the system, and its hunter was paid what the bounty held.
 #[derive(Event, Clone)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
-pub struct Tripped {
+pub struct Breached {
     #[topic]
     pub hunter: ContractAddress,
     #[topic]
@@ -294,7 +294,7 @@ impl Tripwire {
 
 #[contract(
     throws(TripwireError, thruput_erc20_if::ERC20Error),
-    emits(Funded, Leaving, Withdrawn, Tripped, Collected)
+    emits(Funded, Leaving, Withdrawn, Breached, Collected)
 )]
 impl Tripwire {
     /// Start the tripwire, covering `system`: the code of each of the contracts of the system under
@@ -470,7 +470,7 @@ impl Tripwire {
         self.wreck.set(&system);
         Self::charge(&terms, &hunter, 2);
         let paid = self.pay_out(&terms, &hunter);
-        log_event(&Tripped {
+        log_event(&Breached {
             hunter,
             exploit,
             paid,

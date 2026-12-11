@@ -18,7 +18,7 @@ use tripwire_vault_harness::CHECK_GAS;
 const BOUNTY: i128 = 1_000;
 
 // The guest's stack: 30 KiB of its 64, by default.
-const STACK: u32 = 30 * 1024;
+const MAX_STACK: u32 = 30 * 1024;
 
 fn artifact(name: &str) -> PathBuf {
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -69,7 +69,7 @@ fn run<T: Send + 'static>(env: &TestEnvironmentHandle, who: &str, f: impl Fn() -
 }
 
 // The code of every contract the tests deploy.
-struct Codes {
+struct Artifacts {
     erc20: SHA256Hash,
     tripwire: SHA256Hash,
     vault: SHA256Hash,
@@ -80,7 +80,7 @@ struct Codes {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    codes: Codes,
+    artifacts: Artifacts,
     wire: ContractAddress,
     vault: ContractAddress,
     dollar: ContractAddress,
@@ -95,7 +95,7 @@ impl Fixture {
         env.advance_block_at(TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000));
         env.set_block_time_step(Some(TimeSpan::from_secs(1)));
         let load = |name: &str| env.setup_create_contract(&load_rv32_contract(artifact(name)));
-        let codes = Codes {
+        let artifacts = Artifacts {
             erc20: load("erc20.rv32a"),
             tripwire: load("tripwire.rv32a"),
             vault: load("tripwire_vault.rv32a"),
@@ -104,24 +104,24 @@ impl Fixture {
             overdraw: load("tripwire_overdraw.rv32a"),
         };
         let (dollar, _) = run(&env, "sponsor", || {
-            let token = deploy_contract(&sha256_static!("dollar"), &codes.erc20);
+            let token = deploy_contract(&sha256_static!("dollar"), &artifacts.erc20);
             ERC20Client::new(&token).initialize(&addr("sponsor"));
             ERC20Client::new(&token).mint(&addr("funder"), 100 * BOUNTY);
             token
         });
         let terms = Terms {
-            harness: ContractHash::new(codes.harness),
+            harness: ContractHash::new(artifacts.harness),
             check_gas,
             currency: Address::new(dollar),
             notice: TimeSpan::from_days(7),
             item_fee: 0,
             sandbox_funds: 0,
         };
-        let system = tripwire::Codes::from_slice(&[codes.vault, codes.erc20]).unwrap();
+        let system = Codes::from_slice(&[artifacts.vault, artifacts.erc20]).unwrap();
         let ((wire, vault), _) = run(&env, "sponsor", || {
-            let wire = deploy_contract(&sha256_static!("tripwire"), &codes.tripwire);
+            let wire = deploy_contract(&sha256_static!("tripwire"), &artifacts.tripwire);
             TripwireClient::new(&wire).initialize(terms, &system);
-            let vault = deploy_contract(&sha256_static!("vault"), &codes.vault);
+            let vault = deploy_contract(&sha256_static!("vault"), &artifacts.vault);
             VaultClient::new(&vault).initialize(Config {
                 token: Address::new(dollar),
                 guard: Some(Address::new(wire)),
@@ -134,7 +134,7 @@ impl Fixture {
         });
         Self {
             env,
-            codes,
+            artifacts,
             wire,
             vault,
             dollar,
@@ -217,17 +217,17 @@ impl Fixture {
 fn what_a_claim_costs() {
     let f = Fixture::new(CHECK_GAS);
     run(&f.env, "funder", || f.client().fund(BOUNTY));
-    let overdraw = f.commit(f.codes.overdraw);
+    let overdraw = f.commit(f.artifacts.overdraw);
     let (refused, holds) = f.claim(overdraw);
     println!("claim with overdraw, refused: {holds:?}");
     assert_eq!(refused, Some(TripwireError::Holds));
-    assert!(holds.stack < STACK);
+    assert!(holds.stack < MAX_STACK);
 
-    let donation = f.commit(f.codes.donation);
+    let donation = f.commit(f.artifacts.donation);
     let (refused, trips) = f.claim(donation);
     println!("claim with donation, tripping the wire: {trips:?}");
     assert_eq!(refused, None);
-    assert!(trips.stack < STACK);
+    assert!(trips.stack < MAX_STACK);
     let dollar = f.dollar;
     let (paid, _) = run(&f.env, "viewer", || {
         ERC20Client::new(&dollar).get_balance_of(&addr("hunter"))
@@ -241,18 +241,18 @@ fn what_a_claim_costs() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn what_the_check_costs() {
     let f = Fixture::new(CHECK_GAS);
-    let codes = &f.codes;
+    let artifacts = &f.artifacts;
     let mut costliest = 0;
     for (round, name, exploit, holds) in [
-        (0, "overdraw", codes.overdraw, true),
-        (1, "donation", codes.donation, false),
+        (0, "overdraw", artifacts.overdraw, true),
+        (1, "donation", artifacts.donation, false),
     ] {
         // As the tripwire would: deploy, set up, attack, then check.
         let (harness, setup) = run(&f.env, "checker", || {
             let nonce = |n: u8| SHA256Hash::new([4 * round + n; 32]);
-            let vault = deploy_contract(&nonce(0), &codes.vault);
-            let token = deploy_contract(&nonce(1), &codes.erc20);
-            let harness = deploy_contract(&nonce(2), &codes.harness);
+            let vault = deploy_contract(&nonce(0), &artifacts.vault);
+            let token = deploy_contract(&nonce(1), &artifacts.erc20);
+            let harness = deploy_contract(&nonce(2), &artifacts.harness);
             let attacker = deploy_contract(&nonce(3), &exploit);
             let system = System::from_slice(&[vault, token]).unwrap();
             HarnessClient::new(&harness).setup(&system, &attacker);
@@ -263,7 +263,7 @@ fn what_the_check_costs() {
         let (held, check) = run(&f.env, "checker", || HarnessClient::new(&harness).holds());
         println!("check after {name}: {check:?}");
         assert_eq!(held, holds);
-        assert!(check.stack < STACK);
+        assert!(check.stack < MAX_STACK);
         costliest = costliest.max(check.gas);
     }
     println!("costliest check: {costliest}, CHECK_GAS: {CHECK_GAS}");
@@ -276,7 +276,7 @@ fn what_the_check_costs() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn a_check_that_runs_out_of_gas_trips_nothing() {
     let f = Fixture::new(50_000);
-    let donation = f.commit(f.codes.donation);
+    let donation = f.commit(f.artifacts.donation);
     let (refused, _) = f.claim(donation);
     assert_eq!(refused, Some(TripwireError::CheckFailed));
     let (tripped, _) = run(&f.env, "viewer", || f.client().tripped());
@@ -291,7 +291,7 @@ fn a_check_that_runs_out_of_gas_trips_nothing() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn a_claim_cannot_starve_the_check() {
     let f = Fixture::new(CHECK_GAS);
-    let donation = f.commit(f.codes.donation);
+    let donation = f.commit(f.artifacts.donation);
     let (mut short, mut enough) = (0, 10 * CHECK_GAS);
     assert_eq!(f.probe(donation, enough), Ok(()));
     while enough - short > 1 {
@@ -315,5 +315,5 @@ fn what_the_guarded_vault_costs() {
     println!("deposit, asking the guard: {deposit:?}");
     let (_, redeem) = run(&f.env, "funder", || vault.redeem(shares));
     println!("redeem: {redeem:?}");
-    assert!(deposit.stack < STACK && redeem.stack < STACK);
+    assert!(deposit.stack < MAX_STACK && redeem.stack < MAX_STACK);
 }

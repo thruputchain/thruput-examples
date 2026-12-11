@@ -77,11 +77,12 @@ bounty, and the broken copy stays on chain: the exploit's one share owns the
 harness's deposit. A claim with an exploit that breaks nothing fails, and none
 of the contracts it deployed is left. Once the tripwire trips, the guarded vault
 takes no deposits and pays every redemption. A deposit in the block of the trip
-lands, and a vault takes no guard that does not cover its code. A claim needs a commitment from an earlier block, a
-copied claim takes nothing, and of two claims in one block, one lands. Thirty
-funders fund the bounty in one block. A funder takes their part back only after
-a notice, adds nothing under it, and a withdrawal and a claim in one block do
-not both land. A bounty that lands in the block of the trip goes to the hunter.
+lands, and a vault takes no guard that does not cover its code. A claim needs a
+commitment from an earlier block, a copied claim takes nothing, and of two
+claims in one block, one lands. Thirty funders fund the bounty in one block. A
+funder takes their part back only after a notice, adds nothing under it, and a
+withdrawal and a claim in one block do not both land. A bounty that lands in the
+block of the trip goes to the hunter.
 The harness takes calls only from its tripwire. Callers pay for what they store,
 and a claim pays the storage of the contracts it deploys.
 

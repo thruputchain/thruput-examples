@@ -3,6 +3,7 @@ use thruput_sdk::storage::{Balance, Map, Value};
 use thruput_sdk::*;
 use tripwire::TripwireClient;
 
+/// What a vault holds, and what guards it. Fixed when it starts.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]

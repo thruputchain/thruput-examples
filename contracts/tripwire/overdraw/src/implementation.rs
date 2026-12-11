@@ -14,13 +14,14 @@ pub struct Overdraw {}
 #[contract]
 impl Exploit for Overdraw {
     fn run(&mut self, system: &System) {
-        let (vault, token) = (VaultClient::new(&system[0]), ERC20Client::new(&system[1]));
-        let stake = token.get_balance_of(&get_current_address());
+        let (vault, token) = (system[0], system[1]);
+        let (client, erc20) = (VaultClient::new(&vault), ERC20Client::new(&token));
+        let stake = erc20.get_balance_of(&get_current_address());
 
-        token.adjust_allowance(&system[0], stake);
-        let shares = vault.deposit(stake);
-        let overdrawn = vault.map_exceptions(|_| ()).try_redeem(shares + 1);
+        erc20.adjust_allowance(&vault, stake);
+        let shares = client.deposit(stake);
+        let overdrawn = client.map_exceptions(|_| ()).try_redeem(shares + 1);
         assert!(overdrawn.is_err(), "the vault redeemed shares nobody had");
-        vault.redeem(shares);
+        client.redeem(shares);
     }
 }
