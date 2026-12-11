@@ -4797,6 +4797,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "tripwire"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "heapless",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "tripwire",
+ "tripwire-donation",
+ "tripwire-overdraw",
+ "tripwire-vault",
+ "tripwire-vault-harness",
+]
+
+[[package]]
+name = "tripwire-donation"
+version = "0.1.0"
+dependencies = [
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "tripwire",
+ "tripwire-vault",
+]
+
+[[package]]
+name = "tripwire-overdraw"
+version = "0.1.0"
+dependencies = [
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "tripwire",
+ "tripwire-vault",
+]
+
+[[package]]
+name = "tripwire-vault"
+version = "0.1.0"
+dependencies = [
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "tripwire",
+]
+
+[[package]]
+name = "tripwire-vault-harness"
+version = "0.1.0"
+dependencies = [
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "tripwire",
+ "tripwire-vault",
+]
+
+[[package]]
 name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

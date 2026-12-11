@@ -1,0 +1,37 @@
+[package]
+name = "tripwire"
+version = "0.1.0"
+description = "A bug bounty the chain judges and pays by itself, and a circuit breaker that trips when it does"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "tripwire"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev", "thruput-erc20-if/dev"]
+
+[dependencies]
+thruput-sdk.workspace = true
+thruput-erc20-if.workspace = true
+heapless.workspace = true
+
+[dev-dependencies]
+tripwire = { path = ".", features = ["dev"] }
+tripwire-vault = { path = "../vault", features = ["dev"] }
+tripwire-vault-harness = { path = "../vault-harness", features = ["dev"] }
+tripwire-donation = { path = "../donation", features = ["dev"] }
+tripwire-overdraw = { path = "../overdraw", features = ["dev"] }
+erc20 = { path = "../../erc20", features = ["dev"] }
+sha2.workspace = true
