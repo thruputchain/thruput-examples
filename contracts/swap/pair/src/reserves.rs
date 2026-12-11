@@ -77,7 +77,7 @@ impl Reserves {
 }
 
 fn get_block_timestamp() -> u64 {
-    get_block_height().into_inner().try_into().unwrap()
+    get_block_height().as_blocks().try_into().unwrap()
 }
 
 // Compute `((a * 2^112) / b) * p` — a UQ112x112 (112 fractional bits) price

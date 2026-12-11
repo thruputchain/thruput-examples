@@ -773,19 +773,19 @@ fn the_largest_item_fits_the_fee() {
             point: p256().g,
         }),
         bits: 256,
-        opened_at: TimePoint::new(u64::MAX),
+        opened_at: TimePoint::MAX,
     };
     assert_eq!(encode_xdr(&rung).unwrap().len(), MAX_ITEM_BYTES as usize);
     let fall = Fall {
         solver: addr("alice"),
         log: p256().n,
-        fell_at: TimePoint::new(u64::MAX),
+        fell_at: TimePoint::MAX,
     };
     assert!(encode_xdr(&fall).unwrap().len() <= MAX_ITEM_BYTES as usize);
     let breach = Breach {
         rung: SHA256Hash::new([0xff; 32]),
         bits: 256,
-        fell_at: TimePoint::new(u64::MAX),
+        fell_at: TimePoint::MAX,
     };
     assert!(encode_xdr(&breach).unwrap().len() <= MAX_ITEM_BYTES as usize);
 }

@@ -119,7 +119,7 @@ fn sign_request(
     body: &WalletRequest,
 ) -> (Operation<WalletRequest>, Ed25519Signature) {
     let key = SigningKey::from_bytes(&ALICE_SEED);
-    let expiry = thruput_sdk::BlockHeight::from(expiry);
+    let expiry = thruput_sdk::BlockHeight::from_blocks(expiry);
     let preimage = SignedOpPreimage {
         network: *network,
         verifying_contract: sdk_address(wallet),
