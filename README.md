@@ -6,20 +6,20 @@ the whole repository.
 
 To start your own project, use `thruput new --template counter` for a contract,
 or `thruput new --template counter-app` for a contract with a small web app.
-The [developer docs](https://www.thruput.network/docs/start/getting-started/)
+The [developer docs](https://www.thruput.network/docs/get-started/)
 explain the platform.
 
 ## Start here
 
-| I want to…                 | Start with                                                                       | What I need                                     |
-| -------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Write a contract           | [Counter](contracts/counter/README.md)                                           | Rust; no running node                           |
-| Use the TypeScript SDK     | [TypeScript examples](examples/typescript/README.md)                             | Node.js and a local node                        |
-| Consume hosted blocks      | [Firehose consumer](examples/typescript/README.md#8-consume-the-hosted-firehose) | Node.js; no local node                          |
-| Build a wallet app         | [Voting app](apps/voting/README.md)                                              | The app toolchain and [Thruput Freighter][wallet] |
-| See all apps running       | [Apps](apps/README.md)                                                           | The app toolchain                               |
+| I want to…             | Start with                                                                       | What I need                                      |
+| ---------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Write a contract       | [Counter](contracts/counter/README.md)                                           | Rust; no running node                            |
+| Use the TypeScript SDK | [TypeScript examples](examples/typescript/README.md)                             | Node.js and a local node                         |
+| Consume hosted blocks  | [Firehose consumer](examples/typescript/README.md#8-consume-the-hosted-firehose) | Node.js; no local node                           |
+| Build a wallet app     | [Voting app](apps/voting/README.md)                                              | The app toolchain and [a Thruput wallet][wallet] |
+| See all apps running   | [Apps](apps/README.md)                                                           | The app toolchain                                |
 
-[wallet]: https://www.thruput.network/docs/tools/wallet-extension/
+[wallet]: https://www.thruput.network/docs/tools/wallets/
 
 ## Your first contract test
 

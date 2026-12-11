@@ -3,7 +3,7 @@
 The local-node scripts teach one operation using the published
 `@thruputchain/client` package. The hosted firehose consumer uses only Node
 built-ins and connects to a separate service from the JSON-RPC gateway.
-No browser, Freighter, app server, or registry database is required.
+No browser, wallet extension, app server, or registry database is required.
 The SDK repository's own examples exercise its source checkout; these exercise
 the packages installed by this repository.
 
@@ -35,7 +35,7 @@ so that hash alone does not identify a particular local node.
 
 Most signing examples create fresh accounts with keys held only in memory. They use
 local test funds; funds left in these accounts cannot be recovered after exit.
-They do not save keys, change app environments, or use your Freighter wallet.
+They do not save keys, change app environments, or use your browser wallet.
 
 The application-token transfer (step 9) instead uses a funded disposable signer
 provided through an environment variable.
@@ -129,7 +129,7 @@ thruput tx list pq
 ```
 
 ML-DSA-65 keys have no G/S StrKey form; `thruput keys export` prints the 32-byte
-seed in base58. Browser wallets such as Freighter do not yet hold ML-DSA-65 keys.
+seed in base58. Browser wallets do not yet hold ML-DSA-65 keys.
 
 Try making the recipient an ML-DSA-65 account as well. Receiving needs no
 change either: only the signer that creates the account differs.

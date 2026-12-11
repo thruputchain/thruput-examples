@@ -33,7 +33,7 @@ deployments. Ctrl+C stops the apps; stop the node separately. These commands
 use POSIX process groups (Linux and macOS).
 
 Counter needs no wallet. For the other apps, install
-[Thruput Freighter](https://www.thruput.network/docs/tools/wallet-extension/),
+[a Thruput wallet](https://www.thruput.network/docs/tools/wallets/),
 select the same local RPC endpoint, and request test tokens in the wallet.
 
 A local node loses its contracts when it stops. After you restart it, run

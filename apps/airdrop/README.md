@@ -27,7 +27,7 @@ npm run setup:local --workspace apps/airdrop
 npm run dev --workspace apps/airdrop
 ```
 
-Open <http://127.0.0.1:5177>, connect Thruput Freighter to the same local node,
+Open <http://127.0.0.1:5177>, connect your Thruput wallet to the same local node,
 and request native test tokens in the wallet before claiming. Native tokens
 provide transaction scheduling capacity; they are separate from these assets.
 Root `npm run setup:local` and `npm run dev` also include Airdrop.

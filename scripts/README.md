@@ -153,7 +153,7 @@ node. Alice provides liquidity and Bob swaps. Carol's swap fails on slippage
 without moving her tokens, and her duplicate pair creation is recorded as a
 failed transaction.
 Seeding checks fresh assets on rerun, balances, reserves, and indexing. Batching
-checks atomic rollback, storage top-ups, and pool operations. Freighter browser
+checks atomic rollback, storage top-ups, and pool operations. Browser wallet
 approval flows require separate acceptance testing.
 
 CI installs everything from crates.io and the public npm registry; no registry
