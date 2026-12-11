@@ -11,15 +11,15 @@ static CALLER_NONCE: DeployNonce =
 
 hash_ident! { static OPERATOR: ContractAddress; }
 
-fn setup() -> (TestEnvironmentHandle, CodeHash<PausableLedgerClients>) {
+fn setup() -> (TestEnvironmentHandle, ContractHash<PausableLedgerClients>) {
     let env = TestEnvironment::no_cost();
     let contract = cross_trait_throws::register_mock_contract(&env);
-    (env, CodeHash::of_mock(&contract))
+    (env, ContractHash::of_mock(&contract))
 }
 
 /// Deploy one ledger, initialize it, and fund the caller's account.
 fn deployed_ledger(
-    code: &CodeHash<PausableLedgerClients>,
+    code: &ContractHash<PausableLedgerClients>,
     funded: u128,
 ) -> Address<PausableLedgerClients> {
     let addr = code.deploy(&LEDGER_NONCE);

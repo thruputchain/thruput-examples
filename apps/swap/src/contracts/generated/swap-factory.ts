@@ -214,10 +214,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::handler"),
-              declared: __gh_s("SwapLibraryError"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::handler"),
+                declared: __gh_s("SwapLibraryError"),
+              },
+              args: [],
             },
           },
         },
@@ -226,10 +229,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::pair"),
-              declared: __gh_s("SwapPairError"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::pair"),
+                declared: __gh_s("SwapPairError"),
+              },
+              args: [],
             },
           },
         },
@@ -238,10 +244,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::factory"),
-              declared: __gh_s("SwapFactoryError"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::factory"),
+                declared: __gh_s("SwapFactoryError"),
+              },
+              args: [],
             },
           },
         },
@@ -250,10 +259,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::handler"),
-              declared: __gh_s("SwapRequestError"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::handler"),
+                declared: __gh_s("SwapRequestError"),
+              },
+              args: [],
             },
           },
         },
@@ -262,10 +274,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -296,10 +311,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::factory"),
-              declared: __gh_s("Pool"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::factory"),
+                declared: __gh_s("Pool"),
+              },
+              args: [],
             },
           },
           effect: null,
@@ -339,10 +357,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("swap-if"),
-                  major: __gh_s("0.1"),
-                  module_path: __gh_s("swap_if::factory"),
-                  declared: __gh_s("SwapHashes"),
+                  name: {
+                    crate_name: __gh_s("swap-if"),
+                    major: __gh_s("0.1"),
+                    module_path: __gh_s("swap_if::factory"),
+                    declared: __gh_s("SwapHashes"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -398,10 +419,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::factory"),
-              declared: __gh_s("Pool"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::factory"),
+                declared: __gh_s("Pool"),
+              },
+              args: [],
             },
           },
           effect: __gh_client_contract.ContractMethodEffect.EffectReadOnly,
@@ -412,10 +436,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("swap-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("swap_if::factory"),
-              declared: __gh_s("PoolFunding"),
+              name: {
+                crate_name: __gh_s("swap-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("swap_if::factory"),
+                declared: __gh_s("PoolFunding"),
+              },
+              args: [],
             },
           },
           effect: __gh_client_contract.ContractMethodEffect.EffectPure,
@@ -433,6 +460,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("swap_if::factory"),
           declared: __gh_s("Pool"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("liquidity_token"),
@@ -458,6 +486,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("swap_if::factory"),
           declared: __gh_s("PoolFunding"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("min"),
@@ -497,6 +526,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("swap_if::factory"),
           declared: __gh_s("SwapHashes"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("token"),
@@ -575,6 +605,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("swap_if::pair"),
           declared: __gh_s("SwapPairError"),
         },
+        type_params: [],
         cases: [
           {
             name: __gh_s("InitializeFailed"),
@@ -669,10 +700,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("thruput-erc20-if"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("thruput_erc20_if::error"),
-                    declared: __gh_s("ERC20Error"),
+                    name: {
+                      crate_name: __gh_s("thruput-erc20-if"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("thruput_erc20_if::error"),
+                      declared: __gh_s("ERC20Error"),
+                    },
+                    args: [],
                   },
                 },
               ],

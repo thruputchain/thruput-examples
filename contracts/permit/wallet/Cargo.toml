@@ -55,8 +55,6 @@ thruput-testkit = { workspace = true }
 thruput-sdk = { workspace = true, features = ["remote"] }
 thruput-erc20-if = { workspace = true }
 thruput-json-rpc-client = { workspace = true }
-serde_json = { workspace = true }
-hex = { workspace = true }
 tokio = { workspace = true }
 
 [lints]

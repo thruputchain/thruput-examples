@@ -144,10 +144,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("standard-token-factory-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("standard_token_factory_if::factory"),
-              declared: __gh_s("TokenFactoryError"),
+              name: {
+                crate_name: __gh_s("standard-token-factory-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("standard_token_factory_if::factory"),
+                declared: __gh_s("TokenFactoryError"),
+              },
+              args: [],
             },
           },
         },
@@ -156,10 +159,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-erc20-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_erc20_if::error"),
-              declared: __gh_s("ERC20Error"),
+              name: {
+                crate_name: __gh_s("thruput-erc20-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_erc20_if::error"),
+                declared: __gh_s("ERC20Error"),
+              },
+              args: [],
             },
           },
         },
@@ -171,10 +177,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("standard-token-factory-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("standard_token_factory_if::factory"),
-              declared: __gh_s("FactoryConfig"),
+              name: {
+                crate_name: __gh_s("standard-token-factory-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("standard_token_factory_if::factory"),
+                declared: __gh_s("FactoryConfig"),
+              },
+              args: [],
             },
           },
           effect: __gh_client_contract.ContractMethodEffect.EffectReadOnly,
@@ -243,10 +252,13 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("standard-token-factory-if"),
-                  major: __gh_s("0.1"),
-                  module_path: __gh_s("standard_token_factory_if::factory"),
-                  declared: __gh_s("FactoryConfig"),
+                  name: {
+                    crate_name: __gh_s("standard-token-factory-if"),
+                    major: __gh_s("0.1"),
+                    module_path: __gh_s("standard_token_factory_if::factory"),
+                    declared: __gh_s("FactoryConfig"),
+                  },
+                  args: [],
                 },
               },
             },
@@ -294,6 +306,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("standard_token_factory_if::factory"),
           declared: __gh_s("FactoryConfig"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("token_code_hash"),

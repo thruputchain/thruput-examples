@@ -2,7 +2,7 @@ use standard_token_factory_if::{
     FactoryConfig, StandardTokenFactoryClient, StandardTokenInitializerClient, TokenCreated,
 };
 use thruput_sdk::{
-    CodeHash, ContractAddress, Named, SHA256Hash, TestEnvironment, encode_xdr, log_event,
+    ContractAddress, ContractHash, Named, SHA256Hash, TestEnvironment, encode_xdr, log_event,
 };
 
 #[test]
@@ -15,7 +15,7 @@ fn generated_clients_compile() {
 #[test]
 fn factory_config_roundtrips() {
     let config = FactoryConfig {
-        token_code_hash: CodeHash::new(SHA256Hash::from([0x44; 32])),
+        token_code_hash: ContractHash::new(SHA256Hash::from([0x44; 32])),
         required_token_funding: 123,
         native_token: ContractAddress::from([0x55; 32]).into(),
         creation_fee: 7,
@@ -38,7 +38,7 @@ fn token_created_topics_and_payload_roundtrip_through_host_event() {
         name: None,
         symbol: None,
         decimals: Some(9),
-        token_code_hash: CodeHash::new(SHA256Hash::from([0x55; 32])),
+        token_code_hash: ContractHash::new(SHA256Hash::from([0x55; 32])),
     };
 
     let env = TestEnvironment::no_cost();

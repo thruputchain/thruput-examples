@@ -3,7 +3,7 @@
 The local-node scripts teach one operation using the published
 `@thruputchain/client` package. The hosted firehose consumer uses only Node
 built-ins and connects to a separate service from the JSON-RPC gateway.
-No browser, Freighter, app server, or registry database is required.
+No browser, wallet, app server, or registry database is required.
 The SDK repository's own examples exercise its source checkout; these exercise
 the packages installed by this repository.
 
@@ -35,7 +35,7 @@ so that hash alone does not identify a particular local node.
 
 Most signing examples create fresh accounts with keys held only in memory. They use
 local test funds; funds left in these accounts cannot be recovered after exit.
-They do not save keys, change app environments, or use your Freighter wallet.
+They do not save keys, change app environments, or use your browser wallet.
 
 The application-token transfer (step 9) instead uses a funded disposable signer
 provided through an environment variable.
@@ -129,7 +129,7 @@ thruput tx list pq
 ```
 
 ML-DSA-65 keys have no G/S StrKey form; `thruput keys export` prints the 32-byte
-seed in base58. Browser wallets such as Freighter do not yet hold ML-DSA-65 keys.
+seed in base58. Browser wallets do not yet hold ML-DSA-65 keys.
 
 Try making the recipient an ML-DSA-65 account as well. Receiving needs no
 change either: only the signer that creates the account differs.
@@ -264,37 +264,37 @@ Never use a production key for this lesson.
 
 ## 10. Approve a spend with a signed permit
 
-Source: [permit.ts](permit.ts). Run `npm run examples:generate` first, then:
+In [permit.ts](permit.ts), Alice signs a permit off chain with her wallet's
+generated `signedOperation.sign` helper. Only the spender submits the permit.
+Its wallet makes two calls in one transaction:
+
+```ts
+const issue = SignedOp.v0_2.executeSignedOp.call({
+  address: aliceWallet, gasLimit: callGas, args: permit,
+});
+const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
+  address: token, gasLimit: callGas,
+  args: { grant: returnedToken(issue).as("PermitGrant") },
+});
+await spender.executeCallsAndWait({ calls: [issue, allow], gasLimit: walletGas }, wait);
+```
+
+The first call checks Alice's signature. `returnedToken(issue)` tells the wallet
+to pass the resulting grant to the second call, which records the allowance.
+The [Rust relayer](../../contracts/permit/relayer/README.md) makes the same calls
+from a contract.
+
+With a local node running:
 
 ```sh
+npm run examples:generate
 npm run example:permit
 ```
 
-Alice owns tokens in a [permit wallet](../../contracts/permit/wallet/README.md).
-She signs a permit off chain and never sends a transaction. Another account,
-the spender, submits it in one native DefaultWallet transaction with two calls:
-
-1. `executeSignedOp` on Alice's wallet checks her signature and returns a grant
-   auth token.
-2. `increaseAllowanceSigned` on the token takes that token through
-   `returnedToken(issue)` and records the allowance.
-
-The wallet passes the token from the first call to the second, so no relayer
-contract is needed. The script then:
-
-- draws part of the allowance with `transferFrom`;
-- sends the same permit again: the wallet refuses it with `AlreadyConsumed`,
-  the whole transaction rolls back, and the allowance does not change;
-- revokes the rest of the allowance in the same shape: Alice signs a
-  `DeleteAllowance` request, and `deleteAllowanceSigned` on the token takes the
-  wallet's grant. A later draw fails.
-
-Expected: JSON with the token, Alice's wallet, the spender, `"drawn": "100"`,
-and `"revoked": true`.
-`returnedToken` refers to a call in the same batch; it is a description for the
-client, not a token you can keep. The
-[permit relayer](../../contracts/permit/relayer/README.md) does the same two
-calls from a contract.
+The spender draws 100 tokens. Replaying the same permit fails with
+`AlreadyConsumed` and leaves the allowance unchanged. Alice then signs a
+revocation; after the spender submits it, another draw fails. Look for
+`"drawn":"100"` and `"revoked":true` in the output.
 
 ## Supporting code
 

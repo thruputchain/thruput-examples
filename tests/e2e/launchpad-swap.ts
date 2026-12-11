@@ -151,7 +151,7 @@ try {
     }
     throw new Error("Unexpected wallet request");
   });
-  // A wallet that, like Thruput Freighter, supports atomic batches.
+  // A wallet that supports atomic batches, as Thruput wallets do.
   await page.addInitScript({
     content: `(() => {
       const accounts = [${JSON.stringify(walletAccount)}];

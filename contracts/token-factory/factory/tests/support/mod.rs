@@ -49,7 +49,7 @@ pub struct Setup {
     pub factory: Address<StandardTokenFactoryClient>,
     pub wallet: ContractAddress,
     pub native_token: Address<ERC20Client>,
-    pub token_hash: CodeHash<StandardTokenClients>,
+    pub token_hash: ContractHash<StandardTokenClients>,
     pub fee: Amount,
     pub fee_recipient: Option<ContractAddress>,
 }
@@ -66,20 +66,20 @@ pub struct NativeState {
 
 pub fn setup(fee: Amount, recipient: Option<ContractAddress>) -> Setup {
     setup_with_token(fee, recipient, |env| {
-        CodeHash::of_mock(&standard_token::register_mock_contract(env))
+        ContractHash::of_mock(&standard_token::register_mock_contract(env))
     })
 }
 
 pub fn setup_with_token(
     fee: Amount,
     recipient: Option<ContractAddress>,
-    register_token: impl FnOnce(&TestEnvironmentHandle) -> CodeHash<StandardTokenClients>,
+    register_token: impl FnOnce(&TestEnvironmentHandle) -> ContractHash<StandardTokenClients>,
 ) -> Setup {
     let env = TestEnvironment::no_cost();
     let native_hash =
-        CodeHash::<ERC20Client>::of_mock(&standard_token::register_mock_contract(&env));
+        ContractHash::<ERC20Client>::of_mock(&standard_token::register_mock_contract(&env));
     let token_hash = register_token(&env);
-    let factory_hash = CodeHash::<StandardTokenFactoryClient>::of_mock(
+    let factory_hash = ContractHash::<StandardTokenFactoryClient>::of_mock(
         &standard_token_factory::register_mock_contract(&env),
     );
 

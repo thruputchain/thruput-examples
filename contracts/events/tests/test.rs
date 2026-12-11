@@ -4,10 +4,10 @@ use thruput_sdk::*;
 static EVENTS_NONCE: DeployNonce =
     DeployNonce::new(thruput_sdk::sha256_static!("EVENTS_TEST_NONCE"));
 
-fn setup() -> (TestEnvironmentHandle, CodeHash<EventsClient>) {
+fn setup() -> (TestEnvironmentHandle, ContractHash<EventsClient>) {
     let env = TestEnvironment::no_cost();
     let contract = events::register_mock_contract(&env);
-    (env, CodeHash::of_mock(&contract))
+    (env, ContractHash::of_mock(&contract))
 }
 
 // ── Payload-only event (no user topics) ──────────────────────────────────

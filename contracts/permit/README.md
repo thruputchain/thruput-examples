@@ -31,5 +31,4 @@ bash contracts/permit/live.sh
 A client can make both calls itself. One native DefaultWallet transaction calls
 the wallet, then passes the grant it returns to the ERC20. See
 [Approve a spend with a signed permit](../../examples/typescript/README.md#10-approve-a-spend-with-a-signed-permit).
-The Rust live test still uses the relayer, because the Rust testkit cannot yet
-send a transaction that passes a returned grant between calls.
+The Rust live test exercises the contract relayer.

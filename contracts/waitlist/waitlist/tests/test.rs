@@ -19,7 +19,7 @@ fn addr(name: &str) -> ContractAddress {
 // waitlist's address, in the block after it started.
 fn setup() -> (TestEnvironmentHandle, Address<WaitlistClient>) {
     let env = TestEnvironment::no_cost();
-    let code = CodeHash::<WaitlistClient>::of_mock(&register_mock_contract(&env));
+    let code = ContractHash::<WaitlistClient>::of_mock(&register_mock_contract(&env));
     for user in ["alice", "bob", "carol"] {
         env.setup_grant_storage_tokens(&addr(user), 1_000);
     }

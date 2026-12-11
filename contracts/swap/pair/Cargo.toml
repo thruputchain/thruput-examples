@@ -19,7 +19,6 @@ thruput-sdk = { workspace = true }
 thruput-erc20-if = { workspace = true }
 thruput-erc20-controls-if = { workspace = true }
 swap-if = { path = "../interface" }
-heapless = { workspace = true }
 
 # Optional
 erc20 = { path = "../../erc20", features = ["dev"], optional = true }

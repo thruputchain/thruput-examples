@@ -4,9 +4,13 @@ use stellar_account_factory_if::{
     AccountInitError, StellarAccountFactoryClient, StellarAccountInitializer, account_address,
 };
 use thruput_erc20_if::{Amount, ERC20Client};
+use thruput_erc20_permit_if::{PermitGrant, PermitRequest};
 use thruput_sdk::call::{CallOutcome, ReturnBuf, contract_call};
+use thruput_sdk::mintable::{encode_auth_token_node, encode_payload};
+use thruput_sdk::signer::mint_opaque_auth_token;
 use thruput_sdk::storage::Value;
 use thruput_sdk::sys::{SyscallErrorCode, SyscallNo};
+use thruput_sdk::types::{AuthTokenNode, AuthTokenPayload};
 use thruput_sdk::*;
 
 // `AccountError` is imported because the `throws = AccountError` macro attribute references it by
@@ -280,21 +284,98 @@ impl StellarAccount {
         calldata: &[u8],
     ) -> BytesM {
         self.authorize(Category::Medium);
-        let mut return_buf = ReturnBuf::new();
-        let mut returned_tokens = AuthHandleBuf::new();
-        match contract_call(
+        invoke_call(
             target,
             entrypoint,
             gas_limit,
             calldata,
             &AuthHandleBuf::new(),
-            InvokeFlagSet::default(),
-            &mut return_buf,
-            &mut returned_tokens,
-        ) {
-            Ok(CallOutcome::Return) => BytesM(return_buf.as_slice().to_vec()),
-            Ok(CallOutcome::Abort) => contract_abort(return_buf.as_slice()),
-            Err(_) => throw(AccountError::CallFaulted),
-        }
+        )
+    }
+
+    /// Authorize one application call with an ERC20 permit under the
+    /// transaction's medium-threshold signature. The application receives
+    /// one auth token addressed to it. The token contains the supplied
+    /// application payload (up to 256 bytes) and one nested grant for
+    /// `permit.token`. The call passes empty calldata. The entrypoint must
+    /// decode the operation from the signed intent it receives.
+    ///
+    /// The grant's spender and maximum amount come from `permit`. Any
+    /// recipient or operation-specific restriction belongs in the signed
+    /// application payload and must be checked by the application. Sign only
+    /// for an application and spender you trust. Where the token supports
+    /// `increase_allowance_signed`, the application holding the grant may
+    /// submit it to create a standing allowance for the named spender.
+    pub fn invoke_with_permit(
+        &self,
+        target: &ContractAddress,
+        entrypoint: ContractEntrypointID,
+        gas_limit: u64,
+        authorization_payload: &[u8],
+        permit: &PermitRequest,
+    ) -> BytesM {
+        self.authorize(Category::Medium);
+        let zero_address = ContractAddress::from([0u8; 32]);
+        ensure(
+            *target != zero_address
+                && permit.token != zero_address
+                && permit.spender != zero_address
+                && permit.amount > 0
+                && gas_limit > 0,
+            AccountError::InvalidPermitCall,
+        );
+        let payload = AuthTokenPayload::from(
+            thruput_sdk::xdr::BytesM::try_from(authorization_payload)
+                .or_throw(AccountError::InvalidPermitCall),
+        );
+        let grant = AuthTokenNode {
+            consumer_address: permit.token,
+            payload: encode_payload(&PermitGrant {
+                spender: permit.spender,
+                amount: permit.amount,
+            }),
+            child_nodes: Default::default(),
+        };
+        let intent = AuthTokenNode {
+            consumer_address: *target,
+            payload,
+            child_nodes: [grant]
+                .as_slice()
+                .try_into()
+                .or_throw(AccountError::InvalidPermitCall),
+        };
+        let signed =
+            mint_opaque_auth_token(block::get_block_height(), &encode_auth_token_node(&intent));
+        let mut auth_tokens = AuthHandleBuf::new();
+        signed
+            .collect_auth_handles(&mut auth_tokens)
+            .or_throw(AccountError::CallFaulted);
+        invoke_call(target, entrypoint, gas_limit, &[], &auth_tokens)
+    }
+}
+
+/// Return the child's bytes, re-raise its abort, or map a fault to `CallFaulted`.
+fn invoke_call(
+    target: &ContractAddress,
+    entrypoint: ContractEntrypointID,
+    gas_limit: u64,
+    calldata: &[u8],
+    auth_tokens: &AuthHandleBuf,
+) -> BytesM {
+    let mut return_buf = ReturnBuf::new();
+    let mut returned_tokens = AuthHandleBuf::new();
+    match contract_call(
+        target,
+        entrypoint,
+        gas_limit,
+        calldata,
+        auth_tokens,
+        InvokeFlagSet::default(),
+        &mut return_buf,
+        &mut returned_tokens,
+    ) {
+        Ok(CallOutcome::Return) => BytesM(return_buf.as_slice().to_vec()),
+        Ok(CallOutcome::Abort) => contract_abort(return_buf.as_slice()),
+        Err(_) => throw(AccountError::CallFaulted),
     }
 }

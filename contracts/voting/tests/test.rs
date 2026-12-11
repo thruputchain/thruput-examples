@@ -37,7 +37,7 @@ impl Fixture {
         let mut address = Address::<VotingClient>::default();
         env.transact(|tx| {
             tx.call(&admin).run(AssertUnwindSafe(|| {
-                address = CodeHash::of_mock(&code).deploy(&nonce);
+                address = ContractHash::of_mock(&code).deploy(&nonce);
                 address.client().create_poll(definition());
             }))
         })

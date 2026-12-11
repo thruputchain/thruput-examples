@@ -38,7 +38,7 @@ production services: do not add hardening that hides the Thruput calls.
 
 Follow the root README's Setup section. Use npm and the root `package-lock.json`.
 Node must be at least 22.13. Rust is pinned in `rust-toolchain.toml`.
-Use CLI 0.48.0 or newer and let it select its compatible managed runtime.
+Use CLI 0.49.0 or newer and let it select its compatible managed runtime.
 
 Rust crates come from crates.io and `@thruputchain/*` packages from the public
 npm registry; neither needs credentials. Never commit tokens or keys.
@@ -75,7 +75,7 @@ npm run dev --workspace apps/counter
 ```
 
 Counter runs on 5175, Launchpad on 5173, Swap on 5174, Voting on 5176, and
-Airdrop on 5177. Read the selected app README before setup. Freighter is
+Airdrop on 5177. Read the selected app README before setup. Thruput wallets are
 maintained separately.
 
 ## State and generated files

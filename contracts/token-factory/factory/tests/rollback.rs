@@ -6,8 +6,8 @@ use thruput_erc20_if::ERC20Error;
 use thruput_sdk::call::RawCallError;
 use thruput_sdk::*;
 
-fn register_failing_child(env: &TestEnvironmentHandle) -> CodeHash<StandardTokenClients> {
-    CodeHash::of_mock(&token_factory_failing_child::register_mock_contract(env))
+fn register_failing_child(env: &TestEnvironmentHandle) -> ContractHash<StandardTokenClients> {
+    ContractHash::of_mock(&token_factory_failing_child::register_mock_contract(env))
 }
 
 #[test]

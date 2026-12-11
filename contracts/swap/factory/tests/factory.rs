@@ -37,7 +37,7 @@ hash_ident! { static FACTORY_NONCE: DeployNonce; }
 // Under the default cost model a contract pays for the storage it writes. Grant storage tokens to
 // the (deterministic) address `DEPLOYER` will deploy `hash` to with `nonce`, so the freshly
 // deployed contract is solvent.
-fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code: &CodeHash<C>) {
+fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code: &ContractHash<C>) {
     let addr =
         exec_tx(env, &DEPLOYER, || code.deploy_address(nonce)).expect("compute deploy address");
     env.setup_grant_storage_tokens(&addr, CONTRACT_FUNDING);
@@ -49,7 +49,7 @@ struct Setup {
     token0: Address<ERC20Client>,
     token1: Address<ERC20Client>,
     // The token the factory deploys, for tests that need one more of them.
-    token_hash: CodeHash<ERC20Client>,
+    token_hash: ContractHash<ERC20Client>,
 }
 
 // Register the pool's contracts, deploy two funded tokens, and deploy+init a factory with `fee_to =
@@ -61,28 +61,32 @@ fn setup() -> Setup {
 // The pool's contracts, natively for ordinary tests and as built guest binaries under `guest_test`
 // -- where gas is metered for real, which is what the protocol-fee calibration needs.
 #[cfg(not(feature = "guest_test"))]
-fn register_contracts(env: &TestEnvironmentHandle) -> (SwapHashes, CodeHash<SwapFactoryClient>) {
+fn register_contracts(
+    env: &TestEnvironmentHandle,
+) -> (SwapHashes, ContractHash<SwapFactoryClient>) {
     (
         SwapHashes {
-            token: CodeHash::of_mock(&erc20::register_mock_contract(env)),
-            handler: CodeHash::of_mock(&swap_handler::register_mock_contract(env)),
-            driver: CodeHash::of_mock(&swap_driver::register_mock_contract(env)),
+            token: ContractHash::of_mock(&erc20::register_mock_contract(env)),
+            handler: ContractHash::of_mock(&swap_handler::register_mock_contract(env)),
+            driver: ContractHash::of_mock(&swap_driver::register_mock_contract(env)),
         },
-        CodeHash::of_mock(&swap_factory::register_mock_contract(env)),
+        ContractHash::of_mock(&swap_factory::register_mock_contract(env)),
     )
 }
 
 #[cfg(feature = "guest_test")]
-fn register_contracts(env: &TestEnvironmentHandle) -> (SwapHashes, CodeHash<SwapFactoryClient>) {
+fn register_contracts(
+    env: &TestEnvironmentHandle,
+) -> (SwapHashes, ContractHash<SwapFactoryClient>) {
     let load = |name: &str| load_rv32_contract(format!("../../../target/thruput/{name}.rv32a"));
 
     (
         SwapHashes {
-            token: CodeHash::new(env.setup_create_contract(&load("erc20"))),
-            handler: CodeHash::new(env.setup_create_contract(&load("swap_handler"))),
-            driver: CodeHash::new(env.setup_create_contract(&load("swap_driver"))),
+            token: ContractHash::new(env.setup_create_contract(&load("erc20"))),
+            handler: ContractHash::new(env.setup_create_contract(&load("swap_handler"))),
+            driver: ContractHash::new(env.setup_create_contract(&load("swap_driver"))),
         },
-        CodeHash::new(env.setup_create_contract(&load("swap_factory"))),
+        ContractHash::new(env.setup_create_contract(&load("swap_factory"))),
     )
 }
 

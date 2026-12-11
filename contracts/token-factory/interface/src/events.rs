@@ -2,7 +2,7 @@
 
 use thruput_erc20_if::Amount;
 use thruput_erc20_metadata_if::{Name, Symbol};
-use thruput_sdk::{Address, CodeHash, ContractAddress, Event};
+use thruput_sdk::{Address, ContractAddress, ContractHash, Event};
 
 use crate::StandardTokenClients;
 
@@ -29,5 +29,5 @@ pub struct TokenCreated {
     /// Optional display precision.
     pub decimals: Option<u32>,
     /// Immutable token artifact hash deployed by the factory.
-    pub token_code_hash: CodeHash<StandardTokenClients>,
+    pub token_code_hash: ContractHash<StandardTokenClients>,
 }

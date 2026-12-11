@@ -16,7 +16,7 @@ creates its demo tokens with the [token factory](../../contracts/token-factory/R
 ## Local setup
 
 Complete [root setup](../../README.md#setup) and run `npm ci` from the root. Use
-CLI 0.48.0 or newer, and start `thruput node`. Setup defaults to `http://127.0.0.1:9545`; set `THRUPUT_RPC_URL`
+CLI 0.49.0 or newer, and start `thruput node`. Setup defaults to `http://127.0.0.1:9545`; set `THRUPUT_RPC_URL`
 for another endpoint.
 From the repository root:
 
@@ -27,7 +27,7 @@ npm run setup:local --workspace apps/airdrop
 npm run dev --workspace apps/airdrop
 ```
 
-Open <http://127.0.0.1:5177>, connect Thruput Freighter to the same local node,
+Open <http://127.0.0.1:5177>, connect your Thruput wallet to the same local node,
 and request native test tokens in the wallet before claiming. Native tokens
 provide transaction scheduling capacity; they are separate from these assets.
 Root `npm run setup:local` and `npm run dev` also include Airdrop.

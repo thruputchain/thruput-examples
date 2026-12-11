@@ -101,10 +101,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("counter"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("counter::implementation"),
-              declared: __gh_s("CounterError"),
+              name: {
+                crate_name: __gh_s("counter"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("counter::implementation"),
+                declared: __gh_s("CounterError"),
+              },
+              args: [],
             },
           },
         },

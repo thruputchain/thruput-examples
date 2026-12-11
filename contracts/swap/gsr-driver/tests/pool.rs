@@ -35,10 +35,10 @@ const VICTIM: Amount = POOL_DEPTH / 200;
 const BACK_RUN: Amount = POOL_DEPTH / 50;
 
 // The code of a pool's two tokens, its handler and its driver.
-type CodeHashes = (
-    CodeHash<ERC20Client>,
-    CodeHash<SwapHandlerClient>,
-    CodeHash<SwapDriverClient>,
+type ContractHashes = (
+    ContractHash<ERC20Client>,
+    ContractHash<SwapHandlerClient>,
+    ContractHash<SwapDriverClient>,
 );
 
 #[derive(Clone)]
@@ -64,22 +64,22 @@ fn pool_with(capacity: u32) -> Pool {
     let env = TestEnvironment::new(None);
 
     #[cfg(not(feature = "guest_test"))]
-    let (token_hash, handler_hash, driver_hash): CodeHashes = (
-        CodeHash::of_mock(&erc20::register_mock_contract(&env)),
-        CodeHash::of_mock(&swap_handler::register_mock_contract(&env)),
-        CodeHash::of_mock(&swap_gsr_driver::register_mock_contract(&env)),
+    let (token_hash, handler_hash, driver_hash): ContractHashes = (
+        ContractHash::of_mock(&erc20::register_mock_contract(&env)),
+        ContractHash::of_mock(&swap_handler::register_mock_contract(&env)),
+        ContractHash::of_mock(&swap_gsr_driver::register_mock_contract(&env)),
     );
 
     #[cfg(feature = "guest_test")]
-    let (token_hash, handler_hash, driver_hash): CodeHashes = {
+    let (token_hash, handler_hash, driver_hash): ContractHashes = {
         let load = |name: &str| {
             let path = format!("../../../target/thruput/{name}.rv32a");
             env.setup_create_contract(&load_rv32_contract(path))
         };
         (
-            CodeHash::new(load("erc20")),
-            CodeHash::new(load("swap_handler")),
-            CodeHash::new(load("swap_gsr_driver")),
+            ContractHash::new(load("erc20")),
+            ContractHash::new(load("swap_handler")),
+            ContractHash::new(load("swap_gsr_driver")),
         )
     };
 
@@ -469,7 +469,7 @@ fn fund_deploy_target<C>(
     env: &TestEnvironmentHandle,
     deployer: &ContractAddress,
     nonce: &DeployNonce,
-    code: &CodeHash<C>,
+    code: &ContractHash<C>,
 ) -> Address<C> {
     let address = exec(env, deployer, || code.deploy_address(nonce));
     env.setup_grant_storage_tokens(&address, CONTRACT_FUNDING);

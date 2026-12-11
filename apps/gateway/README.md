@@ -112,12 +112,12 @@ earlier release. Starting or redeploying a web service reuses these contracts.
    redeploy reuses its configured contracts; it does not deploy new contracts.
 2. Open the public site. Each app's `/api/config` must show the network ID above;
    Counter and Airdrop use `networkId`; the other apps use `VITE_THRUPUT_NETWORK_ID`.
-3. In Thruput Freighter, select `https://rpc.thruput.network`. Refresh or recreate
+3. In your Thruput wallet, select `https://rpc.thruput.network`. Refresh or recreate
    a saved network entry if it still has the old network ID. Request devnet test
    tokens for your account.
 4. **Counter:** press Increment once. Check that the transaction is confirmed and
    the chain value increases. Reload and check that the new value remains.
-5. **Launchpad:** connect Freighter and create a token. Check the confirmed address,
+5. **Launchpad:** connect your wallet and create a token. Check the confirmed address,
    balance, and token directory entry. Use its Create pool link to open Swap.
 6. **Swap:** select two tokens you own, create a pool, and add liquidity. Finish any
    processing step shown by the app. Make a small swap and check the output balance.

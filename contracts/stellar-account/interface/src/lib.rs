@@ -14,12 +14,12 @@ pub use thruput_sdk::{ContractAddress, Ed25519PublicKey, SHA256Hash};
 /// Immutable configuration for one account factory deployment.
 #[contract_type]
 #[derive(Copy, Clone, PartialEq, Eq)]
-// `Address` and `CodeHash` implement `Debug` on hosts only, so a guest build does not format them.
+// `Address` and `ContractHash` implement `Debug` on hosts only, so a guest build does not format them.
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct FactoryConfig {
     /// Hash of the only account artifact this factory may deploy. The factory calls only its
     /// one-shot initializer.
-    pub account_code_hash: CodeHash<StellarAccountInitializerClient>,
+    pub account_code_hash: ContractHash<StellarAccountInitializerClient>,
     /// Native token contract used to check a new account's starting balance.
     pub native_token: Address<ERC20Client>,
     /// Native-token amount an account address must hold before it can be created:
@@ -107,7 +107,7 @@ pub fn deployment_nonce(master_key: &Ed25519PublicKey) -> DeployNonce {
 /// host syscall.
 pub fn account_address(
     factory: &ContractAddress,
-    account_code_hash: &CodeHash<StellarAccountInitializerClient>,
+    account_code_hash: &ContractHash<StellarAccountInitializerClient>,
     master_key: &Ed25519PublicKey,
 ) -> ContractAddress {
     account_code_hash
@@ -123,7 +123,7 @@ pub fn account_address(
 #[cfg(feature = "dev")]
 pub fn account_address_offchain(
     factory: &ContractAddress,
-    account_code_hash: &CodeHash<StellarAccountInitializerClient>,
+    account_code_hash: &ContractHash<StellarAccountInitializerClient>,
     master_key: &Ed25519PublicKey,
 ) -> ContractAddress {
     use sha2::{Digest, Sha256};

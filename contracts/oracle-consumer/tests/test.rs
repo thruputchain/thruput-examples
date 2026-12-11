@@ -11,7 +11,7 @@ fn run(
     ) + std::panic::UnwindSafe,
 ) {
     let env = TestEnvironment::no_cost();
-    let hash = CodeHash::of_mock(&oracle_consumer::register_mock_contract(&env));
+    let hash = ContractHash::of_mock(&oracle_consumer::register_mock_contract(&env));
     let (oracle, consumer) = setup(&env, hash);
     env.transact(|tx| {
         tx.call(&ContractAddress::named("reader")).run(|| {
@@ -89,7 +89,7 @@ fn source_time_past_the_representable_range_is_in_the_future() {
 #[test]
 fn age_counts_whole_seconds_of_the_block_time() {
     let env = TestEnvironment::no_cost();
-    let hash = CodeHash::of_mock(&oracle_consumer::register_mock_contract(&env));
+    let hash = ContractHash::of_mock(&oracle_consumer::register_mock_contract(&env));
     let (oracle, consumer) = setup(&env, hash);
     // A block just short of a whole second past `NOW`.
     const NOW: u64 = 3_000_000_000;
@@ -139,8 +139,8 @@ fn unknown_feed_error_propagates_from_oracle() {
 fn missing_price_error_propagates_from_oracle() {
     let env = TestEnvironment::no_cost();
     let oracle_hash =
-        CodeHash::<FixtureClients>::of_mock(&env.register_mock(OracleFixture::__mock));
-    let consumer_hash = CodeHash::<oracle_consumer::OracleConsumerClient>::of_mock(
+        ContractHash::<FixtureClients>::of_mock(&env.register_mock(OracleFixture::__mock));
+    let consumer_hash = ContractHash::<oracle_consumer::OracleConsumerClient>::of_mock(
         &oracle_consumer::register_mock_contract(&env),
     );
     env.transact(|tx| {

@@ -87,9 +87,9 @@ impl Exchange {
 
     pub fn setup_with(epoch_len: u64) -> Self {
         let env = TestEnvironment::no_cost();
-        let token_hash = CodeHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
+        let token_hash = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
         let exchange_hash =
-            CodeHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&env));
+            ContractHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&env));
 
         let (addr, tokens) = exec(&env, &TEST, || {
             let tokens = [

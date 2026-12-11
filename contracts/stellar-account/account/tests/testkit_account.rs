@@ -30,7 +30,7 @@ use thruput_json_rpc_client::DecodedResponse;
 use thruput_json_rpc_types::{
     requests::EmptyRequest, responses::ReceiptExecution as ExecutionResult,
 };
-use thruput_sdk::CodeHash;
+use thruput_sdk::ContractHash;
 use thruput_signing::{
     BuildCallTransaction, LocalSigner, MlDsa65Signer, Signer, build_call_transaction,
     encode_signed_transaction_xdr,
@@ -172,7 +172,7 @@ fn admin() -> Agent {
             DeployOptions::funded(REQUIRED_FUNDING as u128),
         )
         .await?;
-        let account_hash = CodeHash::new(ctx.contract_hash("stellar_account")?);
+        let account_hash = ContractHash::new(ctx.contract_hash("stellar_account")?);
         let factory = StellarAccountFactoryRemote::new(
             ctx.caller().clone(),
             &ctx.deploy_artifact(

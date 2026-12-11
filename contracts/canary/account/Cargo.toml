@@ -1,0 +1,36 @@
+[package]
+name = "canary-account"
+version = "0.1.0"
+description = "An account that stops trusting its Ed25519 key when a canary says a curve of a chosen size has fallen"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "canary_account"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev", "canary/dev"]
+
+[dependencies]
+thruput-sdk.workspace = true
+thruput-erc20-if.workspace = true
+canary = { path = "../canary" }
+
+[dev-dependencies]
+canary-account = { path = ".", features = ["dev"] }
+erc20 = { path = "../../erc20", features = ["dev"] }
+ed25519-dalek.workspace = true
+thruput-domain-separator = { workspace = true, features = ["std"] }
+thruput-signing.workspace = true
+thruput-xdr.workspace = true

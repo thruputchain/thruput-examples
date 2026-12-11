@@ -42,7 +42,7 @@ impl StellarAccountFactory for StellarAccountFactoryContract {
             throw(AccountFactoryError::AlreadyInitialized);
         }
         ensure(
-            config.account_code_hash != CodeHash::default()
+            config.account_code_hash != ContractHash::default()
                 && config.native_token != *CONTRACT_ADDR_ZERO
                 && config.required_funding >= 1,
             AccountFactoryError::InvalidConfig,

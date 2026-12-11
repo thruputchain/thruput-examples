@@ -25,7 +25,6 @@ bench = false
 [dependencies]
 thruput-sdk = { workspace = true }
 thruput-erc20-if = { workspace = true }
-thiserror = { workspace = true }
 swap-if = { path = "../interface" }
 swap-pair = { path = "../pair" }
 swap-driver = { path = "../driver" }

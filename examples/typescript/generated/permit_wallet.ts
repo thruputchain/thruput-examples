@@ -1,11 +1,12 @@
 // Generated from permit_wallet.spec.xdr - PermitWallet interface v0.1.0
-// Generated from permit_wallet.spec.xdr - SignedOp interface v0.1.79
+// Generated from permit_wallet.spec.xdr - SignedOp interface v0.2.0
 // DO NOT EDIT. Re-run codegen to update.
 
 import * as __gh_protocol from "@thruputchain/protocol";
 import * as __gh_protocol_utils from "@thruputchain/protocol/utils";
 import * as __gh_contract_spec from "@thruputchain/contract-spec";
 import * as __gh_client_contract from "@thruputchain/client/contract";
+import * as __gh_signed_op from "@thruputchain/client/signed-op";
 
 const __gh_s = __gh_contract_spec.contractSpecString;
 
@@ -27,9 +28,9 @@ const __gh_entrypoints = {
     },
   },
   SignedOp: {
-    v0_1: {
+    v0_2: {
       executeSignedOp: __gh_protocol.contractEntrypointID(
-        __gh_protocol_utils.fromHex("c281dc2ffb5eeb1e"),
+        __gh_protocol_utils.fromHex("d60af12120609d18"),
       ),
     },
   },
@@ -57,9 +58,18 @@ export namespace permit_wallet {
 
 export namespace thruput_erc20_permit_if {
   export namespace v0_1 {
+    export interface DeleteAllowanceGrant {
+      spender: __gh_protocol.ContractAddress;
+    }
+
     export interface DeleteAllowanceRequest {
       token: __gh_protocol.ContractAddress;
       spender: __gh_protocol.ContractAddress;
+    }
+
+    export interface PermitGrant {
+      spender: __gh_protocol.ContractAddress;
+      amount: bigint;
     }
 
     export interface PermitRequest {
@@ -72,10 +82,10 @@ export namespace thruput_erc20_permit_if {
 
 export namespace thruput_signed_op_if {
   export namespace v0_1 {
-    export interface Operation {
+    export interface Operation<T> {
       block_expiry_height: bigint;
       nonce: bigint;
-      body: globalThis.Uint8Array;
+      body: T;
     }
 
     export namespace error {
@@ -118,12 +128,17 @@ export namespace PermitWallet {
 }
 
 export namespace SignedOp {
-  export namespace v0_1 {
+  export namespace v0_2 {
     export interface ExecuteSignedOpArgs {
-      op: __gh_codegen.thruput_signed_op_if$v0_1$Operation;
+      op: __gh_codegen.thruput_signed_op_if$v0_1$Operation<__gh_codegen.permit_wallet$v0_1$WalletRequest>;
       signature: __gh_client_contract.FixedBytes<64>;
     }
-    export type ExecuteSignedOpResult = __gh_client_contract.SignedToken;
+    export type ExecuteSignedOpResult = __gh_client_contract.SignedToken<
+      __gh_client_contract.AnyOf<{
+        DeleteAllowanceGrant: __gh_codegen.thruput_erc20_permit_if$v0_1$DeleteAllowanceGrant;
+        PermitGrant: __gh_codegen.thruput_erc20_permit_if$v0_1$PermitGrant;
+      }>
+    >;
 
     export type DeclaredException = {
       kind: "declared";
@@ -147,10 +162,13 @@ export const spec: __gh_client_contract.ContractSpec = {
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("permit-wallet"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("permit_wallet"),
-              declared: __gh_s("WalletError"),
+              name: {
+                crate_name: __gh_s("permit-wallet"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("permit_wallet"),
+                declared: __gh_s("WalletError"),
+              },
+              args: [],
             },
           },
         },
@@ -225,17 +243,20 @@ export const spec: __gh_client_contract.ContractSpec = {
     },
     {
       name: __gh_s("SignedOp"),
-      vers: __gh_s("0.1.79"),
+      vers: __gh_s("0.2.0"),
       throws: [
         {
           selector: 0xd7c6325a55793b51n,
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
             named: {
-              crate_name: __gh_s("thruput-signed-op-if"),
-              major: __gh_s("0.1"),
-              module_path: __gh_s("thruput_signed_op_if::error"),
-              declared: __gh_s("SignedOpError"),
+              name: {
+                crate_name: __gh_s("thruput-signed-op-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_signed_op_if::error"),
+                declared: __gh_s("SignedOpError"),
+              },
+              args: [],
             },
           },
         },
@@ -249,10 +270,26 @@ export const spec: __gh_client_contract.ContractSpec = {
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Named,
                 named: {
-                  crate_name: __gh_s("thruput-signed-op-if"),
-                  major: __gh_s("0.1"),
-                  module_path: __gh_s("thruput_signed_op_if"),
-                  declared: __gh_s("Operation"),
+                  name: {
+                    crate_name: __gh_s("thruput-signed-op-if"),
+                    major: __gh_s("0.1"),
+                    module_path: __gh_s("thruput_signed_op_if"),
+                    declared: __gh_s("Operation"),
+                  },
+                  args: [
+                    {
+                      v: __gh_contract_spec.ContractTypeKind.Named,
+                      named: {
+                        name: {
+                          crate_name: __gh_s("permit-wallet"),
+                          major: __gh_s("0.1"),
+                          module_path: __gh_s("permit_wallet"),
+                          declared: __gh_s("WalletRequest"),
+                        },
+                        args: [],
+                      },
+                    },
+                  ],
                 },
               },
             },
@@ -269,7 +306,35 @@ export const spec: __gh_client_contract.ContractSpec = {
           ],
           return_type: {
             v: __gh_contract_spec.ContractTypeKind.SignedToken,
-            signed_token_preimage: { preimage_type: null },
+            signed_token_payload: {
+              v: __gh_contract_spec.ContractTypeKind.AnyOf,
+              any_of: [
+                {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
+                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      declared: __gh_s("DeleteAllowanceGrant"),
+                    },
+                    args: [],
+                  },
+                },
+                {
+                  v: __gh_contract_spec.ContractTypeKind.Named,
+                  named: {
+                    name: {
+                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      declared: __gh_s("PermitGrant"),
+                    },
+                    args: [],
+                  },
+                },
+              ],
+            },
           },
           effect: null,
         },
@@ -301,6 +366,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("permit_wallet"),
           declared: __gh_s("WalletRequest"),
         },
+        type_params: [],
         cases: [
           {
             name: __gh_s("Permit"),
@@ -311,10 +377,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("thruput-erc20-permit-if"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("thruput_erc20_permit_if"),
-                    declared: __gh_s("PermitRequest"),
+                    name: {
+                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      declared: __gh_s("PermitRequest"),
+                    },
+                    args: [],
                   },
                 },
               ],
@@ -329,10 +398,13 @@ export const spec: __gh_client_contract.ContractSpec = {
                 {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
-                    crate_name: __gh_s("thruput-erc20-permit-if"),
-                    major: __gh_s("0.1"),
-                    module_path: __gh_s("thruput_erc20_permit_if"),
-                    declared: __gh_s("DeleteAllowanceRequest"),
+                    name: {
+                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      major: __gh_s("0.1"),
+                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      declared: __gh_s("DeleteAllowanceRequest"),
+                    },
+                    args: [],
                   },
                 },
               ],
@@ -348,8 +420,27 @@ export const spec: __gh_client_contract.ContractSpec = {
           crate_name: __gh_s("thruput-erc20-permit-if"),
           major: __gh_s("0.1"),
           module_path: __gh_s("thruput_erc20_permit_if"),
+          declared: __gh_s("DeleteAllowanceGrant"),
+        },
+        type_params: [],
+        fields: [
+          {
+            name: __gh_s("spender"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+        ],
+      },
+    },
+    {
+      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
+      struct_def: {
+        name: {
+          crate_name: __gh_s("thruput-erc20-permit-if"),
+          major: __gh_s("0.1"),
+          module_path: __gh_s("thruput_erc20_permit_if"),
           declared: __gh_s("DeleteAllowanceRequest"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("token"),
@@ -369,8 +460,31 @@ export const spec: __gh_client_contract.ContractSpec = {
           crate_name: __gh_s("thruput-erc20-permit-if"),
           major: __gh_s("0.1"),
           module_path: __gh_s("thruput_erc20_permit_if"),
+          declared: __gh_s("PermitGrant"),
+        },
+        type_params: [],
+        fields: [
+          {
+            name: __gh_s("spender"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+          {
+            name: __gh_s("amount"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.I128 },
+          },
+        ],
+      },
+    },
+    {
+      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
+      struct_def: {
+        name: {
+          crate_name: __gh_s("thruput-erc20-permit-if"),
+          major: __gh_s("0.1"),
+          module_path: __gh_s("thruput_erc20_permit_if"),
           declared: __gh_s("PermitRequest"),
         },
+        type_params: [],
         fields: [
           {
             name: __gh_s("token"),
@@ -396,6 +510,7 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("thruput_signed_op_if"),
           declared: __gh_s("Operation"),
         },
+        type_params: [__gh_s("T")],
         fields: [
           {
             name: __gh_s("block_expiry_height"),
@@ -408,10 +523,10 @@ export const spec: __gh_client_contract.ContractSpec = {
           {
             name: __gh_s("body"),
             ty: {
-              v: __gh_contract_spec.ContractTypeKind.Vector,
-              vector: {
-                element: { v: __gh_contract_spec.ContractTypeKind.U8 },
-                max_len: 4294967295n,
+              v: __gh_contract_spec.ContractTypeKind.Encoded,
+              encoded_inner: {
+                v: __gh_contract_spec.ContractTypeKind.TypeParam,
+                type_param: __gh_s("T"),
               },
             },
           },
@@ -567,17 +682,17 @@ export const PermitWallet = {
 } as const;
 
 export const SignedOp = {
-  v0_1: {
+  v0_2: {
     executeSignedOp: __gh_client_contract.defineContractMethod<
-      SignedOp.v0_1.ExecuteSignedOpArgs,
-      SignedOp.v0_1.ExecuteSignedOpResult,
-      SignedOp.v0_1.DeclaredException
+      SignedOp.v0_2.ExecuteSignedOpArgs,
+      SignedOp.v0_2.ExecuteSignedOpResult,
+      SignedOp.v0_2.DeclaredException
     >({
       interfaceName: "SignedOp",
-      interfaceVersion: "0.1.79",
+      interfaceVersion: "0.2.0",
       abiName: "execute_signed_op",
       publicName: "executeSignedOp",
-      entrypoint: __gh_entrypoints.SignedOp.v0_1.executeSignedOp,
+      entrypoint: __gh_entrypoints.SignedOp.v0_2.executeSignedOp,
       effect: spec.interfaces[1]!.methods[0]!.effect,
       args: [
         {
@@ -603,6 +718,12 @@ export const SignedOp = {
     }),
   },
 } as const;
+
+/** Sign the operations this contract's `SignedOp.execute_signed_op` verifies. */
+export const signedOperation =
+  __gh_signed_op.defineSignedOperation<__gh_codegen.permit_wallet$v0_1$WalletRequest>(
+    { spec },
+  );
 
 export const permit_wallet = {
   v0_1: {
@@ -632,12 +753,16 @@ export namespace __gh_codegen {
   export type permit_wallet$v0_1$WalletError = permit_wallet.v0_1.WalletError;
   export type permit_wallet$v0_1$WalletRequest =
     permit_wallet.v0_1.WalletRequest;
+  export type thruput_erc20_permit_if$v0_1$DeleteAllowanceGrant =
+    thruput_erc20_permit_if.v0_1.DeleteAllowanceGrant;
   export type thruput_erc20_permit_if$v0_1$DeleteAllowanceRequest =
     thruput_erc20_permit_if.v0_1.DeleteAllowanceRequest;
+  export type thruput_erc20_permit_if$v0_1$PermitGrant =
+    thruput_erc20_permit_if.v0_1.PermitGrant;
   export type thruput_erc20_permit_if$v0_1$PermitRequest =
     thruput_erc20_permit_if.v0_1.PermitRequest;
-  export type thruput_signed_op_if$v0_1$Operation =
-    thruput_signed_op_if.v0_1.Operation;
+  export type thruput_signed_op_if$v0_1$Operation<T> =
+    thruput_signed_op_if.v0_1.Operation<T>;
   export type thruput_signed_op_if$v0_1$error$SignedOpError =
     thruput_signed_op_if.v0_1.error.SignedOpError;
 }

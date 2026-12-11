@@ -6,7 +6,13 @@ use stellar_account::{
 };
 use stellar_account_factory_if::StellarAccountInitializerClient;
 use support::*;
+use thruput_erc20_permit_if::{ERC20PermitClient, ERC20PermitError, PermitGrant, PermitRequest};
 use thruput_sdk::*;
+
+/// An entrypoint ID is the first eight bytes of the qualified method name hash.
+fn entrypoint_id(hash: [u8; 32]) -> ContractEntrypointID {
+    ContractEntrypointID::from(*hash.first_chunk::<8>().unwrap())
+}
 
 /// The ERC20 `transfer` entrypoint ID.
 ///
@@ -17,8 +23,7 @@ use thruput_sdk::*;
 /// method = "transfer".  The `thruput_sdk::hash_to_array!` proc-macro hashes
 /// "ERC20::0.1::transfer" with sha256 at compile time.
 fn erc20_transfer_entrypoint() -> ContractEntrypointID {
-    let h: [u8; 32] = thruput_sdk::hash_to_array!("ERC20::0.1::transfer");
-    ContractEntrypointID::from([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]])
+    entrypoint_id(hash_to_array!("ERC20::0.1::transfer"))
 }
 
 #[test]
@@ -56,6 +61,181 @@ fn invoke_re_raises_the_child_abort_verbatim() {
     }
 }
 
+mod permit_application {
+    use super::*;
+
+    #[contract_type]
+    pub struct PaymentIntent {
+        pub recipient: ContractAddress,
+        pub amount: i128,
+        pub grant: Signed<PermitGrant>,
+    }
+
+    pub const APPLICATION: ContractAddress = ContractAddress::new([0x51; 32]);
+
+    pub struct PermitApplication;
+
+    #[contract_exception]
+    pub enum PaymentError {
+        AbortedAfterTransfer = 1,
+    }
+
+    #[contract(version = "0.1.0", throws = PaymentError)]
+    impl PermitApplication {
+        pub fn spend(intent: Signed<PaymentIntent>) -> i128 {
+            let (payment, minter) = intent.consume();
+            assert_eq!(get_caller(), minter);
+            ERC20PermitClient::new(&TOKEN.into()).transfer_from_signed(
+                payment.grant,
+                &payment.recipient,
+                payment.amount,
+            );
+            payment.amount
+        }
+
+        pub fn spend_then_abort(intent: Signed<PaymentIntent>) {
+            Self::spend(intent);
+            throw(PaymentError::AbortedAfterTransfer);
+        }
+    }
+
+    pub fn deploy(env: &TestEnvironmentHandle) {
+        let mut application = env.add_contract();
+        application.register(PermitApplication::__mock);
+        env.setup_create_contract(&application.as_contract());
+        application.deploy_contract_to(&APPLICATION);
+    }
+}
+
+fn spend_call_fixture() -> (ContractEntrypointID, PermitRequest, Vec<u8>) {
+    let entrypoint = entrypoint_id(hash_to_array!("PermitApplication::0.1::spend"));
+    let permit = PermitRequest {
+        token: TOKEN.into(),
+        spender: permit_application::APPLICATION,
+        amount: 250,
+    };
+    let payload = thruput_sdk::xdr::cxs::encode(&(RECEIVER, 100i128)).unwrap();
+    (entrypoint, permit, payload)
+}
+
+#[test]
+fn invoke_with_permit_uses_the_derived_account_balance_and_returns_the_result() {
+    use permit_application::APPLICATION;
+
+    let env = setup();
+    permit_application::deploy(&env);
+    let (entrypoint, permit, payload) = spend_call_fixture();
+
+    let result = as_account(&env, claim(1), |account| {
+        account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
+    });
+    result.assert_success();
+    let output = result.assert_return_as::<BytesM>();
+    assert_eq!(thruput_sdk::xdr::cxs::decode::<i128>(&output).unwrap(), 100);
+    env.advance_block();
+    assert_eq!(balance_of(&env, ACCOUNT), MINTED - 100);
+    assert_eq!(balance_of(&env, RECEIVER), 100);
+    let allowance = env.transact(|tx| {
+        tx.call(&ROOT)
+            .run(|| TOKEN.client().allowance(&ACCOUNT, &APPLICATION))
+    });
+    allowance.assert_success();
+    assert_eq!(allowance.assert_return_as::<i128>(), 0);
+}
+
+#[test]
+fn invoke_with_permit_preserves_the_root_and_medium_threshold_guards() {
+    use permit_application::APPLICATION;
+
+    let env = setup();
+    add_second_signer(&env, 1).assert_success();
+    env.advance_block();
+    raise_thresholds(&env, 1, 2, 2);
+    let (entrypoint, permit, payload) = spend_call_fixture();
+
+    let result = as_account(&env, claim(1), |account| {
+        account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
+    });
+    assert_account_error(&result, AccountError::InsufficientAuthWeight);
+    env.transaction()
+        .with_auth_claim(claim(2))
+        .transact(|tx| {
+            tx.call(&ROOT).run(|| {
+                let result = StellarAccountClient::new(&ACCOUNT).try_invoke_with_permit(
+                    &APPLICATION,
+                    entrypoint,
+                    u64::MAX,
+                    &payload,
+                    &permit,
+                );
+                assert_eq!(
+                    result.unwrap_err().try_as(),
+                    Some(AccountError::NotRootInvocation)
+                );
+            })
+        })
+        .assert_success();
+}
+
+#[test]
+fn invoke_with_permit_checks_the_payload_bound_and_propagates_token_abort() {
+    use permit_application::APPLICATION;
+
+    let env = setup();
+    permit_application::deploy(&env);
+    let (entrypoint, mut permit, payload) = spend_call_fixture();
+    let oversized_payload = [0; 256 + 1];
+
+    let result = as_account(&env, claim(1), |account| {
+        account.invoke_with_permit(
+            &APPLICATION,
+            entrypoint,
+            u64::MAX,
+            &oversized_payload,
+            &permit,
+        )
+    });
+    assert_account_error(&result, AccountError::InvalidPermitCall);
+    permit.amount = 99;
+    let result = as_account(&env, claim(1), |account| {
+        account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
+    });
+    result.assert_abort();
+    match into_root_call_result::<BytesM>(&result) {
+        Err(thruput_sdk::call::RawCallError::Exception(error)) => {
+            assert_eq!(error.try_as(), Some(ERC20PermitError::ExceedsGrant));
+        }
+        other => panic!("expected the token's limit error, got {other:?}"),
+    }
+    env.advance_block();
+    assert_eq!(balance_of(&env, ACCOUNT), MINTED);
+    assert_eq!(balance_of(&env, RECEIVER), 0);
+}
+
+#[test]
+fn invoke_with_permit_rolls_back_the_transfer_when_the_application_aborts() {
+    use permit_application::{APPLICATION, PaymentError};
+
+    let env = setup();
+    permit_application::deploy(&env);
+    let (_, permit, payload) = spend_call_fixture();
+    let entrypoint = entrypoint_id(hash_to_array!("PermitApplication::0.1::spend_then_abort"));
+
+    let result = as_account(&env, claim(1), |account| {
+        account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
+    });
+    result.assert_abort();
+    match into_root_call_result::<BytesM>(&result) {
+        Err(thruput_sdk::call::RawCallError::Exception(error)) => {
+            assert_eq!(error.try_as(), Some(PaymentError::AbortedAfterTransfer));
+        }
+        other => panic!("expected the application abort after transfer, got {other:?}"),
+    }
+    env.advance_block();
+    assert_eq!(balance_of(&env, ACCOUNT), MINTED);
+    assert_eq!(balance_of(&env, RECEIVER), 0);
+}
+
 /// The `StellarAccount::master_key` entrypoint ID.
 ///
 /// Same formula as `erc20_transfer_entrypoint`:
@@ -63,8 +243,7 @@ fn invoke_re_raises_the_child_abort_verbatim() {
 /// For stellar-account 0.1.0 (inherent impl, interface name = "StellarAccount"):
 /// interface = "StellarAccount", major = "0.1", method = "master_key".
 fn stellar_account_master_key_entrypoint() -> ContractEntrypointID {
-    let h: [u8; 32] = thruput_sdk::hash_to_array!("StellarAccount::0.1::master_key");
-    ContractEntrypointID::from([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]])
+    entrypoint_id(hash_to_array!("StellarAccount::0.1::master_key"))
 }
 
 /// A target without the requested entrypoint aborts with the SDK's
@@ -395,7 +574,7 @@ const STARTING_BALANCE: i128 = 300;
 /// `setup_with_hash()`; the account package is registered only there.
 fn setup_factory(
     env: &TestEnvironmentHandle,
-    account_hash: CodeHash<stellar_account_factory::StellarAccountInitializerClient>,
+    account_hash: ContractHash<stellar_account_factory::StellarAccountInitializerClient>,
 ) {
     stellar_account_factory::register_mock_contract(env).deploy_contract_to(&FACTORY);
     env.transact(|tx| {

@@ -1,6 +1,6 @@
 # Token Launchpad
 
-Create tokens through [Thruput Freighter](https://www.thruput.network/docs/tools/wallet-extension/)
+Create tokens through [a Thruput wallet](https://www.thruput.network/docs/tools/wallets/)
 and browse factory launches. The app never receives wallet keys. Read the
 [Voting app](../voting/README.md) first: Launchpad uses its transaction pattern.
 
@@ -22,7 +22,7 @@ project: the factory and the standard token it deploys.
 ## Local setup
 
 Complete [root setup](../../README.md#setup), including `npm ci`, and use CLI
-0.48.0 or newer. Start `thruput node --port 9545 --json` in another terminal.
+0.49.0 or newer. Start `thruput node --port 9545 --json` in another terminal.
 Then:
 
 ```sh
@@ -31,7 +31,7 @@ npm run dev --workspace apps/token-launchpad
 ```
 
 Open **http://127.0.0.1:5173**. The dev server includes the token API and indexer.
-Configure Freighter for the same local endpoint and request test native tokens to sign
+Configure your wallet for the same local endpoint and request test native tokens to sign
 transactions. Setup creates an empty factory, not demo tokens.
 
 Every setup run builds contracts/bindings, deploys fresh infrastructure, and
@@ -151,7 +151,7 @@ needs, `/healthz` reports it.
 
 Run `typecheck`, `test`, or `build` with `--workspace apps/token-launchpad`.
 Run `npm run test:setup:integration --workspace apps/token-launchpad` after
-`generate:contracts`. It needs Linux and uses `thruput` (CLI 0.48.0 or newer)
+`generate:contracts`. It needs Linux and uses `thruput` (CLI 0.49.0 or newer)
 from `PATH`. It checks the setup report on a real node, then loses every send
 response: setup observes each transaction without another submission, and
 reconciliation finds the same transactions.

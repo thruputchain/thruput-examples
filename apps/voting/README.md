@@ -14,7 +14,7 @@ pattern.
 ## Local setup
 
 Complete [repository setup](../../README.md#setup) and run `npm ci` from the root.
-Use CLI 0.48.0 or newer with its compatible managed runtime. Voting uses client
+Use CLI 0.49.0 or newer with its compatible managed runtime. Voting uses client
 0.29.0, React SDK 0.12.0, and protocol packages 0.20.0, matching the other apps.
 Start a local node in another terminal:
 
@@ -30,7 +30,7 @@ npm run dev --workspace apps/voting
 ```
 
 Open **http://127.0.0.1:5176**. Connect
-[Thruput Freighter](https://www.thruput.network/docs/tools/wallet-extension/) to the same localnode
+[a Thruput wallet](https://www.thruput.network/docs/tools/wallets/) to the same local node
 and request test native tokens in the wallet. Public browsing needs no wallet.
 
 Setup builds the contract and bindings, creates a named Voting Deployer and bound
@@ -177,7 +177,7 @@ not in the browser. Checks cover contract permissions and input limits, poll
 creation, voting with two wallets, closure, reload recovery, and mobile/desktop
 layouts in both themes. See [repository checks](../../scripts/README.md#checks).
 
-`test:setup:integration` needs Linux and CLI 0.48.0 or newer, and uses
+`test:setup:integration` needs Linux and CLI 0.49.0 or newer, and uses
 `thruput` from `PATH`. Run `generate:contracts` first. It tests local and devnet
 setup modes on an isolated local node, checks the returned client, and preserves
 the previous environment on failure. When a deployment's send response is lost, setup observes it without
@@ -201,7 +201,7 @@ For production, supply those values as server environment variables, run
 The server binds to `0.0.0.0`; generated environments set `PORT=3000`.
 Without an explicit `PORT`, the server defaults to 5176.
 `/api/config` supplies public settings and `/healthz` checks configuration readiness.
-The RPC proxy allows reads and simulations; wallet writes go through Freighter.
+The RPC proxy allows reads and simulations; wallet writes go through the browser wallet.
 
 Set `APP_BASE_PATH=/voting/` at build time when serving behind the
 [shared gateway](../gateway/README.md). Leave it unset for standalone local use.

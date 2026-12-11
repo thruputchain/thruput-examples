@@ -6,20 +6,20 @@ the whole repository.
 
 To start your own project, use `thruput new --template counter` for a contract,
 or `thruput new --template counter-app` for a contract with a small web app.
-The [developer docs](https://www.thruput.network/docs/start/getting-started/)
+The [developer docs](https://www.thruput.network/docs/get-started/)
 explain the platform.
 
 ## Start here
 
-| I want to…                 | Start with                                                                       | What I need                                     |
-| -------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Write a contract           | [Counter](contracts/counter/README.md)                                           | Rust; no running node                           |
-| Use the TypeScript SDK     | [TypeScript examples](examples/typescript/README.md)                             | Node.js and a local node                        |
-| Consume hosted blocks      | [Firehose consumer](examples/typescript/README.md#8-consume-the-hosted-firehose) | Node.js; no local node                          |
-| Build a wallet app         | [Voting app](apps/voting/README.md)                                              | The app toolchain and [Thruput Freighter][wallet] |
-| See all apps running       | [Apps](apps/README.md)                                                           | The app toolchain                               |
+| I want to…             | Start with                                                                       | What I need                                      |
+| ---------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Write a contract       | [Counter](contracts/counter/README.md)                                           | Rust; no running node                            |
+| Use the TypeScript SDK | [TypeScript examples](examples/typescript/README.md)                             | Node.js and a local node                         |
+| Consume hosted blocks  | [Firehose consumer](examples/typescript/README.md#8-consume-the-hosted-firehose) | Node.js; no local node                           |
+| Build a wallet app     | [Voting app](apps/voting/README.md)                                              | The app toolchain and [a Thruput wallet][wallet] |
+| See all apps running   | [Apps](apps/README.md)                                                           | The app toolchain                                |
 
-[wallet]: https://www.thruput.network/docs/tools/wallet-extension/
+[wallet]: https://www.thruput.network/docs/tools/wallets/
 
 ## Your first contract test
 
@@ -62,8 +62,8 @@ order, in three tiers:
   interfaces.
 - **Intermediate:** ERC20, Voting, Airdrop, and an oracle consumer.
 - **Advanced projects:** groups of crates that work together: Token factory,
-  Swap, Permit, Stellar account, Waitlist, and Speedex. Swap and Speedex include
-  benchmarks.
+  Swap, Permit, Stellar account, Waitlist, Canary, and Speedex. Swap and Speedex
+  include benchmarks.
 
 ## Applications
 
@@ -79,12 +79,12 @@ All Rust crates and `@thruputchain/*` packages are public; you need no tokens.
 
 ```sh
 rustup show
-cargo install --locked --version '>=0.48.0' thruput
+cargo install --locked --version '>=0.49.0' thruput
 thruput toolchain install
 npm ci
 ```
 
-Use CLI **0.48.0 or newer**, and let it select its managed runtime. Native
+Use CLI **0.49.0 or newer**, and let it select its managed runtime. Native
 contract tests need only Rust.
 
 For the TypeScript examples and the apps, run a local node in a separate
@@ -101,6 +101,9 @@ Then run `npm run example:chain-tip` for a first read.
 - [scripts/README.md](scripts/README.md): repository layout, tools, and checks.
 - [CONTRIBUTING.md](CONTRIBUTING.md): checks and dependency updates.
 - [AGENTS.md](AGENTS.md): instructions for coding agents.
+- [thruput-soroban-examples](https://github.com/thruputchain/thruput-soroban-examples):
+  the Soroban example contracts, ported to Thruput, for developers who know
+  Stellar.
 
 ## License
 

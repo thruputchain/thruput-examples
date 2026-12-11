@@ -5,11 +5,11 @@ static NONCE_1: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("MULT
 static NONCE_2: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("MULTI_THROWS_2"));
 
 /// Helper: register the contract and return the environment and hash.
-fn setup() -> (TestEnvironmentHandle, CodeHash<MultiThrowsClient>) {
+fn setup() -> (TestEnvironmentHandle, ContractHash<MultiThrowsClient>) {
     let env = TestEnvironment::no_cost();
 
     let contract = multi_throws::register_mock_contract(&env);
-    (env, CodeHash::of_mock(&contract))
+    (env, ContractHash::of_mock(&contract))
 }
 
 // ── Success path ─────────────────────────────────────────────────────────

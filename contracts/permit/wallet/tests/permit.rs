@@ -26,7 +26,6 @@ use thruput_domain_separator::SignedOp as SignedOpPreimage;
 use thruput_sdk::signer::Signed;
 use thruput_sdk::types::transaction::Uniquifier;
 use thruput_sdk::types::{Ed25519PublicKey, Ed25519Signature};
-use thruput_sdk::xdr::BytesM;
 use thruput_sdk::*;
 use thruput_signed_op_if::{Operation, SignedOpClient, SignedOpError};
 
@@ -104,7 +103,7 @@ fn sign(
     nonce: u64,
     expiry: BlockHeight,
     body: &WalletRequest,
-) -> (Operation, Ed25519Signature) {
+) -> (Operation<WalletRequest>, Ed25519Signature) {
     let key = SigningKey::from_bytes(seed);
     let preimage = SignedOpPreimage {
         network: thruput_sdk::test_network_hash(),
@@ -121,7 +120,7 @@ fn sign(
     let op = Operation {
         block_expiry_height: expiry,
         nonce,
-        body: BytesM(thruput_sdk::xdr::cxs::encode(body).expect("encoding the body")),
+        body: Encoded::new(body).expect("encoding the body"),
     };
     (op, Ed25519Signature::from(key.sign(&preimage).to_bytes()))
 }
@@ -147,11 +146,11 @@ fn clear_request() -> WalletRequest {
 /// Alice's standard permit at nonce 0, valid through `expiry`. ed25519 is
 /// deterministic, so rebuilding it with the same expiry yields the same bytes
 /// a submitter would have kept a copy of.
-fn alice_permit_until(expiry: BlockHeight) -> (Operation, Ed25519Signature) {
+fn alice_permit_until(expiry: BlockHeight) -> (Operation<WalletRequest>, Ed25519Signature) {
     sign(&ALICE_SEED, &wallet(), 0, expiry, &standard_request())
 }
 
-fn alice_permit(env: &TestEnvironmentHandle) -> (Operation, Ed25519Signature) {
+fn alice_permit(env: &TestEnvironmentHandle) -> (Operation<WalletRequest>, Ed25519Signature) {
     alice_permit_until(current_height(env) + HORIZON)
 }
 
@@ -159,11 +158,11 @@ fn alice_permit(env: &TestEnvironmentHandle) -> (Operation, Ed25519Signature) {
 /// wallet and name the grant it mints. `T` is only what the submitter claims
 /// the grant is; the token decodes the payload when it consumes it.
 fn mint_grant<T: thruput_sdk::mintable::MintableType>(
-    op: Operation,
+    op: Operation<WalletRequest>,
     signature: &Ed25519Signature,
 ) -> Signed<T> {
     SignedOpClient::at(&wallet())
-        .execute_signed_op(op, signature)
+        .execute_signed_op(op.into_opaque(), signature)
         .assume()
 }
 
@@ -176,7 +175,7 @@ fn submit_signed<F>(
     redeem: F,
 ) -> TransactResult
 where
-    F: FnOnce(Operation, Ed25519Signature) + std::panic::UnwindSafe + 'static,
+    F: FnOnce(Operation<WalletRequest>, Ed25519Signature) + std::panic::UnwindSafe + 'static,
 {
     let (op, signature) = sign(
         &ALICE_SEED,
@@ -192,7 +191,7 @@ where
 /// consumes, one frame.
 fn relay(
     env: &TestEnvironmentHandle,
-    op: Operation,
+    op: Operation<WalletRequest>,
     signature: Ed25519Signature,
 ) -> TransactResult {
     env.transact(|tx| {
@@ -212,7 +211,8 @@ macro_rules! assert_wallet_refuses {
         let (op, signature) = ($op, $signature);
         $env.transact(|tx| {
             tx.call(&spender()).run(move || {
-                let result = SignedOpClient::at(&wallet()).try_execute_signed_op(op, &signature);
+                let result = SignedOpClient::at(&wallet())
+                    .try_execute_signed_op(op.into_opaque(), &signature);
                 assert_eq!(result.unwrap_err().try_as(), Some($expected));
             })
         })
@@ -391,7 +391,9 @@ fn a_relayed_clear_revokes_the_allowance() {
 fn the_relayer_refuses_a_body_that_is_not_a_wallet_request() {
     let env = setup();
     let (mut op, signature) = alice_permit(&env);
-    op.body.0.truncate(1);
+    let mut bytes = op.body.into_bytes();
+    bytes.0.truncate(1);
+    op.body = Encoded::from_bytes(bytes);
 
     env.transact(|tx| {
         tx.call(&spender()).run(move || {

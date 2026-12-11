@@ -8,6 +8,7 @@ resolver = "3"
 # `Cargo.toml`, so list the examples by name and glob each project folder.
 members = [
     "contracts/airdrop",
+    "contracts/canary/*",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -25,6 +26,7 @@ members = [
     "contracts/speedex",
     "contracts/voting",
     "contracts/erc20/integration-test",
+    "contracts/commitments/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",
@@ -45,31 +47,31 @@ categories = ["blockchain"]
 
 [workspace.dependencies]
 # from thruput-sdk-rs:
-thruput-sdk = { version = "=0.64.0" }
-thruput-contract-util = { version = "=0.64.0" }
-thruput-u256 = { version = "=0.64.0", default-features = false }
-thruput-domain-separator = { version = "=0.64.0", default-features = false }
-thruput-event = { version = "=0.64.0" }
-thruput-erc20-if = { version = "=0.1.79" }
-thruput-erc20-metadata-if = { version = "=0.1.79" }
-thruput-erc20-controls-if = { version = "=0.1.79" }
-thruput-erc20-permit-if = { version = "=0.1.79" }
-thruput-signed-op-if = { version = "=0.1.79" }
-thruput-signed-op = { version = "=0.1.79" }
+thruput-sdk = { version = "=0.67.0" }
+thruput-contract-util = { version = "=0.67.0" }
+thruput-u256 = { version = "=0.67.0", default-features = false }
+thruput-domain-separator = { version = "=0.67.0", default-features = false }
+thruput-event = { version = "=0.67.0" }
+thruput-erc20-if = { version = "=0.1.83" }
+thruput-erc20-metadata-if = { version = "=0.1.83" }
+thruput-erc20-controls-if = { version = "=0.1.83" }
+thruput-erc20-permit-if = { version = "=0.1.83" }
+thruput-signed-op-if = { version = "=0.1.83" }
+thruput-signed-op = { version = "=0.1.83" }
 
 # from thruput-tools:
-thruput-json-rpc-client = { version = "=0.48.0" }
-thruput-json-rpc-types = { version = "=0.48.0" }
-thruput-cli = { package = "thruput", version = "=0.48.0" }
-thruput-signing = { version = "=0.48.0" }
-thruput-testkit = { version = "=0.48.0" }
+thruput-json-rpc-client = { version = "=0.49.0" }
+thruput-json-rpc-types = { version = "=0.49.0" }
+thruput-cli = { package = "thruput", version = "=0.49.0" }
+thruput-signing = { version = "=0.49.0" }
+thruput-testkit = { version = "=0.49.0" }
 
 # from thruput-protocol-rs (now on crates.io)
-thruput-xdr = { version = "=0.69.0", features = ["serde", "xdrs"] }
-thruput-trace = { version = "=0.69.0" }
+thruput-xdr = { version = "=0.73.0", features = ["serde", "xdrs"] }
+thruput-trace = { version = "=0.73.0" }
 
 # from crates.io:
-xdrs = { package = "thruput-xdrs", version = "0.18.0", features = ["alloc"] }
+xdrs = { package = "thruput-xdrs", version = "0.19.1", features = ["alloc"] }
 sha2 = { version = "0.11.0", default-features = false }
 thiserror = { version = "2.0.12", default-features = false }
 hex-literal = "1.0.0"
@@ -86,4 +88,12 @@ trim-paths = "all" # unstable
 # 256-bit fixed-point arithmetic, reached from several entry points) is over that at opt-level 3
 # and well under it optimized for size.
 [profile.release.package.speedex]
+opt-level = "s"
+
+[profile.release.package.payment-change]
+opt-level = "z"
+
+# The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
+# Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
+[profile.release.package.canary]
 opt-level = "s"
