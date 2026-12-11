@@ -16,7 +16,7 @@ npm run seed --workspace apps/swap
 - Both: recipient is token administrator; tokens have six decimals.
 
 `SEED_RECIPIENT` is the public account that receives the assets, usually an account
-you control in Freighter. The script does not connect to that wallet or need its
+you control in your wallet. The script does not connect to that wallet or need its
 private key. It uses a separate temporary signer to create the assets.
 
 Every invocation creates new assets with a fresh in-memory signer. There is no
@@ -37,7 +37,7 @@ Path overrides: `LAUNCHPAD_APP_ENV`, `LAUNCHPAD_APP_PUBLIC_DIR`, `SWAP_APP_ENV`,
 `SWAP_APP_PUBLIC_DIR`. Paths resolve from the repo root. `THRUPUT_RPC_URL`
 overrides the local endpoint. The SDK discovers the network and setup files must
 match it, including local nodes with a custom network hash.
-Configure Freighter for the same node to use the assets. Existing recovery files
+Configure your wallet for the same node to use the assets. Existing recovery files
 from older runs are not read or deleted.
 
 `npm test` checks failure boundaries. `npm run test:seed` checks the real flow

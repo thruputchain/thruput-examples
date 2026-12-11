@@ -1,6 +1,6 @@
 # Token Launchpad
 
-Create tokens through [Thruput Freighter](https://www.thruput.network/docs/tools/wallet-extension/)
+Create tokens through [a Thruput wallet](https://www.thruput.network/docs/tools/wallets/)
 and browse factory launches. The app never receives wallet keys. Read the
 [Voting app](../voting/README.md) first: Launchpad uses its transaction pattern.
 
@@ -31,7 +31,7 @@ npm run dev --workspace apps/token-launchpad
 ```
 
 Open **http://127.0.0.1:5173**. The dev server includes the token API and indexer.
-Configure Freighter for the same local endpoint and request test native tokens to sign
+Configure your wallet for the same local endpoint and request test native tokens to sign
 transactions. Setup creates an empty factory, not demo tokens.
 
 Every setup run builds contracts/bindings, deploys fresh infrastructure, and
