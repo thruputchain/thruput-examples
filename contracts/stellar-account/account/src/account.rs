@@ -315,11 +315,11 @@ impl StellarAccount {
         permit: &PermitRequest,
     ) -> BytesM {
         self.authorize(Category::Medium);
-        let zero = ContractAddress::from([0; 32]);
+        let zero_address = ContractAddress::from([0u8; 32]);
         ensure(
-            *target != zero
-                && permit.token != zero
-                && permit.spender != zero
+            *target != zero_address
+                && permit.token != zero_address
+                && permit.spender != zero_address
                 && permit.amount > 0
                 && gas_limit > 0,
             AccountError::InvalidPermitCall,
@@ -354,6 +354,7 @@ impl StellarAccount {
     }
 }
 
+/// Return the child's bytes, re-raise its abort, or map a fault to `CallFaulted`.
 fn invoke_call(
     target: &ContractAddress,
     entrypoint: ContractEntrypointID,

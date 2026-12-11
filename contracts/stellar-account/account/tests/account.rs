@@ -9,6 +9,11 @@ use support::*;
 use thruput_erc20_permit_if::{ERC20PermitClient, ERC20PermitError, PermitGrant, PermitRequest};
 use thruput_sdk::*;
 
+/// An entrypoint ID is the first eight bytes of the qualified method name hash.
+fn entrypoint_id(hash: [u8; 32]) -> ContractEntrypointID {
+    ContractEntrypointID::from(*hash.first_chunk::<8>().unwrap())
+}
+
 /// The ERC20 `transfer` entrypoint ID.
 ///
 /// `ERC20Entrypoints` is not generated for a trait impl (only for inherent
@@ -18,8 +23,7 @@ use thruput_sdk::*;
 /// method = "transfer".  The `thruput_sdk::hash_to_array!` proc-macro hashes
 /// "ERC20::0.1::transfer" with sha256 at compile time.
 fn erc20_transfer_entrypoint() -> ContractEntrypointID {
-    let h: [u8; 32] = thruput_sdk::hash_to_array!("ERC20::0.1::transfer");
-    ContractEntrypointID::from([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]])
+    entrypoint_id(hash_to_array!("ERC20::0.1::transfer"))
 }
 
 #[test]
@@ -103,9 +107,8 @@ mod permit_application {
     }
 }
 
-fn permit_call() -> (ContractEntrypointID, PermitRequest, Vec<u8>) {
-    let selector: [u8; 32] = hash_to_array!("PermitApplication::0.1::spend");
-    let entrypoint = ContractEntrypointID::from(<[u8; 8]>::try_from(&selector[..8]).unwrap());
+fn spend_call_fixture() -> (ContractEntrypointID, PermitRequest, Vec<u8>) {
+    let entrypoint = entrypoint_id(hash_to_array!("PermitApplication::0.1::spend"));
     let permit = PermitRequest {
         token: TOKEN.into(),
         spender: permit_application::APPLICATION,
@@ -121,7 +124,7 @@ fn invoke_with_permit_uses_the_derived_account_balance_and_returns_the_result() 
 
     let env = setup();
     permit_application::deploy(&env);
-    let (entrypoint, permit, payload) = permit_call();
+    let (entrypoint, permit, payload) = spend_call_fixture();
 
     let result = as_account(&env, claim(1), |account| {
         account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
@@ -148,7 +151,7 @@ fn invoke_with_permit_preserves_the_root_and_medium_threshold_guards() {
     add_second_signer(&env, 1).assert_success();
     env.advance_block();
     raise_thresholds(&env, 1, 2, 2);
-    let (entrypoint, permit, payload) = permit_call();
+    let (entrypoint, permit, payload) = spend_call_fixture();
 
     let result = as_account(&env, claim(1), |account| {
         account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
@@ -180,10 +183,17 @@ fn invoke_with_permit_checks_the_payload_bound_and_propagates_token_abort() {
 
     let env = setup();
     permit_application::deploy(&env);
-    let (entrypoint, mut permit, payload) = permit_call();
+    let (entrypoint, mut permit, payload) = spend_call_fixture();
+    let oversized_payload = [0; 256 + 1];
 
     let result = as_account(&env, claim(1), |account| {
-        account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &[0; 257], &permit)
+        account.invoke_with_permit(
+            &APPLICATION,
+            entrypoint,
+            u64::MAX,
+            &oversized_payload,
+            &permit,
+        )
     });
     assert_account_error(&result, AccountError::InvalidPermitCall);
     permit.amount = 99;
@@ -208,9 +218,8 @@ fn invoke_with_permit_rolls_back_the_transfer_when_the_application_aborts() {
 
     let env = setup();
     permit_application::deploy(&env);
-    let (_, permit, payload) = permit_call();
-    let selector = hash_to_array!("PermitApplication::0.1::spend_then_abort");
-    let entrypoint = ContractEntrypointID::from(<[u8; 8]>::try_from(&selector[..8]).unwrap());
+    let (_, permit, payload) = spend_call_fixture();
+    let entrypoint = entrypoint_id(hash_to_array!("PermitApplication::0.1::spend_then_abort"));
 
     let result = as_account(&env, claim(1), |account| {
         account.invoke_with_permit(&APPLICATION, entrypoint, u64::MAX, &payload, &permit)
@@ -234,8 +243,7 @@ fn invoke_with_permit_rolls_back_the_transfer_when_the_application_aborts() {
 /// For stellar-account 0.1.0 (inherent impl, interface name = "StellarAccount"):
 /// interface = "StellarAccount", major = "0.1", method = "master_key".
 fn stellar_account_master_key_entrypoint() -> ContractEntrypointID {
-    let h: [u8; 32] = thruput_sdk::hash_to_array!("StellarAccount::0.1::master_key");
-    ContractEntrypointID::from([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]])
+    entrypoint_id(hash_to_array!("StellarAccount::0.1::master_key"))
 }
 
 /// A target without the requested entrypoint aborts with the SDK's
