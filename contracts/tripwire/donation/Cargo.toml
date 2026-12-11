@@ -1,0 +1,29 @@
+[package]
+name = "tripwire-donation"
+version = "0.1.0"
+description = "An exploit of the vault: buy the first share, then send the vault enough that the next deposit buys none"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "tripwire_donation"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev", "thruput-erc20-if/dev", "tripwire/dev", "tripwire-vault/dev"]
+
+[dependencies]
+thruput-sdk.workspace = true
+thruput-erc20-if.workspace = true
+tripwire = { path = "../tripwire" }
+tripwire-vault = { path = "../vault" }
