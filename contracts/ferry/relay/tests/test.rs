@@ -204,18 +204,6 @@ impl Fixture {
     }
 }
 
-fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
-    match result {
-        TryCommitResult::TxNonDeterministicError(DbConflictResult::kDbDiagnosticAll {
-            conflicts,
-        }) => conflicts.iter().map(|c| c.code).collect(),
-        TryCommitResult::TxNonDeterministicError(DbConflictResult::kDbDiagnosticFirst {
-            first,
-        }) => vec![first.code],
-        other => panic!("expected a conflict, got {other:?}"),
-    }
-}
-
 // A relay on a test chain with a fixed target, from a checkpoint at height 0.
 fn test_chain() -> Fixture {
     Fixture::new(regtest(), test_checkpoint(0))

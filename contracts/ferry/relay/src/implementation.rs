@@ -300,10 +300,9 @@ impl Relay {
     ///
     /// The rules' limit must encode a target, and the checkpoint's bits one within it; the
     /// checkpoint must bring the times its successors' checks need; and the item fee must not be
-    /// negative. On a
-    /// network that prices storage, send the contract's address the native tokens for its own
-    /// items before deploying it: its configuration, the checkpoint's block, its best-chain entry
-    /// and the tip.
+    /// negative. On a network that prices storage, send the contract's address the native tokens
+    /// for its own items before deploying it: its configuration, the checkpoint's block, its
+    /// best-chain entry and the tip.
     pub fn initialize(&mut self, config: Config) {
         ensure(
             self.config.try_get().none_if_missing().is_none(),

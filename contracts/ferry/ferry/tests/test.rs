@@ -336,18 +336,6 @@ fn payment(seller: &str, price: u64, tags: &[SHA256Hash]) -> Vec<u8> {
     transaction(2, &outputs)
 }
 
-fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
-    match result {
-        TryCommitResult::TxNonDeterministicError(DbConflictResult::kDbDiagnosticAll {
-            conflicts,
-        }) => conflicts.iter().map(|c| c.code).collect(),
-        TryCommitResult::TxNonDeterministicError(DbConflictResult::kDbDiagnosticFirst {
-            first,
-        }) => vec![first.code],
-        other => panic!("expected a conflict, got {other:?}"),
-    }
-}
-
 /////////////////////// A sale ///////////////////////////////////////////////////////////////////
 
 // Sam lists tokens for 0.01 bitcoin. Alice holds the offer, pays on Bitcoin with her tag, and

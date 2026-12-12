@@ -15,6 +15,7 @@ use ferry_relay::{Config, RelayClient, TxProof};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use thruput_erc20_if::ERC20Client;
+use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::xdr::BytesM;
 use thruput_sdk::*;
 
@@ -93,8 +94,7 @@ fn what_a_sale_costs() {
         ERC20Client::new(&token).adjust_allowance(&ferry, 10 * AMOUNT)
     });
     run(&env, "alice", || {
-        ERC20Client::new(&thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN)
-            .adjust_allowance(&ferry, 1_000_000)
+        ERC20Client::new(&ADDRESS_NATIVE_TOKEN).adjust_allowance(&ferry, 1_000_000)
     });
 
     let offer = Offer {
@@ -126,9 +126,9 @@ fn what_a_sale_costs() {
     let large = transaction(97, &[(PRICE, p2wpkh("sam")), (0, op_return(&*big_tag))]);
     assert!(large.len() <= MAX_TX_BYTES as usize);
     let mut txids: Vec<_> = (0..1u32 << 15).map(|i| sha256d(&i.to_le_bytes())).collect();
-    let (last, second) = (txids.len() - 1, txids.len() - 2);
+    let (last, second_last) = (txids.len() - 1, txids.len() - 2);
     txids[last] = sha256d(&small);
-    txids[second] = sha256d(&large);
+    txids[second_last] = sha256d(&large);
     let (root, branches) = merkle_tree(&txids);
     let block = mine(&sha256d(&start), &root, ORIGIN + 600, EASY);
     let headers = VecM([vec![block], extend(&block, 5, 600, "top")].concat());
@@ -138,7 +138,7 @@ fn what_a_sale_costs() {
 
     for (name, id, tx, index) in [
         ("two inputs", id, small, last),
-        ("97 inputs", big, large, second),
+        ("97 inputs", big, large, second_last),
     ] {
         let proof = TxProof {
             block: sha256d(&block),

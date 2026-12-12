@@ -5,7 +5,7 @@
 use ferry_relay::bitcoin::RawHeader;
 use ferry_relay::{Checkpoint, Rules};
 use sha2::{Digest, Sha256};
-use thruput_sdk::{SHA256Hash, VecM};
+use thruput_sdk::{DbConflictCode, DbConflictResult, SHA256Hash, TryCommitResult, VecM};
 
 /// SHA-256 twice.
 pub fn sha256d(bytes: &[u8]) -> SHA256Hash {
@@ -21,6 +21,19 @@ pub fn displayed(hex: &str) -> SHA256Hash {
 
 pub fn header_from_hex(hex: &str) -> RawHeader {
     hex::decode(hex).unwrap().try_into().unwrap()
+}
+
+/// The conflicts a transaction that failed to commit met.
+pub fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
+    match result {
+        TryCommitResult::TxNonDeterministicError(DbConflictResult::kDbDiagnosticAll {
+            conflicts,
+        }) => conflicts.iter().map(|c| c.code).collect(),
+        TryCommitResult::TxNonDeterministicError(DbConflictResult::kDbDiagnosticFirst {
+            first,
+        }) => vec![first.code],
+        other => panic!("expected a conflict, got {other:?}"),
+    }
 }
 
 /////////////////////// Bitcoin's first blocks ///////////////////////////////////////////////////

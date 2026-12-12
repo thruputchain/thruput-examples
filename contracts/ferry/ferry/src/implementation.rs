@@ -184,14 +184,21 @@ pub const OFFER_DOMAIN: &[u8] = b"thruput-examples/ferry/offer";
 /// Tags what a payment carries for one buyer of one offer.
 pub const TAG_DOMAIN: &[u8] = b"thruput-examples/ferry/tag";
 
-fn domain_hash(domain: &[u8], fields: [&[u8]; 3]) -> SHA256Hash {
-    let mut bytes = [0u8; 64 + 3 * 32];
+/// The longest domain [`domain_hash`] takes.
+const MAX_DOMAIN_BYTES: usize = 64;
+
+/// How many 32-byte fields [`domain_hash`] hashes after its domain.
+const FIELDS: usize = 3;
+
+/// The SHA-256 of `domain`, then each of `fields`, 32 bytes each.
+fn domain_hash(domain: &[u8], fields: [&[u8]; FIELDS]) -> SHA256Hash {
+    let mut bytes = [0u8; MAX_DOMAIN_BYTES + FIELDS * 32];
     bytes[..domain.len()].copy_from_slice(domain);
     for (i, field) in fields.iter().enumerate() {
         let at = domain.len() + 32 * i;
         bytes[at..at + 32].copy_from_slice(field);
     }
-    sha256(&bytes[..domain.len() + 3 * 32])
+    sha256(&bytes[..domain.len() + FIELDS * 32])
 }
 
 /// An offer's id: the SHA-256 of [`OFFER_DOMAIN`], the ferry's address, the seller's address and
