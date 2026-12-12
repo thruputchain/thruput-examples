@@ -208,6 +208,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "barter"
+version = "0.1.0"
+dependencies = [
+ "barter",
+ "erc20",
+ "heapless",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
