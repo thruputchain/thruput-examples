@@ -4903,6 +4903,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "vouch"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "heapless",
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "vouch",
+]
+
+[[package]]
 name = "waitlist"
 version = "0.1.0"
 dependencies = [
