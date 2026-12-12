@@ -1,0 +1,36 @@
+[package]
+name = "hunch"
+version = "0.1.0"
+description = "A panel survey that finds the surprisingly popular answer and pays honest answers with Bayesian Truth Serum"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+
+[[bin]]
+name = "hunch"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+heapless.workspace = true
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+sha2.workspace = true
+
+[dev-dependencies]
+hunch = { path = ".", features = ["dev"] }
+sha2.workspace = true
