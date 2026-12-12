@@ -2343,6 +2343,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "qed"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "heapless",
+ "qed",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
