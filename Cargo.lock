@@ -229,6 +229,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "beacon"
+version = "0.1.0"
+dependencies = [
+ "beacon",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3191,6 +3201,17 @@ dependencies = [
  "log",
  "rand 0.8.8",
  "sha1",
+]
+
+[[package]]
+name = "sortition"
+version = "0.1.0"
+dependencies = [
+ "beacon",
+ "sha2",
+ "sortition",
+ "thruput-erc20-if",
+ "thruput-sdk",
 ]
 
 [[package]]

@@ -47,6 +47,7 @@ README gives its crates in reading order.
 
 | Project | What it shows | Used by |
 | --- | --- | --- |
+| [Beacon](beacon/README.md) | Randomness nobody can bias: commit-reveal rounds sealed by a VDF on RSA-2048 that the contract checks, and draws by lot that use it | |
 | [Commitments and private payments](commitments/README.md) | Merge two notes, then pay a hidden invoice amount and keep the change | |
 | [Token factory](token-factory/README.md) | Tokens created by a factory at predictable addresses | [Launchpad app](../apps/token-launchpad/README.md) |
 | [Swap](swap/README.md) | A UniswapV2 port with queued requests, so a pool is not limited to one swap per block; trader-protecting batch orderings | [Swap app](../apps/swap/README.md); benchmarks |
