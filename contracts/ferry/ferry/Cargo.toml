@@ -1,0 +1,34 @@
+[package]
+name = "ferry"
+version = "0.1.0"
+description = "Sell tokens for bitcoin, with no bridge: a buyer pays on Bitcoin, and a relay's proof releases the tokens"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "ferry"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev", "ferry-relay/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+ferry-relay = { path = "../relay" }
+
+[dev-dependencies]
+ferry = { path = ".", features = ["dev"] }
+erc20 = { path = "../../erc20", features = ["dev"] }
+sha2.workspace = true
+hex.workspace = true
