@@ -1211,6 +1211,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "golf"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "golf",
+ "heapless",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "granit-parser"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
