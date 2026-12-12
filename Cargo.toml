@@ -23,6 +23,7 @@ members = [
     "contracts/multi-impl-if",
     "contracts/multi-throws",
     "contracts/oracle-consumer",
+    "contracts/pigment",
     "contracts/speedex",
     "contracts/voting",
     "contracts/erc20/integration-test",
