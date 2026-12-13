@@ -150,9 +150,9 @@ pub fn fresh_slot() -> u32 {
     get_block_height().into_inner().rem_euclid(2) as u32
 }
 
-// Where slot `slot` of `cell` is kept.
-fn slot(cell: u32, slot: u32) -> u32 {
-    2 * cell + slot
+// Where slot `which` (0 or 1) of `cell` is kept.
+fn slot(cell: u32, which: u32) -> u32 {
+    2 * cell + which
 }
 
 /// A sandpile that a crowd builds and topples at once.
@@ -394,7 +394,7 @@ impl Sandpile {
     }
 
     /// The slot this block adds grains to. Topplings in it spend the other.
-    pub fn fresh(&self) -> u32 {
+    pub fn fresh_slot(&self) -> u32 {
         fresh_slot()
     }
 

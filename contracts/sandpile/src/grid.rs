@@ -25,12 +25,7 @@ pub type Cells = [u8; SET_BYTES];
 /// The empty set of cells.
 pub const NO_CELLS: Cells = [0; SET_BYTES];
 
-/// Whether `cell` is in `cells`.
-pub fn contains(cells: &Cells, cell: u32) -> bool {
-    cell < MAX_CELLS && cells[(cell / 8) as usize] & (1 << (cell % 8)) != 0
-}
-
-/// Add `cell` to `cells`.
+/// Add `cell`, which is below [`MAX_CELLS`], to `cells`.
 pub fn insert(cells: &mut Cells, cell: u32) {
     cells[(cell / 8) as usize] |= 1 << (cell % 8);
 }

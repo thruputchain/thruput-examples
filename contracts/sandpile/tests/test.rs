@@ -60,7 +60,7 @@ fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
     }
 }
 
-/////////////////////// The fixture /////////////////////////////////////////////////////////////
+/////////////////////// The fixture ///////////////////////////////////////////////////////////////
 
 // Whether storage is free, as in most of these tests, or priced as the network prices it.
 #[derive(Clone, Copy, PartialEq, Eq)]
