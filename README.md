@@ -61,7 +61,7 @@ order, in three tiers:
 - **Basics:** Counter, Fibonacci, Events, Cross-call, error handling, and
   interfaces.
 - **Intermediate:** ERC20, Voting, Airdrop, an oracle consumer, and Sandpile,
-  a sandpile a crowd topples at once and that ends the same in any order.
+  a pile a crowd topples at once that settles the same in any order.
 - **Advanced projects:** groups of crates that work together: Token factory,
   Swap, Permit, Stellar account, Waitlist, Canary, and Speedex. Swap and Speedex
   include benchmarks.

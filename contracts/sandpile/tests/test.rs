@@ -330,12 +330,12 @@ fn a_pile_starts_empty() {
 fn terms_are_checked() {
     let f = Fixture::new(8, &[]);
     f.refused("founder", SandpileError::AlreadyInitialized, |c| {
-        c.try_initialize(f_terms(8)).unwrap_err()
+        c.try_initialize(unchecked_terms(8)).unwrap_err()
     });
 
     let env = TestEnvironment::no_cost();
     let code = register_mock_contract(&env);
-    let good = f_terms(8);
+    let good = unchecked_terms(8);
     let pile = deploy_for_test(&env, &code);
     let bad = [
         Terms { side: 0, ..good },
@@ -410,8 +410,8 @@ fn terms_are_checked() {
     }
 }
 
-// Terms with a currency address that is not checked to be a token.
-fn f_terms(side: u32) -> Terms {
+// Terms whose currency is an address that holds no token: `initialize` does not look.
+fn unchecked_terms(side: u32) -> Terms {
     Terms {
         side,
         currency: Address::new(addr("some-token")),

@@ -1,4 +1,4 @@
-use crate::grid::{self, Cells, MAX_CELLS, MAX_SIDE, NO_CELLS, THRESHOLD};
+use crate::grid::{self, Cells, MAX_SIDE, NO_CELLS, THRESHOLD};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::{Map, NNInt, Value};
@@ -28,8 +28,8 @@ pub fn items(side: u32) -> u32 {
     1 + 2 * side * side + 4
 }
 
-/// The most bytes an item holds: the terms, at 56. A slot or a counter is a mergeable integer, of
-/// 16 bytes.
+/// The most bytes an item holds, with room to spare: the terms take 56, and a slot or a counter,
+/// a mergeable integer, 16.
 pub const MAX_ITEM_BYTES: u32 = 64;
 
 /// The native tokens a pile of `side` needs before it starts, to pay for its items at the
@@ -411,5 +411,3 @@ impl Sandpile {
         }
     }
 }
-
-const _: () = assert!(MAX_CELLS.is_multiple_of(8));

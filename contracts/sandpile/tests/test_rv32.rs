@@ -42,7 +42,7 @@ fn run<T: Send + 'static>(env: &TestEnvironmentHandle, who: &str, f: impl Fn() -
             let before = stats::gas_remaining();
             let value = (*f)();
             let used = before - stats::gas_remaining();
-            *Arc::clone(&out).lock().unwrap() = Some((value, used));
+            *out.lock().unwrap() = Some((value, used));
         })
     });
     result.assert_success();
@@ -120,8 +120,8 @@ impl Fixture {
 
     // Pour `grains` onto each of `cells`, 32 pours a transaction, all in one block. The grains
     // can topple in the next.
-    fn pour_each(&self, cells: &[u32], grains: i128) {
-        for chunk in cells.chunks(32) {
+    fn pour_each(&self, onto: &[u32], grains: i128) {
+        for chunk in onto.chunks(32) {
             let client = self.client();
             let chunk = chunk.to_vec();
             self.env
@@ -147,12 +147,12 @@ impl Fixture {
     }
 }
 
-fn set(list: &[u32]) -> Cells {
-    let mut cells = NO_CELLS;
+fn cells(list: &[u32]) -> Cells {
+    let mut set = NO_CELLS;
     for &cell in list {
-        grid::insert(&mut cells, cell);
+        grid::insert(&mut set, cell);
     }
-    cells
+    set
 }
 
 // The largest pile: starting it, pouring, and toppling one cell, a row's worth, half the pile and
@@ -172,7 +172,7 @@ fn the_largest_pile_fits_the_guest_rv32() {
     f.pour_each(&every, 7);
     let (unstable, scanned) = f.unstable();
     println!("unstable, 1,024 cells: {scanned:?}");
-    assert_eq!(unstable, set(&every));
+    assert_eq!(unstable, cells(&every));
 
     for (count, label) in [
         (1, "1 cell"),
@@ -182,7 +182,7 @@ fn the_largest_pile_fits_the_guest_rv32() {
     ] {
         // Top the cells up, so that every one named topples.
         f.pour_each(&every[..count], 7);
-        let (done, cost) = f.topple(set(&every[..count]));
+        let (done, cost) = f.topple(cells(&every[..count]));
         println!("topple {label}: {cost:?}");
         assert_eq!(done.cells as usize, count);
         assert!(cost.gas <= topple_gas(count as u32), "{label}: {cost:?}");
@@ -208,7 +208,7 @@ fn the_guest_ends_in_the_reference_pile_rv32() {
     }
     // Name every cell, in two blocks in a row, so that both slots are spent, until none is
     // unstable. (Reading `unstable` takes a block of its own.)
-    let every = set(&(0..side * side).collect::<Vec<_>>());
+    let every = cells(&(0..side * side).collect::<Vec<_>>());
     let mut blocks = 0;
     while f.unstable().0 != NO_CELLS {
         f.topple(every);

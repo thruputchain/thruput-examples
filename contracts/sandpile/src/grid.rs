@@ -15,6 +15,8 @@ pub const MAX_SIDE: u32 = 32;
 pub const MAX_CELLS: u32 = MAX_SIDE * MAX_SIDE;
 
 const SET_BYTES: usize = (MAX_CELLS / 8) as usize;
+// A set has a bit for every cell, and no bits over.
+const _: () = assert!(MAX_CELLS.is_multiple_of(8));
 
 /// A set of cells, a bit each: cell `i` is bit `i % 8` of byte `i / 8`. It has room for the
 /// largest pile; a smaller pile leaves the bits past its last cell clear.
@@ -23,10 +25,12 @@ pub type Cells = [u8; SET_BYTES];
 /// The empty set of cells.
 pub const NO_CELLS: Cells = [0; SET_BYTES];
 
+/// Whether `cell` is in `cells`.
 pub fn contains(cells: &Cells, cell: u32) -> bool {
     cell < MAX_CELLS && cells[(cell / 8) as usize] & (1 << (cell % 8)) != 0
 }
 
+/// Add `cell` to `cells`.
 pub fn insert(cells: &mut Cells, cell: u32) {
     cells[(cell / 8) as usize] |= 1 << (cell % 8);
 }
