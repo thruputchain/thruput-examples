@@ -9,7 +9,9 @@ the packages installed by this repository.
 
 ## Setup
 
-Follow [Setup](../../README.md#setup) for the CLI. Run everything here from the repository root.
+Follow [Setup](../../README.md#setup) for the CLI. Use CLI 0.49.1 or newer
+for `npm run examples:generate`: the permit wallet has a generic request type.
+Run everything here from the repository root.
 For the [hosted firehose consumer](#8-consume-the-hosted-firehose), only the
 repo npm install is needed; skip the CLI and local-node setup below.
 

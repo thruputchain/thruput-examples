@@ -79,13 +79,14 @@ All Rust crates and `@thruputchain/*` packages are public; you need no tokens.
 
 ```sh
 rustup show
-cargo install --locked --version '>=0.49.0' thruput
+cargo install --locked --version '>=0.49.1' thruput
 thruput toolchain install
 npm ci
 ```
 
-Use CLI **0.49.0 or newer**, and let it select its managed runtime. Native
-contract tests need only Rust.
+Use CLI **0.49.1 or newer** to generate the TypeScript examples, and let it
+select its managed runtime. The [Counter Testkit example](contracts/counter-live/README.md)
+uses CLI 0.49.0. Native contract tests need only Rust.
 
 For the TypeScript examples and the apps, run a local node in a separate
 terminal, and leave it running:

@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 cli="${THRUPUT_CLI:-thruput}"
-bash scripts/check-thruput-version.sh "$("$cli" --version)"
+bash scripts/check-thruput-version.sh "$("$cli" --version)" 0.49.1
 "$cli" build -p counter -- --locked
 "$cli" build -p erc20 -- --locked
 "$cli" build -p permit-wallet -- --locked
