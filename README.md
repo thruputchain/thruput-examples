@@ -84,9 +84,10 @@ thruput toolchain install
 npm ci
 ```
 
-Use CLI **0.49.1 or newer** to generate the TypeScript examples, and let it
-select its managed runtime. The [Counter Testkit example](contracts/counter-live/README.md)
-uses CLI 0.49.0. Native contract tests need only Rust.
+Use CLI **0.49.1 or newer** to generate the TypeScript examples.
+Let the CLI select its managed runtime. The
+[Counter Testkit example](contracts/counter-live/README.md) requires CLI
+**0.49.0**. Native contract tests need only Rust.
 
 For the TypeScript examples and the apps, run a local node in a separate
 terminal, and leave it running:

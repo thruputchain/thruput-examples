@@ -110,17 +110,17 @@ const signRequest = async (body: permit_wallet.v0_1.WalletRequest) => {
     body,
   });
 };
-const allowance = async (minStateBlockHeight: bigint) =>
-  (
-    await waitForView(() =>
-      ERC20.v0_1.allowance.view({
-        client,
-        address: token,
-        args: { owner: aliceWallet, spender: spender.account.address },
-        minStateBlockHeight,
-      }),
-    )
-  ).value;
+const allowance = async (minStateBlockHeight: bigint) => {
+  const view = await waitForView(() =>
+    ERC20.v0_1.allowance.view({
+      client,
+      address: token,
+      args: { owner: aliceWallet, spender: spender.account.address },
+      minStateBlockHeight,
+    }),
+  );
+  return view.value;
+};
 const draw = (amount: bigint) =>
   spender.executeAndWait(
     {
@@ -174,7 +174,7 @@ assert.equal(balance.value, drawn, "The spender drew part of the allowance");
 // The wallet consumed the permit's nonce, so the same permit fails with
 // AlreadyConsumed, and the whole transaction rolls back: the allowance is
 // unchanged.
-let replay;
+let replay: typeof receipt | undefined;
 try {
   await spender.executeCallsAndWait(
     { calls: [issue, allow], gasLimit: walletGas },
@@ -196,7 +196,11 @@ assert.ok(
       thruput_signed_op_if.v0_1.error.SignedOpError.AlreadyConsumed,
   "The wallet refused the permit as already consumed",
 );
-assert.equal(await allowance(replay.blockHeight), granted - drawn);
+assert.equal(
+  await allowance(replay.blockHeight),
+  granted - drawn,
+  "The replay left the allowance unchanged",
+);
 
 // Alice revokes the rest with a signed delete, in the same shape: the wallet
 // mints a delete grant, and the token consumes it.
@@ -217,7 +221,11 @@ const revoked = await spender.executeCallsAndWait(
   { calls: [revoke, remove], gasLimit: walletGas },
   wait,
 );
-assert.equal(await allowance(revoked.receipt.blockHeight), 0n);
+assert.equal(
+  await allowance(revoked.receipt.blockHeight),
+  0n,
+  "The signed revocation cleared the remaining allowance",
+);
 await assert.rejects(draw(1n), (error) =>
   isThruputError(error, "transactionFailed"),
 );

@@ -69,7 +69,11 @@ for version in \
 done
 
 # Generic TypeScript bindings need a newer generator than the app bindings.
-bash "$check" 'thruput 0.49.1 (commit e68283df)' 0.49.1
+version='thruput 0.49.1 (commit e68283df)'
+if ! bash "$check" "$version" 0.49.1; then
+  printf 'Expected acceptance: %s\n' "$version" >&2
+  exit 1
+fi
 for version in 'thruput 0.49.0' 'thruput 0.49.1-rc.1'; do
   if output="$(bash "$check" "$version" 0.49.1 2>&1)"; then
     printf 'Expected rejection: %s\n' "$version" >&2

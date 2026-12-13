@@ -5,9 +5,11 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 cli="${THRUPUT_CLI:-thruput}"
 bash scripts/check-thruput-version.sh "$("$cli" --version)" 0.49.1
-"$cli" build -p counter -- --locked
-"$cli" build -p erc20 -- --locked
-"$cli" build -p permit-wallet -- --locked
+for package in counter erc20 permit-wallet; do
+  "$cli" build -p "$package" -- --locked
+done
+
+# The published client includes the ERC20 binding. We only need its artifact.
 mkdir -p examples/typescript/generated
 "$cli" codegen ts target/thruput/counter.spec.xdr \
   --output examples/typescript/generated/counter.ts

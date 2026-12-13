@@ -20,6 +20,7 @@ if [[ "$cli_version" =~ $version_pattern ]]; then
   patch="${BASH_REMATCH[3]}"
   prerelease="${BASH_REMATCH[4]}"
 
+  # A prerelease of the minimum version sorts below its stable release.
   if (( major > min_major || (major == min_major && minor > min_minor) ||
         (major == min_major && minor == min_minor && patch > min_patch) )) \
     || [[ "$major.$minor.$patch" == "$minimum" && -z "$prerelease" ]]; then
