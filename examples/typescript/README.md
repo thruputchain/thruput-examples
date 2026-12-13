@@ -267,22 +267,30 @@ Never use a production key for this lesson.
 ## 10. Approve a spend with a signed permit
 
 In [permit.ts](permit.ts), Alice signs a permit off chain with her wallet's
-generated `signedOperation.sign` helper. Only the spender submits the permit.
-Its wallet makes two calls in one transaction:
+generated `signedOperation.sign` helper. Anyone can submit the permit, but
+Alice's signature fixes the spender, token, and amount. In this example,
+the spender's wallet makes two calls in one transaction:
 
 ```ts
 const issue = SignedOp.v0_2.executeSignedOp.call({
-  address: aliceWallet, gasLimit: callGas, args: permit,
+  address: aliceWallet,
+  gasLimit: callGas,
+  args: permit,
 });
 const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
-  address: token, gasLimit: callGas,
+  address: token,
+  gasLimit: callGas,
   args: { grant: returnedToken(issue).as("PermitGrant") },
 });
-await spender.executeCallsAndWait({ calls: [issue, allow], gasLimit: walletGas }, wait);
+await spender.executeCallsAndWait(
+  { calls: [issue, allow], gasLimit: walletGas },
+  wait,
+);
 ```
 
 The first call checks Alice's signature. `returnedToken(issue)` tells the wallet
-to pass the resulting grant to the second call, which records the allowance.
+to pass the resulting grant to the second call in this batch. The grant is
+single-use. The allowance it creates persists until spent or revoked.
 The [Rust relayer](../../contracts/permit/relayer/README.md) makes the same calls
 from a contract.
 
@@ -293,8 +301,8 @@ npm run examples:generate
 npm run example:permit
 ```
 
-The spender draws 100 tokens. Replaying the same permit fails with
-`AlreadyConsumed` and leaves the allowance unchanged. Alice then signs a
+The spender draws 100 of the 250 tokens Alice approved. Replaying the permit
+fails with `AlreadyConsumed` and leaves 150 available. Alice then signs a
 revocation; after the spender submits it, another draw fails. Look for
 `"drawn":"100"` and `"revoked":true` in the output.
 
@@ -325,9 +333,9 @@ Where each example gets the hash:
   This is the pattern to copy.
 - `batch-counter.ts` prints the hash it submitted, before it waits for the
   receipt.
-- `deploy-counter.ts`, `transfer-native-token.ts`, and `pq-account.ts` use
-  `executeAndWait` or `deployContractAndWait`, which print a hash only after
-  the receipt arrives. On a timeout these calls throw a `ThruputError` whose
+- `deploy-counter.ts`, `transfer-native-token.ts`, `pq-account.ts`, and
+  `permit.ts` use wallet methods that wait for a receipt. On a timeout
+  these calls throw a `ThruputError` whose
   `transaction.hash` is the hash to look up, and `transaction.outcome` is
   `unknown`. Print it with `toBase58(error.transaction.hash)`.
 - The wallet apps (Voting, Airdrop, Launchpad, and Swap) save the hash in the

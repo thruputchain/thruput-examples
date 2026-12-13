@@ -38,7 +38,8 @@ production services: do not add hardening that hides the Thruput calls.
 
 Follow the root README's Setup section. Use npm and the root `package-lock.json`.
 Node must be at least 22.13. Rust is pinned in `rust-toolchain.toml`.
-Use CLI 0.49.0 or newer and let it select its compatible managed runtime.
+Use CLI 0.49.1 or newer for the TypeScript examples. Counter's Rust Testkit
+requires CLI 0.49.0. Let the CLI select its compatible managed runtime.
 
 Rust crates come from crates.io and `@thruputchain/*` packages from the public
 npm registry; neither needs credentials. Never commit tokens or keys.
@@ -107,8 +108,8 @@ cargo clippy --workspace --all-targets --no-deps --locked -- -D warnings
 
 `npm run test:browser` needs Chromium. `npm run test:examples` starts an isolated
 node and runs the client scripts; set `THRUPUT_CLI` and
-`THRUPUT_DEVNODE_BINARY="$(thruput toolchain which)"` first and generate the
-Counter artifact/binding. More live/guest commands are in `scripts/README.md`.
+`THRUPUT_DEVNODE_BINARY="$(thruput toolchain which)"` first, then run
+`npm run examples:generate`. More live/guest commands are in `scripts/README.md`.
 Report tests actually run and separate environment failures from passing checks.
 
 ## Scope and documentation

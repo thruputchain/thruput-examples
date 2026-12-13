@@ -12,7 +12,11 @@ import {
   toBase58,
   type Invocation,
 } from "@thruputchain/client";
-import { ERC20, ERC20Permit } from "@thruputchain/client/contracts";
+import {
+  ERC20,
+  ERC20Permit,
+  thruput_erc20_if,
+} from "@thruputchain/client/contracts";
 import {
   gasAmount,
   networkHash,
@@ -170,6 +174,8 @@ const balance = await waitForView(() =>
   }),
 );
 assert.equal(balance.value, drawn, "The spender drew part of the allowance");
+const remaining = await allowance(receipt.blockHeight);
+assert.equal(remaining, granted - drawn, "The draw reduced the allowance");
 
 // The wallet consumed the permit's nonce, so the same permit fails with
 // AlreadyConsumed, and the whole transaction rolls back: the allowance is
@@ -198,7 +204,7 @@ assert.ok(
 );
 assert.equal(
   await allowance(replay.blockHeight),
-  granted - drawn,
+  remaining,
   "The replay left the allowance unchanged",
 );
 
@@ -226,9 +232,17 @@ assert.equal(
   0n,
   "The signed revocation cleared the remaining allowance",
 );
-await assert.rejects(draw(1n), (error) =>
-  isThruputError(error, "transactionFailed"),
-);
+// ERC20 checks the allowance before moving funds. Even one token is now too much.
+await assert.rejects(draw(1n), (error) => {
+  if (!isThruputError(error, "transactionFailed")) throw error;
+  const execution = error.transaction?.receipt?.execution;
+  if (!execution || !("abortData" in execution)) throw error;
+  const reason = ERC20.v0_1.transferFrom.decodeException(execution.abortData);
+  return (
+    reason.kind === "declared" &&
+    reason.value === thruput_erc20_if.v0_1.error.ERC20Error.TooLarge
+  );
+});
 
 console.log(
   JSON.stringify({

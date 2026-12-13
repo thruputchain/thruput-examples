@@ -80,7 +80,11 @@ try {
     }
   }
   assert.equal(startup.ok, true, node.stderr());
-  assert.equal(typeof startup.data.rpcUrl, "string", "Missing isolated RPC URL");
+  assert.equal(
+    typeof startup.data.rpcUrl,
+    "string",
+    "Missing isolated RPC URL",
+  );
 
   async function run(name, settings = {}, expectedCode = 0) {
     const command = spawn(
