@@ -11,10 +11,10 @@ pub const MAX_POUR: i128 = 1 << 32;
 /// `tests/test_rv32.rs`.
 pub const POUR_GAS: u64 = 250_000;
 
-/// Gas to give `topple` for a call that names `cells` cells of this block's colour, all of them
-/// unstable: about twice what it takes in the RV32 guest. A call takes 0.12 million, and each
-/// cell 43 thousand more, nearly all of it reading the cell. Toppling every cell of a colour on
-/// the largest pile, 512 of them, takes 22 million. See `tests/test_rv32.rs`.
+/// Gas to give `topple` for a call that names `cells` cells, all of them with four grains or more
+/// rested: about twice what it takes in the RV32 guest. A call takes 0.12 million, and each cell
+/// 44 thousand more, nearly all of it reading the cell's rested slot. Toppling every cell of the
+/// largest pile, 1,024 of them, takes 45 million. See `tests/test_rv32.rs`.
 pub fn topple_gas(cells: u32) -> u64 {
     300_000 + 90_000 * u64::from(cells)
 }
@@ -22,13 +22,13 @@ pub fn topple_gas(cells: u32) -> u64 {
 /// The unit of [`Terms::share_ppm`]: a million parts.
 pub const PPM: u32 = 1_000_000;
 
-/// The things a pile stores: its terms, its cells, and four counters. `initialize` creates every
-/// one of them, and nothing creates any more.
+/// The things a pile stores: its terms, two slots for each cell, and four counters. `initialize`
+/// creates every one of them, and nothing creates any more.
 pub fn items(side: u32) -> u32 {
-    1 + side * side + 4
+    1 + 2 * side * side + 4
 }
 
-/// The most bytes an item holds: the terms, at 56. A cell or a counter is a mergeable integer, of
+/// The most bytes an item holds: the terms, at 56. A slot or a counter is a mergeable integer, of
 /// 16 bytes.
 pub const MAX_ITEM_BYTES: u32 = 64;
 
@@ -58,8 +58,8 @@ pub struct Terms {
     pub price: i128,
 
     /// What toppling a cell pays its toppler, in millionths ([`PPM`]) of the pot. At most a
-    /// million divided by the cells of one colour, so that a block in which every cell of a
-    /// colour topples pays out no more than the pot held.
+    /// million divided by the pile's cells, so that a block in which every cell topples pays out
+    /// no more than the pot held.
     pub share_ppm: u32,
 }
 
@@ -72,8 +72,7 @@ impl Terms {
             && currency != ADDRESS_NATIVE_TOKEN
             && self.price > 0
             && self.price.checked_mul(MAX_POUR).is_some()
-            && u64::from(self.share_ppm) * u64::from(grid::most_of_one_colour(self.side))
-                <= u64::from(PPM)
+            && u64::from(self.share_ppm) * u64::from(self.cells()) <= u64::from(PPM)
     }
 
     fn cells(&self) -> u32 {
@@ -101,7 +100,7 @@ pub struct Totals {
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Toppling {
-    /// Cells toppled.
+    /// Cells toppled: each once, however many times at once.
     pub cells: u32,
 
     /// Topplings: a cell that toppled `k` times at once counts `k`.
@@ -139,18 +138,21 @@ pub struct Poured {
 pub struct Toppled {
     #[topic]
     pub toppler: ContractAddress,
-    /// The colour that toppled: this block's.
-    pub colour: u32,
     pub cells: u32,
     pub topplings: i128,
     pub fallen: i128,
     pub paid: i128,
 }
 
-/// The colour of the cells that may topple in this block: the parity of its height. Even blocks
-/// topple the cells of colour 0, and odd blocks those of colour 1.
-pub fn colour_now() -> u32 {
+/// Which of each cell's two slots this block adds grains to: the parity of its height. Topplings
+/// in this block spend the other slot, which this block adds nothing to.
+pub fn fresh_slot() -> u32 {
     get_block_height().into_inner().rem_euclid(2) as u32
+}
+
+// Where slot `slot` of `cell` is kept.
+fn slot(cell: u32, slot: u32) -> u32 {
+    2 * cell + slot
 }
 
 /// A sandpile that a crowd builds and topples at once.
@@ -161,19 +163,18 @@ pub fn colour_now() -> u32 {
 /// and an avalanche runs until every cell holds three grains or fewer. Whoever topples a cell is
 /// paid a share of the pot, which is what the grains were bought with.
 ///
-/// Each cell's grains are a mergeable integer, and a toppling only adds to and takes from them.
-/// The runtime admits a block's takings from an integer only up to what it held when the block
-/// began; what is added to it counts from the next block. That is the rule of the pile: in each
-/// block, a cell can topple at most as many times as the grains it started the block with allow.
-/// So any number of pourers and topplers act in one block, and none of them can topple a cell on
-/// grains it does not have.
+/// Each cell's grains are kept in two mergeable integers, its slots, and pours and topplings only
+/// add to and take from them. The runtime admits a block's takings from an integer only up to
+/// what it held when the block began; what is added to it counts from the next block.
 ///
-/// In a block, only cells of one colour of a checkerboard may topple: those of colour 0 in even
-/// blocks, and of colour 1 in odd ones. A toppling cell's neighbours are the other colour, so no
-/// cell gains grains in a block from a toppling it could then spend in the same block. Without
-/// that, two transactions that each topple two neighbouring cells could each pay for one cell's
-/// toppling with the other's grains, and between them topple both cells further than any order
-/// of topplings could. See the README.
+/// Grains rest for the rest of the block they land in. Everything a block adds to a cell, poured
+/// or given by a toppling neighbour, goes into the cell's fresh slot for that block (see
+/// [`fresh_slot`]), and a toppling spends only the other slot, which nothing adds to in that
+/// block. So a toppling spends only grains its cell held when the block began, and the runtime
+/// admits no more topplings of the cell than those grains allow, however many transactions, calls
+/// and pours the block holds. That is the rule of the pile. Without the rest, a transaction could
+/// pour onto a cell and topple it again, or topple two neighbours on each other's grains, further
+/// than any order of topplings could. See the README.
 ///
 /// The pile ends the same whatever order anything lands in. This is the abelian property of the
 /// sandpile (Dhar, 1990): every legal order of topplings, starting from the same grains, ends in
@@ -182,8 +183,9 @@ pub fn colour_now() -> u32 {
 pub struct Sandpile {
     terms: Value<Terms>,
 
-    // Each cell's grains. A pour adds to its cell, and a toppling takes from its cell and adds to
-    // the cell's neighbours: every write is an addition, and additions merge.
+    // Each cell's grains, in two slots: cell `c`'s are at `2c` and `2c + 1`. A pour adds to its
+    // cell, and a toppling takes from its cell and adds to the cell's neighbours: every write is
+    // an addition, and additions merge.
     cells: Map<u32, NNInt>,
 
     // What topplers are paid from: everything pours paid, less what topplings took.
@@ -202,8 +204,9 @@ impl Sandpile {
             .or_throw(SandpileError::NotInitialized)
     }
 
+    // The grains on `cell`, in both slots.
     fn grains(&self, cell: u32) -> i128 {
-        self.cells.at(&cell).get()
+        self.cells.at(&slot(cell, 0)).get() + self.cells.at(&slot(cell, 1)).get()
     }
 }
 
@@ -216,7 +219,7 @@ impl Sandpile {
     ///
     /// The terms give a side from 1 to [`MAX_SIDE`], a currency other than this contract and the
     /// native token, a positive price that a pour of [`MAX_POUR`] grains can be paid at, and a
-    /// share small enough that toppling every cell of one colour takes at most the whole pot.
+    /// share small enough that toppling every cell takes at most the whole pot.
     ///
     /// This creates every item the pile will ever store: see [`items`]. On a network that prices
     /// storage, send the contract's address [`storage_needed`] native tokens before this call.
@@ -228,8 +231,8 @@ impl Sandpile {
         ensure(terms.is_valid(), SandpileError::InvalidTerms);
         // Exclusive, so that of two `initialize` calls in one block, one commits.
         self.terms.set_exclusive(&terms);
-        for cell in 0..terms.cells() {
-            self.cells.at_mut(&cell).set(0);
+        for index in 0..2 * terms.cells() {
+            self.cells.at_mut(&index).set(0);
         }
         for counter in [
             &mut self.pot,
@@ -244,7 +247,8 @@ impl Sandpile {
     /// Pour `grains` onto `cell`, paying the price of each in the currency, on an allowance
     /// granted to this contract. Returns what was paid.
     ///
-    /// A pour only adds, so any number of pours land in one block, onto one cell or many.
+    /// A pour only adds, so any number of pours land in one block, onto one cell or many. The
+    /// grains rest for the rest of the block, and can topple from the next.
     pub fn pour(&mut self, cell: u32, grains: i128) -> i128 {
         let terms = self.load();
         ensure(cell < terms.cells(), SandpileError::NoSuchCell);
@@ -260,7 +264,7 @@ impl Sandpile {
             .client()
             .transfer_from(&pourer, &get_current_address(), paid);
 
-        self.cells.at_mut(&cell).inc(grains);
+        self.cells.at_mut(&slot(cell, fresh_slot())).inc(grains);
         self.pot.inc(paid);
         self.poured.inc(grains);
         log_event(&Poured {
@@ -272,42 +276,52 @@ impl Sandpile {
         paid
     }
 
-    /// Topple every cell in `cells` that is this block's colour (see [`colour_now`]) and holds
-    /// four grains or more, each as many times as it can at once, and skip the rest. Pays the
-    /// caller [`Terms::share_ppm`] of the pot for each cell toppled. Returns what was done.
+    /// Topple every cell in `cells`, each as many times at once as the grains it has rested
+    /// allow, and pay the caller [`Terms::share_ppm`] of the pot for each cell toppled. Returns
+    /// what was done.
     ///
-    /// A client may name every unstable cell (see `unstable`) and let the block pick the colour.
+    /// A cell's rested grains are those in the slot this block adds nothing to. A toppling takes
+    /// all of them: four for each time it topples, which go to the neighbours' fresh slots, and
+    /// what is left over, which joins the cell's own fresh slot. So a cell named here also
+    /// gathers its grains into one slot, and one that has fewer than four rested, though more
+    /// in all, can topple in the next block. A cell with no rested grains is skipped.
     ///
-    /// Two transactions that topple one cell in one block each take all its grains. The runtime
-    /// admits the first, and leaves the other out of the block with nothing written, so a cell
-    /// topples once a block, and is paid for once. Topplings of different cells in one block all
-    /// land, though their grains land on the same neighbours.
+    /// Two transactions that topple one cell in one block each take all its rested grains. The
+    /// runtime admits the first, and leaves the other out of the block with nothing written, so a
+    /// cell topples once a block, and is paid for once. Topplings of different cells in one
+    /// block all land, though their grains land on the same neighbours.
     pub fn topple(&mut self, cells: Cells) -> Toppling {
         let terms = self.load();
-        let colour = colour_now();
+        let fresh = fresh_slot();
+        let rested = 1 - fresh;
         let toppler = get_caller();
-        // The pot as this call finds it: as the block began, and with what this transaction poured.
+        // The pot as this call finds it: as the block began, with what this transaction poured,
+        // less what it was paid.
         let pot = self.pot.get();
 
         let mut done = Toppling::default();
         for cell in grid::members(&cells) {
             ensure(cell < terms.cells(), SandpileError::NoSuchCell);
-            if grid::colour(terms.side, cell) != colour {
+            // Nothing adds to this slot in this block, so these are grains the cell held when the
+            // block began, less what this transaction has already taken.
+            let held = self.cells.at(&slot(cell, rested)).get();
+            if held == 0 {
                 continue;
             }
-            // No toppling in this block can have added to this cell, since its neighbours are the
-            // other colour. So these are the grains it began the block with, and whatever this
-            // transaction poured onto it.
-            let times = self.grains(cell) / THRESHOLD;
+            let times = held / THRESHOLD;
+            // Take them all, without checking what is there: the runtime does that, for the sum of
+            // every taking from this slot in the block.
+            self.cells.at_mut(&slot(cell, rested)).inc(-held);
+            let left = held - THRESHOLD * times;
+            if left > 0 {
+                self.cells.at_mut(&slot(cell, fresh)).inc(left);
+            }
             if times == 0 {
                 continue;
             }
-            // Take the grains, without checking what is left: the runtime does that, for the sum
-            // of every taking from this cell in the block.
-            self.cells.at_mut(&cell).inc(-THRESHOLD * times);
             for neighbour in grid::neighbours(terms.side, cell) {
                 match neighbour {
-                    Some(next) => self.cells.at_mut(&next).inc(times),
+                    Some(next) => self.cells.at_mut(&slot(next, fresh)).inc(times),
                     None => done.fallen += times,
                 }
             }
@@ -320,9 +334,10 @@ impl Sandpile {
 
         self.topplings.inc(done.topplings);
         self.fallen.inc(done.fallen);
-        // At most `share_ppm` of the pot for each of at most half the pile's cells, which
-        // `initialize` checked is at most the pot. A cell topples in one transaction a block, so
-        // the block's payments add up to no more than the pot held as it began.
+        // At most `share_ppm` of the pot for each cell, which `initialize` checked adds up to at
+        // most the pot over every cell of the pile. A cell topples once a block, so the block's
+        // payments add up to no more than the pot held as it began. (What this transaction poured
+        // raises its payment by less than it put in.)
         done.paid = mul_div_i128(
             pot,
             i128::from(terms.share_ppm) * i128::from(done.cells),
@@ -334,7 +349,6 @@ impl Sandpile {
         }
         log_event(&Toppled {
             toppler,
-            colour,
             cells: done.cells,
             topplings: done.topplings,
             fallen: done.fallen,
@@ -366,7 +380,8 @@ impl Sandpile {
         row
     }
 
-    /// The cells that hold four grains or more, as of this block's start: what a toppler names.
+    /// The cells that hold four grains or more, in both slots, as of this block's start: what a
+    /// toppler names.
     pub fn unstable(&self) -> Cells {
         let terms = self.load();
         let mut unstable = NO_CELLS;
@@ -378,9 +393,9 @@ impl Sandpile {
         unstable
     }
 
-    /// The colour that may topple in this block.
-    pub fn colour(&self) -> u32 {
-        colour_now()
+    /// The slot this block adds grains to. Topplings in it spend the other.
+    pub fn fresh(&self) -> u32 {
+        fresh_slot()
     }
 
     /// What the pot holds for topplers, as of this block's start.

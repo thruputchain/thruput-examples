@@ -1,5 +1,5 @@
-//! The pile's grid, the same off the chain as on it: which cells neighbour which, the colour of
-//! each cell, sets of cells, and a reference that stabilizes a pile one cell at a time.
+//! The pile's grid, the same off the chain as on it: which cells neighbour which, sets of cells,
+//! and a reference that stabilizes a pile one cell at a time.
 //!
 //! A pile is `side × side` cells, numbered along rows from the top left: cell `y * side + x`.
 //! Every cell has four neighbours. A neighbour past the edge is the sink: grains toppled that way
@@ -42,16 +42,6 @@ pub fn members(cells: &Cells) -> impl Iterator<Item = u32> + '_ {
                 .filter(move |bit| byte & (1 << bit) != 0)
                 .map(move |bit| at as u32 * 8 + bit)
         })
-}
-
-/// The colour of `cell` on a checkerboard: 0 or 1. A cell's neighbours are all the other colour.
-pub fn colour(side: u32, cell: u32) -> u32 {
-    (cell / side + cell % side) % 2
-}
-
-/// The most cells one colour has on a pile: half of them, rounded up.
-pub fn most_of_one_colour(side: u32) -> u32 {
-    (side * side).div_ceil(2)
 }
 
 /// The cells next to `cell`: left, right, up and down. `None` is an edge, where a toppling's grain

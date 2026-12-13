@@ -22,10 +22,10 @@ fn names(prefix: &str, n: usize) -> Vec<String> {
     (0..n).map(|i| format!("{prefix}-{i}")).collect()
 }
 
-// The largest share a pile of `side` allows: every cell of one colour toppling in a block takes at
+// The largest share a pile of `side` allows: every cell toppling in a block takes at
 // most the whole pot.
 fn most_share(side: u32) -> u32 {
-    PPM / grid::most_of_one_colour(side)
+    PPM / (side * side)
 }
 
 fn cells(list: &[u32]) -> Cells {
@@ -221,15 +221,6 @@ impl Fixture {
         self.env.advance_block();
     }
 
-    // Move on to the next block whose cells of `colour` may topple.
-    fn to_colour(&self, colour: u32) {
-        self.next_block();
-        if self.colour() != colour {
-            self.next_block();
-        }
-        assert_eq!(self.colour(), colour);
-    }
-
     fn pour(&self, who: &str, cell: u32, grains: i128) -> i128 {
         self.call(who, move |c| c.pour(cell, grains))
             .assert_return_as::<i128>()
@@ -252,11 +243,6 @@ impl Fixture {
             self.topple(who, unstable);
         }
         panic!("the pile did not settle");
-    }
-
-    fn colour(&self) -> u32 {
-        self.call("viewer", |c| c.colour())
-            .assert_return_as::<u32>()
     }
 
     fn unstable(&self) -> Cells {
@@ -378,7 +364,7 @@ fn terms_are_checked() {
         },
         Terms {
             side: 7,
-            share_ppm: PPM / 24,
+            share_ppm: PPM / 48,
             ..good
         },
     ];
@@ -411,7 +397,7 @@ fn terms_are_checked() {
         },
         Terms {
             side: 7,
-            share_ppm: PPM / 25,
+            share_ppm: PPM / 49,
             ..good
         },
     ] {
@@ -517,26 +503,23 @@ fn a_crowd_pours_onto_one_cell_in_one_block() {
 
 /////////////////////// Toppling //////////////////////////////////////////////////////////////////
 
-// A cell topples in the blocks of its colour, and only then. Each toppling gives a grain to each
-// neighbour, and a cell on the edge loses the grains it gives past it.
+// Poured grains rest for the rest of their block, and topple from the next. Each toppling gives a
+// grain to each neighbour, and a cell on the edge loses the grains it gives past it.
 #[test]
-fn a_cell_topples_in_the_blocks_of_its_colour() {
+fn poured_grains_rest_a_block_before_they_topple() {
     let f = Fixture::new(8, &["alice", "tom"]);
     let (centre, corner) = (f.at(4, 4), f.at(0, 0));
-    assert_eq!(grid::colour(8, centre), 0);
-    assert_eq!(grid::colour(8, corner), 0);
-    f.pour("alice", centre, 4);
-    f.pour("alice", corner, 4);
+    let both = cells(&[corner, centre]);
+    // One transaction pours, then tries to topple what it poured.
+    f.call("alice", move |c| {
+        c.pour(centre, 4);
+        c.pour(corner, 4);
+        assert_eq!(c.topple(both), Toppling::default());
+    });
 
-    f.to_colour(1);
-    assert_eq!(f.unstable(), cells(&[corner, centre]));
-    assert_eq!(
-        f.topple("tom", cells(&[corner, centre])),
-        Toppling::default()
-    );
-
-    f.to_colour(0);
-    let done = f.topple("tom", cells(&[corner, centre]));
+    f.next_block();
+    assert_eq!(f.unstable(), both);
+    let done = f.topple("tom", both);
     assert_eq!(done.cells, 2);
     assert_eq!(done.topplings, 2);
     assert_eq!(done.fallen, 2);
@@ -570,7 +553,7 @@ fn a_cell_topples_as_many_times_as_its_grains_allow() {
     let f = Fixture::new(8, &["alice", "tom"]);
     let edge = f.at(0, 4);
     f.pour("alice", edge, 4 * 1_000 + 3);
-    f.to_colour(grid::colour(8, edge));
+    f.next_block();
     let done = f.topple("tom", cells(&[edge]));
     assert_eq!(done.topplings, 1_000);
     assert_eq!(done.fallen, 1_000);
@@ -581,25 +564,89 @@ fn a_cell_topples_as_many_times_as_its_grains_allow() {
     }
 }
 
-// A toppler may name any cells. Stable cells, and cells of the other colour, are skipped.
+// One transaction topples a cell, pours four grains back onto it, and topples it again, twice.
+// The poured grains rest, so only the first toppling happens, and it is paid for once.
 #[test]
-fn a_toppler_names_cells_and_the_block_picks_its_colour() {
+fn a_transaction_cannot_topple_its_own_pours() {
+    let f = Fixture::new(8, &["alice", "mallory"]);
+    let cell = f.at(3, 3);
+    f.pour("alice", cell, 4);
+    f.pour("alice", f.at(6, 6), 996);
+    f.next_block();
+    let pot = f.pot();
+    assert_eq!(pot, 1_000 * PRICE);
+
+    let one = cells(&[cell]);
+    let done = f
+        .call("mallory", move |c| {
+            let first = c.topple(one);
+            assert_eq!(first.cells, 1);
+            for _ in 0..2 {
+                c.pour(cell, 4);
+                assert_eq!(c.topple(one), Toppling::default());
+            }
+            first
+        })
+        .assert_return_as::<Toppling>();
+    let share = pot * i128::from(f.terms.share_ppm) / i128::from(PPM);
+    assert_eq!(done.paid, share);
+    f.next_block();
+    assert_eq!(f.funds("mallory"), FUNDS + share - 8 * PRICE);
+    assert_eq!(f.cell(cell), 8);
+    assert_eq!(f.totals().topplings, 1);
+}
+
+// One transaction topples a cell, then its four neighbours, each of which gives it a grain, then
+// the cell again. The grains its neighbours gave it rest, so it topples once, and is paid for once.
+#[test]
+fn a_cell_topples_once_a_block_however_a_transaction_feeds_it() {
+    let f = Fixture::new(8, &["alice", "mallory"]);
+    let centre = f.at(4, 4);
+    let around = [f.at(3, 4), f.at(5, 4), f.at(4, 3), f.at(4, 5)];
+    for cell in [centre].iter().chain(&around) {
+        f.pour("alice", *cell, 4);
+    }
+    f.next_block();
+
+    let (one, four) = (cells(&[centre]), cells(&around));
+    let done = f
+        .call("mallory", move |c| {
+            let mut done = c.topple(one);
+            done.cells += c.topple(four).cells;
+            done.cells += c.topple(one).cells;
+            done
+        })
+        .assert_return_as::<Toppling>();
+    assert_eq!(done.cells, 5);
+    f.next_block();
+    assert_eq!(f.cell(centre), 4);
+    assert_eq!(f.totals().topplings, 5);
+}
+
+// A cell whose grains are split between its slots, fewer than four in each, gathers them when it
+// is named, and topples in the next block. Stable cells, and cells with nothing rested, are
+// skipped.
+#[test]
+fn a_named_cell_gathers_its_grains_and_topples_next() {
     let f = Fixture::new(8, &["alice", "tom"]);
-    let (white, black, stable) = (f.at(2, 2), f.at(3, 2), f.at(6, 6));
-    f.pour("alice", white, 5);
-    f.pour("alice", black, 6);
+    let (split, stable) = (f.at(2, 2), f.at(6, 6));
+    f.pour("alice", split, 2);
     f.pour("alice", stable, 3);
-    f.to_colour(0);
-    let named = cells(&[white, black, stable]);
+    f.next_block();
+    f.pour("alice", split, 3);
+    f.next_block();
+    assert_eq!(f.cell(split), 5);
+    assert_eq!(f.unstable(), cells(&[split]));
+
+    let named = cells(&[split, stable]);
+    assert_eq!(f.topple("tom", named).cells, 0);
+    f.next_block();
+    assert_eq!(f.cell(split), 5);
     assert_eq!(f.topple("tom", named).cells, 1);
     f.next_block();
-    // Black gained a grain from white, and topples next.
-    assert_eq!(f.cell(black), 7);
-    assert_eq!(f.topple("tom", named).cells, 1);
-    f.next_block();
-    assert_eq!(f.cell(white), 2);
-    assert_eq!(f.cell(black), 3);
+    assert_eq!(f.cell(split), 1);
     assert_eq!(f.cell(stable), 3);
+    assert_eq!(f.unstable(), NO_CELLS);
 }
 
 #[test]
@@ -629,7 +676,7 @@ fn two_topplings_of_one_cell_in_one_block_conflict() {
     let f = Fixture::new(8, &["alice", "tom", "tess"]);
     let cell = f.at(3, 3);
     f.pour("alice", cell, 7);
-    f.to_colour(grid::colour(8, cell));
+    f.next_block();
     let pot = f.pot();
 
     let mut tom = f.pending("tom", move |c| {
@@ -659,7 +706,7 @@ fn topplings_of_different_cells_land_together() {
     let (left, right) = (f.at(1, 1), f.at(3, 1));
     f.pour("alice", left, 4);
     f.pour("alice", right, 4);
-    f.to_colour(0);
+    f.next_block();
 
     let mut tom = f.pending("tom", move |c| {
         assert_eq!(c.topple(cells(&[left])).cells, 1)
@@ -686,7 +733,7 @@ fn a_pour_and_a_toppling_of_one_cell_share_a_block() {
     let f = Fixture::new(8, &["alice", "bob", "tom"]);
     let cell = f.at(2, 2);
     f.pour("alice", cell, 5);
-    f.to_colour(0);
+    f.next_block();
 
     let mut bob = f.pending("bob", move |c| assert!(c.pour(cell, 8) > 0));
     let mut tom = f.pending("tom", move |c| {
@@ -707,7 +754,7 @@ fn a_pour_makes_no_room_for_another_toppling_in_its_block() {
     let f = Fixture::new(8, &["alice", "bob", "tom", "tess"]);
     let cell = f.at(2, 2);
     f.pour("alice", cell, 4);
-    f.to_colour(0);
+    f.next_block();
 
     let mut bob = f.pending("bob", move |c| assert!(c.pour(cell, 4) > 0));
     let mut tom = f.pending("tom", move |c| {
@@ -724,26 +771,25 @@ fn a_pour_makes_no_room_for_another_toppling_in_its_block() {
     assert_eq!(f.cell(cell), 4);
 }
 
-// Two neighbours hold six grains each. Toppled as the rule allows, the first gives the second a
-// grain, the second topples, and gives one back: three grains each.
+// Two neighbours hold six grains each. Toppled one at a time, the first gives the second a grain,
+// the second topples, and gives one back: three grains each, and neither can topple again.
 //
-// Suppose a block could topple both colours. Each of two transactions topples both cells once,
-// taking four grains from each and giving one back: three from each cell, six between them. Each
-// cell began the block with six, so the runtime would admit both transactions, and leave both cells
-// empty. No order of topplings does that: once each cell has toppled once, each holds three, and
-// neither can topple again.
+// Suppose a toppling could spend grains given in its own block. Each of two transactions topples
+// both cells once, taking four grains from each and giving one back: three from each cell, six
+// between them. Each cell began the block with six, so the runtime would admit both transactions,
+// and leave both cells empty, which no order of topplings does.
 //
-// In a block, only one colour topples. Here, the first cell does, both transactions take all four of
-// its grains, and the runtime admits one of them.
+// Here the grains each cell is given rest in its fresh slot, and each transaction takes all six
+// of each cell's rested grains: the runtime admits one of them.
 #[test]
 fn neighbours_cannot_topple_on_each_others_grains() {
     let f = Fixture::new(4, &["alice", "tom", "tess"]);
-    let (white, black) = (f.at(1, 1), f.at(2, 1));
-    f.pour("alice", white, 6);
-    f.pour("alice", black, 6);
-    f.to_colour(0);
+    let (left, right) = (f.at(1, 1), f.at(2, 1));
+    f.pour("alice", left, 6);
+    f.pour("alice", right, 6);
+    f.next_block();
 
-    let both = cells(&[white, black]);
+    let both = cells(&[left, right]);
     let mut tom = f.pending("tom", move |c| {
         c.topple(both);
     });
@@ -755,10 +801,10 @@ fn neighbours_cannot_topple_on_each_others_grains() {
     drop((tom, tess));
 
     f.settle("tom");
-    let (expected, work) = reference(4, &[(white, 6), (black, 6)]);
+    let (expected, work) = reference(4, &[(left, 6), (right, 6)]);
     assert_eq!(f.grains(), expected);
-    assert_eq!(f.cell(white), 3);
-    assert_eq!(f.cell(black), 3);
+    assert_eq!(f.cell(left), 3);
+    assert_eq!(f.cell(right), 3);
     assert_eq!(f.totals().topplings, work.topplings);
 }
 
@@ -852,7 +898,7 @@ fn topplers_are_paid_a_share_of_the_pot_for_each_cell() {
     for &cell in &named {
         f.pour("alice", cell, 5);
     }
-    f.to_colour(0);
+    f.next_block();
     let pot = 15 * PRICE;
     assert_eq!(f.pot(), pot);
 
@@ -865,7 +911,7 @@ fn topplers_are_paid_a_share_of_the_pot_for_each_cell() {
     assert_eq!(f.balance(&f.currency, &f.pile), pot - done.paid);
 }
 
-// Every cell of one colour topples in one block, at the largest share, split among four topplers.
+// Every cell of the pile topples in one block, at the largest share, split among four topplers.
 // Between them they are paid what the pot held, less rounding, and no more.
 #[test]
 fn a_block_pays_out_no_more_than_the_pot() {
@@ -876,21 +922,21 @@ fn a_block_pays_out_no_more_than_the_pot() {
         .chain(["alice"])
         .collect();
     let f = Fixture::new(8, &people);
-    let white: Vec<u32> = (0..64).filter(|&cell| grid::colour(8, cell) == 0).collect();
-    for &cell in &white {
+    let every: Vec<u32> = (0..64).collect();
+    for &cell in &every {
         f.pour("alice", cell, 4);
     }
-    f.to_colour(0);
+    f.next_block();
     let pot = f.pot();
-    assert_eq!(pot, 4 * 32 * PRICE);
+    assert_eq!(pot, 4 * 64 * PRICE);
 
     let mut txs: Vec<_> = topplers
         .iter()
-        .zip(white.chunks(8))
+        .zip(every.chunks(16))
         .map(|(toppler, slice)| {
             let slice = slice.to_vec();
             f.pending(toppler, move |c| {
-                assert_eq!(c.topple(cells(&slice)).cells, 8)
+                assert_eq!(c.topple(cells(&slice)).cells, 16)
             })
         })
         .collect();
@@ -984,24 +1030,29 @@ fn the_middle_of_the_pile_makes_the_picture() {
     let middle = f.at(15, 15);
     f.pour("alice", middle, 1_200);
 
+    // Each toppler names every cell of its rows, every block, and every ten blocks they look to
+    // see whether the pile has settled.
+    let rows: Vec<Cells> = (0..topplers.len())
+        .map(|n| {
+            let mine: Vec<u32> = (0..side * side)
+                .filter(|cell| (cell / side) as usize % topplers.len() == n)
+                .collect();
+            cells(&mine)
+        })
+        .collect();
     let mut blocks = 0;
     loop {
         f.next_block();
-        let unstable: Vec<u32> = grid::members(&f.unstable()).collect();
-        if unstable.is_empty() {
+        if blocks % 10 == 0 && f.unstable() == NO_CELLS {
             break;
         }
         let mut txs: Vec<_> = topplers
             .iter()
-            .enumerate()
-            .map(|(n, toppler)| {
-                let rows: Vec<u32> = unstable
-                    .iter()
-                    .copied()
-                    .filter(|cell| (cell / side) as usize % topplers.len() == n)
-                    .collect();
+            .zip(&rows)
+            .map(|(toppler, mine)| {
+                let mine = *mine;
                 f.pending(toppler, move |c| {
-                    c.topple(cells(&rows));
+                    c.topple(mine);
                 })
             })
             .collect();

@@ -88,7 +88,7 @@ impl Fixture {
                 side,
                 currency: Address::new(currency),
                 price: PRICE,
-                share_ppm: PPM / grid::most_of_one_colour(side),
+                share_ppm: PPM / (side * side),
             })
         });
         run(&env, "pourer", || {
@@ -118,22 +118,23 @@ impl Fixture {
         run(&self.env, "viewer", || self.client().unstable())
     }
 
-    // Move on to a block whose cells of `colour` may topple. Reading the colour takes a block.
-    fn to_colour(&self, colour: u32) {
-        if run(&self.env, "viewer", || self.client().colour()).0 == colour {
-            self.env.advance_block();
-        }
-    }
-
-    // Pour `grains` onto each of `cells`, 32 pours a transaction.
+    // Pour `grains` onto each of `cells`, 32 pours a transaction, all in one block. The grains
+    // can topple in the next.
     fn pour_each(&self, cells: &[u32], grains: i128) {
         for chunk in cells.chunks(32) {
-            run(&self.env, "pourer", || {
-                for &cell in chunk {
-                    self.client().pour(cell, grains);
-                }
-            });
+            let client = self.client();
+            let chunk = chunk.to_vec();
+            self.env
+                .transact(|tx| {
+                    tx.call(&ContractAddress::named("pourer")).run(move || {
+                        for &cell in &chunk {
+                            client.pour(cell, grains);
+                        }
+                    })
+                })
+                .assert_success();
         }
+        self.env.advance_block();
     }
 
     fn grains(&self) -> Vec<i128> {
@@ -143,12 +144,6 @@ impl Fixture {
             grains.extend_from_slice(&row[..self.side as usize]);
         }
         grains
-    }
-
-    fn of_colour(&self, colour: u32) -> Vec<u32> {
-        (0..self.side * self.side)
-            .filter(|&cell| grid::colour(self.side, cell) == colour)
-            .collect()
     }
 }
 
@@ -160,30 +155,34 @@ fn set(list: &[u32]) -> Cells {
     cells
 }
 
-// The largest pile: starting it, pouring, and toppling one cell, a row's worth, and every cell of
-// a colour in one call, the most a call can topple.
+// The largest pile: starting it, pouring, and toppling one cell, a row's worth, half the pile and
+// the whole pile in one call, the most a call can topple.
 #[test]
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn the_largest_pile_fits_the_guest_rv32() {
     let f = Fixture::new(grid::MAX_SIDE);
-    println!("initialize, 1,024 cells: {:?}", f.started);
+    println!("initialize, 2,048 slots: {:?}", f.started);
     assert!(f.started.stack <= STACK);
 
-    let white = f.of_colour(0);
-    f.pour_each(&white, 7);
-    let poured = f.pour(white[0], 7);
+    let every: Vec<u32> = (0..grid::MAX_CELLS).collect();
+    let poured = f.pour(every[0], 7);
     println!("pour: {poured:?}");
     assert!(poured.gas <= POUR_GAS);
 
+    f.pour_each(&every, 7);
     let (unstable, scanned) = f.unstable();
     println!("unstable, 1,024 cells: {scanned:?}");
-    assert_eq!(unstable, set(&white));
+    assert_eq!(unstable, set(&every));
 
-    for (count, label) in [(1, "1 cell"), (16, "16 cells"), (white.len(), "512 cells")] {
+    for (count, label) in [
+        (1, "1 cell"),
+        (32, "32 cells"),
+        (512, "512 cells"),
+        (1024, "1,024 cells"),
+    ] {
         // Top the cells up, so that every one named topples.
-        f.pour_each(&white[..count], 7);
-        f.to_colour(0);
-        let (done, cost) = f.topple(set(&white[..count]));
+        f.pour_each(&every[..count], 7);
+        let (done, cost) = f.topple(set(&every[..count]));
         println!("topple {label}: {cost:?}");
         assert_eq!(done.cells as usize, count);
         assert!(cost.gas <= topple_gas(count as u32), "{label}: {cost:?}");
@@ -207,7 +206,8 @@ fn the_guest_ends_in_the_reference_pile_rv32() {
     for (cell, grains) in pours {
         f.pour(cell, grains);
     }
-    // Name every cell, in two blocks in a row, so that both colours topple; until none can.
+    // Name every cell, in two blocks in a row, so that both slots are spent, until none is
+    // unstable. (Reading `unstable` takes a block of its own.)
     let every = set(&(0..side * side).collect::<Vec<_>>());
     let mut blocks = 0;
     while f.unstable().0 != NO_CELLS {
