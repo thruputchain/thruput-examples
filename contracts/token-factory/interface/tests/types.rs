@@ -35,8 +35,8 @@ fn token_created_topics_and_payload_roundtrip_through_host_event() {
         administrator: ContractAddress::from([0x33; 32]),
         initial_holder: ContractAddress::from([0x44; 32]),
         initial_supply: 99,
-        name: None,
-        symbol: None,
+        name: "Example".try_into().unwrap(),
+        symbol: "EX".try_into().unwrap(),
         decimals: 9,
         token_code_hash: ContractHash::new(SHA256Hash::from([0x55; 32])),
     };
@@ -61,8 +61,8 @@ fn token_created_topics_and_payload_roundtrip_through_host_event() {
             ContractAddress::from([0x44; 32])
         );
         assert_eq!(emitted.payload().initial_supply, 99);
-        assert_eq!(emitted.payload().name, None);
-        assert_eq!(emitted.payload().symbol, None);
+        assert_eq!(emitted.payload().name.as_str(), "Example");
+        assert_eq!(emitted.payload().symbol.as_str(), "EX");
         assert_eq!(emitted.payload().decimals, 9);
         assert_eq!(
             emitted.payload().token_code_hash,

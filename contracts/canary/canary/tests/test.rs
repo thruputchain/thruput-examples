@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
-use token::{TokenClient, TokenMetadataClient};
+use token::TokenClient;
 
 const BOUNTY: i128 = 1_000;
 
