@@ -122,7 +122,7 @@ impl Occupancy {
         }
     }
 
-    pub fn free(&self, spot: &Spot) -> bool {
+    pub fn has_room(&self, spot: &Spot) -> bool {
         self.held.get(spot).copied().unwrap_or(0) < self.capacity
     }
 
@@ -132,7 +132,7 @@ impl Occupancy {
     pub fn route(&self, from: Cell, to: Cell, depart: u64, max_moves: usize) -> Option<Plan> {
         let open = |cell: Cell| self.sky.inside(cell) && !self.sky.restricted(cell);
         if !open(from)
-            || !self.free(&Spot {
+            || !self.has_room(&Spot {
                 cell: from,
                 slot: depart,
             })
@@ -176,9 +176,9 @@ impl Occupancy {
                     continue;
                 };
                 // The cell it flies to, in this slot and when the next begins.
-                let crossing = next == at || self.free(&Spot { cell: next, slot });
+                let crossing = next == at || self.has_room(&Spot { cell: next, slot });
                 if !crossing
-                    || !self.free(&Spot {
+                    || !self.has_room(&Spot {
                         cell: next,
                         slot: slot + 1,
                     })
@@ -252,9 +252,11 @@ impl Fixture {
             {
                 env.setup_grant_storage_tokens(who, NATIVE as i64);
             }
-            let prices = env.get_current_cost_model().as_xdr();
-            terms.item_fee =
-                item_fee_needed(prices.base_data_item_cost, prices.bytestring_cost_per_byte);
+            let xdr_prices = env.get_current_cost_model().as_xdr();
+            terms.item_fee = item_fee_needed(
+                xdr_prices.base_data_item_cost,
+                xdr_prices.bytestring_cost_per_byte,
+            );
         }
         let prices = env.get_current_cost_model();
 

@@ -19,8 +19,8 @@ pub const MAX_HORIZON: u64 = 1_023;
 
 /// Gas to give `book`: about twice what the costliest booking takes in the RV32 guest, 10.2
 /// million for a plan of [`MAX_MOVES`] moves that changes cell in every slot, through rooms in
-/// use, with storage priced. Nearly all of it is reading stored rooms: one read each for a room that is new or being
-/// reset, two for one in use. See `tests/test_rv32.rs`.
+/// use, with storage priced. Nearly all of it is reading stored rooms: one read each for a room
+/// that is new or being reset, two for one in use. See `tests/test_rv32.rs`.
 pub const BOOK_GAS: u64 = 20_000_000;
 
 /// The most bytes an item the airspace stores can hold: a flight of [`MAX_MOVES`] moves, from the
@@ -136,8 +136,8 @@ pub enum AirspaceError {
     NotLanded = 13,
 }
 
-fn fault(fault: Fault) -> AirspaceError {
-    match fault {
+fn fault(why: Fault) -> AirspaceError {
+    match why {
         Fault::OffTheMap => AirspaceError::OffTheMap,
         Fault::Restricted => AirspaceError::Restricted,
     }
@@ -226,13 +226,14 @@ struct Room {
 /// Each spot's room is a `CapacityConstraint`, which the runtime keeps at or above zero across a
 /// whole block. A booking reads nothing that another booking writes: it only takes from rooms. So
 /// flights in different parts of the sky, or the same cells at different times, all land in one
-/// block, and when more flights race for a spot than it has room for, the runtime admits as many as
-/// fit and turns the rest away whole.
+/// block, and when more flights race for a spot than it has room for, the runtime admits as many
+/// as fit and turns the rest away whole.
 ///
-/// The rooms form a ring: each cell has `horizon + 1` of them, and a slot uses the one at its number
-/// modulo that. A booking that finds a room still set for an earlier slot resets it first. Every
-/// booking in the block that finds it so writes the same two values, and identical writes merge.
-/// So the sky never stores more than its cells times `horizon + 1` rooms, however long it runs.
+/// The rooms form a ring: each cell has `horizon + 1` of them, and a slot uses the one at its
+/// number modulo that. A booking that finds a room still set for an earlier slot resets it first.
+/// Every booking in the block that finds it so writes the same two values, and identical writes
+/// merge. So the sky never stores more than its cells times `horizon + 1` rooms, however long it
+/// runs.
 #[thruput_sdk::storage]
 pub struct Airspace {
     terms: Value<Terms>,
@@ -301,7 +302,7 @@ impl Airspace {
             Some(slot) if slot == i128::from(spot.slot) => {
                 (room.free.get_remaining_capacity() as u32, false)
             }
-            label => (terms.capacity, label.is_none()),
+            set_for => (terms.capacity, set_for.is_none()),
         }
     }
 
@@ -316,12 +317,12 @@ impl Airspace {
                 // stored state costs far more gas than a write, so only a room in use pays for it.
                 ensure(room.free.get_remaining_capacity() > 0, AirspaceError::Full);
             }
-            label => {
+            set_for => {
                 // The room is new, or still set for a slot that has passed: `book`'s window keeps
                 // any two slots it can write less than a ring apart. Every booking in this block
                 // that finds it so writes these same two values, and identical writes merge. It
                 // has room for `capacity`, at least 1.
-                if label.is_none() {
+                if set_for.is_none() {
                     stored = 2;
                 }
                 room.slot.set(spot.slot.into());
@@ -384,8 +385,8 @@ impl Airspace {
     /// this block began, and the runtime admits the booking only if every spot still has room
     /// with the rest of the block's bookings.
     ///
-    /// The caller pays `price` for each spot, in the currency, to the treasury. In native tokens, it
-    /// pays the item fee for the flight, for each room it is the first to use, and once more as
+    /// The caller pays `price` for each spot, in the currency, to the treasury. In native tokens,
+    /// it pays the item fee for the flight, for each room it is the first to use, and once more as
     /// the bounty for clearing the flight. Both on allowances. Give it [`BOOK_GAS`].
     pub fn book(&mut self, plan: Plan) -> FlightId {
         let terms = self.load();

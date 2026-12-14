@@ -204,8 +204,8 @@ impl Sky {
     /// segments, less than a cell apart on every axis. Each point is at a centre's coordinate on
     /// every axis but the one its segment runs along. Taking the second point's coordinate along
     /// the first segment's axis, and the first's along the second's, gives a centre on both
-    /// segments: a cell both flights hold. Two segments along one line, whose cells differ, have a cell
-    /// between them. See `tests/sky.rs`.
+    /// segments: a cell both flights hold. Two segments along one line, whose cells differ, have a
+    /// cell between them. See `tests/sky.rs`.
     pub fn held(&self, plan: &Plan) -> Result<Vec<Spot>, Fault> {
         let mut spots = Vec::with_capacity(2 * plan.moves.len() + 1);
         let mut hold = |cell: Cell, slot: u64| spots.push(Spot { cell, slot });
