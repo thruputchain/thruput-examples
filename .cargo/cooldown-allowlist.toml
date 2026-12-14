@@ -19,8 +19,6 @@ version = "1.53.3"
 crate = "serde_json"
 version = "1.0.157"
 
- Exemptions for first-party crates (`thruput` and `thruput-*`).
-
 # BEGIN first-party crates: written by habitrail from this workspace's
 # Cargo.lock. We publish them, so they skip the cooldown.
 [[allow.package]]
