@@ -305,8 +305,19 @@ npm run example:permit
 The spender draws 100 of the 250 tokens Alice approved. Replaying the permit
 fails with `AlreadyConsumed` and leaves 150 available. Alice then signs a
 revocation; after the spender submits it, another draw fails. Look for
-`"drawn":"100"` and `"revoked":true` in the output. Use `permitHash` and
-`revocationHash` to inspect the two wallet transactions.
+`"drawn":"100"` and `"revoked":true` in the output.
+
+### Transfer without an allowance
+
+Alice signs a fresh permit for 100 tokens. This time the named spender passes
+the grant to `transferFromSigned` instead of `increaseAllowanceSigned`.
+Only that spender can make the direct transfer. The spender chooses the
+receiver and can send up to the signed amount in one call. Any unused part
+of the grant expires with the call.
+
+The example sends the 100 tokens to the spender and checks that the allowance
+is still zero. Look for `"transferred":"100"`. Use `permitHash`, `revocationHash`,
+and `transferHash` to inspect the three wallet transactions.
 
 ## Supporting code
 

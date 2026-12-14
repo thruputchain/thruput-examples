@@ -128,10 +128,14 @@ try {
   const permit = await run("permit");
   assert.equal(permit.drawn, "100");
   assert.equal(permit.revoked, true);
-  assert.notDeepEqual(
-    hashFromBase58(permit.permitHash),
-    hashFromBase58(permit.revocationHash),
-  );
+  assert.equal(permit.transferred, "100");
+  const hashes = [
+    permit.permitHash,
+    permit.revocationHash,
+    permit.transferHash,
+  ];
+  for (const hash of hashes) hashFromBase58(hash);
+  assert.equal(new Set(hashes).size, 3);
   assert.match(
     await run("view-native-token-balance", { THRUPUT_ADDRESS: "" }, 1),
     /Set THRUPUT_ADDRESS/,

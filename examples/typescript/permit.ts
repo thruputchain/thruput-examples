@@ -46,6 +46,7 @@ const wait = { timeoutMs: 60_000 };
 const minted = 1_000n;
 const granted = 250n;
 const drawn = 100n;
+const directAmount = 100n;
 
 const client = await createLocalClient();
 // Alice owns the tokens. Her key only signs off chain; she sends no transaction.
@@ -114,6 +115,22 @@ const signRequest = async (body: permit_wallet.v0_1.WalletRequest) => {
     body,
   });
 };
+const signPermit = (amount: bigint) =>
+  signRequest({
+    case: "Permit",
+    value: [{ token, spender: spender.account.address, amount }],
+  });
+const spenderBalance = async (minStateBlockHeight: bigint) => {
+  const view = await waitForView(() =>
+    ERC20.v0_1.getBalanceOf.view({
+      client,
+      address: token,
+      args: { addr: spender.account.address },
+      minStateBlockHeight,
+    }),
+  );
+  return view.value;
+};
 const allowance = async (minStateBlockHeight: bigint) => {
   const view = await waitForView(() =>
     ERC20.v0_1.allowance.view({
@@ -139,10 +156,7 @@ const draw = (amount: bigint) =>
   );
 
 // The permit: the spender may draw `granted` tokens.
-const permit = await signRequest({
-  case: "Permit",
-  value: [{ token, spender: spender.account.address, amount: granted }],
-});
+const permit = await signPermit(granted);
 
 // One transaction from the spender's wallet. The first call checks Alice's
 // signature and returns a grant token. returnedToken passes that token to the
@@ -167,15 +181,8 @@ console.error(`Permit transaction: ${toBase58(permitHash)}`);
 
 // Draw part of the allowance, as any spender would.
 const { receipt } = await draw(drawn);
-const balance = await waitForView(() =>
-  ERC20.v0_1.getBalanceOf.view({
-    client,
-    address: token,
-    args: { addr: spender.account.address },
-    minStateBlockHeight: receipt.blockHeight,
-  }),
-);
-assert.equal(balance.value, drawn, "The spender drew part of the allowance");
+const balance = await spenderBalance(receipt.blockHeight);
+assert.equal(balance, drawn, "The spender drew part of the allowance");
 const remaining = await allowance(receipt.blockHeight);
 assert.equal(remaining, granted - drawn, "The draw reduced the allowance");
 
@@ -230,6 +237,35 @@ assert.ok(
   "The token refused a draw above the remaining allowance",
 );
 
+// A fresh permit can pay the spender directly. Only the named spender can
+// call transferFromSigned. It consumes the grant without writing an allowance.
+const payment = SignedOp.v0_2.executeSignedOp.call({
+  address: aliceWallet,
+  gasLimit: callGas,
+  args: await signPermit(directAmount),
+});
+const transfer = ERC20Permit.v0_1.transferFromSigned.call({
+  address: token,
+  gasLimit: callGas,
+  args: {
+    grant: returnedToken(payment).as("PermitGrant"),
+    receiver: spender.account.address,
+    amount: directAmount,
+  },
+});
+const paid = await spender.executeCallsAndWait(
+  { calls: [payment, transfer], gasLimit: walletGas },
+  wait,
+);
+console.error(`Direct transfer transaction: ${toBase58(paid.transactionHash)}`);
+const received = (await spenderBalance(paid.receipt.blockHeight)) - balance;
+assert.equal(received, directAmount, "The spender received the direct payment");
+assert.equal(
+  await allowance(paid.receipt.blockHeight),
+  0n,
+  "The direct payment left no allowance",
+);
+
 console.log(
   JSON.stringify({
     token: toBase58(token),
@@ -237,8 +273,10 @@ console.log(
     spender: toBase58(spender.account.address),
     permitHash: toBase58(permitHash),
     revocationHash: toBase58(revoked.transactionHash),
-    drawn: balance.value.toString(),
+    transferHash: toBase58(paid.transactionHash),
+    drawn: balance.toString(),
     revoked: true,
+    transferred: received.toString(),
   }),
 );
 
