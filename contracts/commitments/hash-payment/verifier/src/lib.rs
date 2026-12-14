@@ -1,6 +1,7 @@
 use triton_vm::prelude::*;
-const LIMIT: usize = 1 << 20;
-static mut INPUT: [u8; LIMIT] = [0; LIMIT];
+mod input;
+use input::MAX_CALLDATA;
+static mut INPUT: [u8; MAX_CALLDATA] = [0; MAX_CALLDATA];
 #[unsafe(no_mangle)]
 pub extern "C" fn proof_ptr() -> *mut u8 {
     (&raw mut INPUT).cast()
@@ -23,7 +24,7 @@ fn words(bytes: &[u8]) -> Option<Vec<BFieldElement>> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn verify_payment(n: u32, context: *const u8, digests: *const u8) -> u32 {
     let n = n as usize;
-    if n > LIMIT {
+    if n > MAX_CALLDATA {
         return 0;
     }
     let Some(proof) = words(unsafe { core::slice::from_raw_parts(proof_ptr(), n) }) else {

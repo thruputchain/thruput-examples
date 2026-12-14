@@ -8,8 +8,13 @@ out=$(cd "$1" && pwd)
 export RUSTUP_TOOLCHAIN=nightly-2026-07-01
 llvm=${LLVM_BIN:-$(dirname "$(command -v llc)")}
 # Check the compiler tools before building the Rust dependencies.
-"$llvm/llc" --version >/dev/null
-"$llvm/opt" --version >/dev/null
+for tool in llc opt; do
+    version=$("$llvm/$tool" --version)
+    if [[ $version != *"LLVM version 23."* ]]; then
+        echo "Expected LLVM 23 for $tool. Set LLVM_BIN to its bin directory." >&2
+        exit 1
+    fi
+done
 
 mkdir -p "$out/verifier" "$out/guest/.cargo"
 cp -R "$src/verifier/." "$out/verifier/"
@@ -48,6 +53,8 @@ region = 'DATA (rw) : ORIGIN = 0, LENGTH = 1M'
 assert script.count(region) == 1
 Path('guest.ld').write_text(script.replace(region, region.replace('1M', '4608K')))
 config = Path('.cargo/config.toml')
-config.write_text(config.read_text().replace('-Tthruput-rv32.ld', '-T' + str(Path('guest.ld').resolve())))
+flags = config.read_text()
+assert flags.count('-Tthruput-rv32.ld') == 1, "expected the SDK linker script in .cargo/config.toml"
+config.write_text(flags.replace('-Tthruput-rv32.ld', '-T' + str(Path('guest.ld').resolve())))
 PYTHON
 CARGO_TARGET_DIR="$out/guest-build" thruput build --stack-size 128K -p hash-payment-contract

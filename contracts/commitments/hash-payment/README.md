@@ -17,21 +17,21 @@ The test supplies the invoice amounts and simulates private delivery in one proc
 
 This lesson runs in the local SDK executor with larger code, memory and calldata limits. See [what fits today](#what-fits-today) for the measurements.
 
-Use Thruput CLI 0.49.0, SDK 0.67.0, Rust nightly-2026-07-01 with the `wasm32-unknown-unknown` and `riscv32im-unknown-none-elf` targets, and LLVM 23.1.6. Set `LLVM_BIN` to the directory containing `opt` and `llc` if they are outside your PATH. The SDK downloads its native test library (test-ffi 0.45.1) on the first build. For an offline installation set `HOGD_FFI_LIB_DIR` to the directory containing the library and `bindings.rs`. On macOS add that directory to `DYLD_LIBRARY_PATH`.
+Use Thruput CLI 0.49.0, SDK 0.67.0, Rust nightly-2026-07-01 with the `wasm32-unknown-unknown` and `riscv32im-unknown-none-elf` targets, and LLVM 23.1.6. The build also uses Python 3 and `patch`. Set `LLVM_BIN` to the directory containing `opt` and `llc` if they are outside your PATH. The SDK downloads its native test library (test-ffi 0.45.1) on the first build. For an offline installation set `HOGD_FFI_LIB_DIR` to the directory containing the library and `bindings.rs`. On macOS add that directory to `DYLD_LIBRARY_PATH`.
 
 Run these commands from this directory. The build compiles the upstream verifier to LLVM IR and emits RV32 instructions. The verifier build takes several minutes.
 
 ```sh
-rustup target add --toolchain nightly-2026-07-01 wasm32-unknown-unknown
+rustup target add --toolchain nightly-2026-07-01 wasm32-unknown-unknown riscv32im-unknown-none-elf
 out=$(mktemp -d)
 ./build.sh "$out"
 HASH_PAYMENT_ARTIFACT="$out/guest-build/thruput/hash_payment_contract.rv32a" \
   cargo test --release --locked --lib --test payment -- --nocapture
 ```
 
-The [signed payment test](tests/payment.rs) first swaps two recipients. The contract rejects the changed statement, accepts the original payment, then rejects a second spend of the same input. Each supplier checks its note and the shop confirms its change.
+The [signed payment test](tests/payment.rs) first tries a different signer, swaps two recipients and changes one word of the proof in separate transactions. The contract rejects all three attempts, accepts the original payment, then rejects a second spend of the same input. Each supplier checks its note and the shop confirms its change.
 
-In one run the proof was 643,112 bytes. The payment call carried 643,480 bytes, and the signed wallet transaction was 643,768 bytes. Wallet execution used 773,981,123 gas, including 766,016,169 for the verifier. Your numbers will vary because each proof uses fresh randomness.
+In one run the proof was 638,712 bytes. The payment call carried 639,080 bytes, and the signed wallet transaction was 639,368 bytes. Wallet execution used 767,127,784 gas, including 759,215,687 for the verifier. Your numbers will vary because each proof uses fresh randomness.
 
 ## Try a different split
 
@@ -45,8 +45,8 @@ Rerun the test with the same artifact. The contract accepts the proof because th
 
 ## What fits today
 
-A direct payment carries roughly 645 kB of proof data. The default 64 KiB calldata limit cannot carry it in one call. The teaching artifact also has about 333 kB of RV32 code, above the default 262,144-byte code limit. The local SDK test allows 1 MiB of calldata and 336 KiB of code. The guest reserves 128 KiB for its stack within 4.5 MiB of memory. The reported gas covers wallet dispatch and contract execution. Signature verification time and block production are outside that measurement.
+A direct payment carries about 640 kB of proof data. The default 64 KiB calldata limit cannot carry it in one call. The teaching artifact also has about 333 kB of RV32 code, above the default 262,144-byte code limit. The local SDK test allows 1 MiB of calldata and 336 KiB of code. The guest reserves 128 KiB for its stack within 4.5 MiB of memory. The reported gas covers wallet dispatch and contract execution. Signature verification time and block production are outside that measurement.
 
 In a separate SDK experiment, we added upload and finish calls to the contract and compared both delivery paths on that build. The shop uploaded the proof in chunks. Only the final call verified it and spent the note. In a paired run, the direct signed payment was 643,088 bytes. Staging took 13 signed transactions, at most 61,760 bytes each, and used 3.3% more execution gas. Staging fits the 64 KiB call limit. The verifier still needs larger code and memory limits.
 
-*Implementation detail.* The verifier pins a 40-byte program digest. Its larger footprint comes from compiling the general Triton STARK verifier into the contract. The build specializes the Tip5 squaring arithmetic for RV32 and emits machine code from upstream LLVM IR. This build and its RV32 adaptation have not had a cryptographic audit.
+*Implementation detail.* The guest uses the pinned SDK’s low-level entrypoints to read the proof directly into the verifier’s buffer. The verifier pins a 40-byte program digest. Its larger footprint comes from compiling the general Triton STARK verifier into the contract. The build specializes the Tip5 squaring arithmetic for RV32 and emits machine code from upstream LLVM IR. This build and its RV32 adaptation have not had a cryptographic audit.

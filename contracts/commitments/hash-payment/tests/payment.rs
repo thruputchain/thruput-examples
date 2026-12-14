@@ -58,14 +58,19 @@ fn shop_pays_four_invoices() {
     calldata.extend(commitments.into_iter().flatten());
     calldata.extend_from_slice(&proof);
 
+    // A supplier can see the public proof, but only the shop can spend its note.
+    chain.call(&suppliers[0], PAY, &calldata).assert_abort(3); // WrongOwner
+
     // Redirect two invoices, keeping the proof, note openings and signer unchanged.
     let mut redirected = calldata.clone();
     redirected[..64].rotate_left(32);
-    let rejected = chain.call(&shop, PAY, &redirected);
-    let InvocationFrameOutput::Abort { abort_buffer } = rejected.outcome else {
-        panic!("the contract accepted different recipients");
-    };
-    assert_eq!(abort_buffer.as_slice(), &[6]); // guest Error::InvalidProof
+    chain.call(&shop, PAY, &redirected).assert_abort(6); // InvalidProof
+
+    // Keep the statement intact and change the final proof word.
+    let mut corrupted = calldata.clone();
+    let last_word = corrupted.len() - 8;
+    corrupted[last_word] ^= 1;
+    chain.call(&shop, PAY, &corrupted).assert_abort(6);
 
     let payment = chain.call(&shop, PAY, &calldata);
     let result = payment.returned();
@@ -82,11 +87,7 @@ fn shop_pays_four_invoices() {
     );
 
     // A new signed transaction with the same proof reaches the contract. The input is spent.
-    let replay = chain.call(&shop, PAY, &calldata);
-    let InvocationFrameOutput::Abort { abort_buffer } = replay.outcome else {
-        panic!("the contract accepted a second spend");
-    };
-    assert_eq!(abort_buffer.as_slice(), &[4]); // guest Error::Spent
+    chain.call(&shop, PAY, &calldata).assert_abort(4); // Spent
     chain.check_note(&shop, &commitments[0], SPENT);
     for (i, supplier) in suppliers.iter().enumerate() {
         // Each supplier gets its opening privately, looks up the public commitment and checks its invoice.
@@ -122,6 +123,13 @@ struct Receipt {
     signed_bytes: usize,
 }
 impl Receipt {
+    fn assert_abort(&self, reason: u8) {
+        let InvocationFrameOutput::Abort { abort_buffer } = &self.outcome else {
+            panic!("expected the contract to reject the payment");
+        };
+        assert_eq!(abort_buffer.as_slice(), &[reason]);
+    }
+
     fn returned(&self) -> Vec<u8> {
         let InvocationFrameOutput::Return { return_buffer } = &self.outcome else {
             panic!("wallet call failed: {:?}", self.outcome);

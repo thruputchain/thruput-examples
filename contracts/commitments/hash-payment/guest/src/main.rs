@@ -9,7 +9,9 @@ use thruput_sdk::{
 
 type Digest = [u8; 40];
 const GENESIS: &Digest = include_bytes!("genesis.bin");
-const MAX_CALLDATA: usize = 1 << 20;
+#[path = "../../verifier/src/input.rs"]
+mod input;
+use input::MAX_CALLDATA;
 
 unsafe extern "C" {
     fn proof_ptr() -> *mut u8;
@@ -132,7 +134,7 @@ const _: () = assert!(HEADER == 368 && align_of::<Header>() == 1);
 
 extern "C" fn pay() {
     let len = get_calldata_len() as usize;
-    if len > MAX_CALLDATA {
+    if !(HEADER + 8..=MAX_CALLDATA).contains(&len) || !(len - HEADER).is_multiple_of(8) {
         reject(Error::BadCalldata);
     }
     let buffer = unsafe { proof_ptr() };
@@ -141,11 +143,7 @@ extern "C" fn pay() {
 }
 
 // This invocation's proof buffer contains exactly len bytes of header and proof.
-
 fn settle_payment(len: usize) -> [u8; 9] {
-    if !(HEADER + 8..=MAX_CALLDATA).contains(&len) || !(len - HEADER).is_multiple_of(8) {
-        reject(Error::BadCalldata);
-    }
     let header = unsafe { proof_ptr().cast::<Header>().read() };
     let keys = header.notes.each_ref().map(note_key);
     let payer = get_caller();
