@@ -259,18 +259,23 @@ impl Fixture {
         let prices = env.get_current_cost_model();
 
         let mut codes = Vec::new();
-        let (code_hash, token_hash) = match code {
+        // The sky's code, and the bytes a deployment of it pays for: none for the native mock.
+        let (code_hash, token_hash, code_bytes) = match code {
             Code::Native => {
                 let code = register_mock_contract(&env);
                 let token = erc20::register_mock_contract(&env);
-                let hashes = (*code.as_hash(), *token.as_hash());
+                let hashes = (*code.as_hash(), *token.as_hash(), None);
                 codes.extend([code, token]);
                 hashes
             }
-            Code::Rv32 => (
-                env.setup_create_contract(&load_rv32_contract(artifact("airspace.rv32a"))),
-                env.setup_create_contract(&load_rv32_contract(artifact("erc20.rv32a"))),
-            ),
+            Code::Rv32 => {
+                let sky = artifact("airspace.rv32a");
+                (
+                    env.setup_create_contract(&load_rv32_contract(&sky)),
+                    env.setup_create_contract(&load_rv32_contract(artifact("erc20.rv32a"))),
+                    Some(std::fs::metadata(&sky).unwrap().len() as usize),
+                )
+            }
         };
         let native = ERC20Client::new(&ADDRESS_NATIVE_TOKEN);
 
@@ -302,10 +307,12 @@ impl Fixture {
             tx.call(&founder).run(AssertUnwindSafe(|| {
                 airspace = deploy_contract(&sha256_static!("airspace"), &code_hash);
                 if storage == Storage::Priced {
-                    // For the sky's terms, and a little over: bookings pay for what they store.
+                    // For the sky's terms, and a little over: bookings pay for what they store. An
+                    // instance of the RV32 artifact pays for its code too, from its own tokens.
                     let terms = encode_xdr(&started).unwrap().len();
                     let cost = prices.bytestring_cost(terms);
-                    native.transfer(&airspace, cost + cost / 10);
+                    let code = code_bytes.map_or(0, |bytes| prices.contract_deployment_cost(bytes));
+                    native.transfer(&airspace, cost + cost / 10 + code);
                 }
                 AirspaceClient::new(&airspace).initialize(started);
             }))

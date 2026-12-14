@@ -17,9 +17,9 @@ pub const MAX_CAPACITY: u32 = 16;
 /// slots, so this also bounds the rooms a sky can have: `horizon + 1` for each cell.
 pub const MAX_HORIZON: u64 = 1_023;
 
-/// Gas to give `book`: about twice what the costliest booking takes in the RV32 guest, 10.1
+/// Gas to give `book`: about twice what the costliest booking takes in the RV32 guest, 10.2
 /// million for a plan of [`MAX_MOVES`] moves that changes cell in every slot, through rooms in
-/// use. Nearly all of it is reading stored rooms: one read each for a room that is new or being
+/// use, with storage priced. Nearly all of it is reading stored rooms: one read each for a room that is new or being
 /// reset, two for one in use. See `tests/test_rv32.rs`.
 pub const BOOK_GAS: u64 = 20_000_000;
 

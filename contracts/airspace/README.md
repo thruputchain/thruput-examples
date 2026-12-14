@@ -82,17 +82,19 @@ thruput test -p airspace
 ```
 
 It runs, in the RV32 guest, on the largest sky (64 × 64 cells, 8 layers) with a
-plan of 64 moves that changes cell in every slot, the most spots a plan holds:
+plan of 64 moves that changes cell in every slot, the most spots a plan holds.
+Storage is priced, so the costs include charging the item fees and paying the
+bounty:
 
 | Run | Gas |
 | --- | ---: |
-| Book the 64-move plan, through rooms nobody has used | 5.35M |
-| Book it again, through rooms in use | 10.1M |
-| Book it a ring later, resetting every room | 5.36M |
+| Book the 64-move plan, through rooms nobody has used | 5.43M |
+| Book it again, through rooms in use | 10.2M |
+| Book it a ring later, resetting every room | 5.44M |
 | Quote it | 5.09M |
 | Cancel it | 0.35M |
-| Book a plan of one move | 0.29M |
-| Clear a landed flight | 0.09M |
+| Book a plan of one move | 0.36M |
+| Clear a landed flight, paying its bounty | 0.13M |
 
 Nearly all of a booking is reading stored rooms: about 39 thousand gas a read,
 where a write costs a few thousand. A room that is new, or set for a slot that

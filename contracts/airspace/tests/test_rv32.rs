@@ -49,15 +49,17 @@ fn cost(f: &Fixture, caller: &str, call: impl FnOnce(AirspaceClient)) -> Cost {
 #[test]
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn what_booking_costs() {
-    // The largest sky, booked as far ahead as a sky allows, with room for two.
+    // The largest sky, booked as far ahead as a sky allows, with room for two. Storage is priced,
+    // so bookings charge item fees, and clearing pays a bounty: the costs include those calls.
     let mut largest = terms(sky(MAX_SIDE, MAX_SIDE, MAX_LAYERS), 2);
     largest.horizon = MAX_HORIZON;
     let f = Fixture::with(
-        Storage::Free,
+        Storage::Priced,
         Code::Rv32,
         largest,
         &["alice", "bob", "carol"],
     );
+    assert!(f.terms.item_fee > 0);
     let ring = f.terms.horizon + 1;
     let depart = f.now() + 2;
 
