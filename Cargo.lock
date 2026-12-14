@@ -28,6 +28,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "airspace"
+version = "0.1.0"
+dependencies = [
+ "airspace",
+ "erc20",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
