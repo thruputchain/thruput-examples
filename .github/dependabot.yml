@@ -4,7 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # Keep in sync with /cooldown.toml.
     cooldown:
       default-days: 8
       exclude:
