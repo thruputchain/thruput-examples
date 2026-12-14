@@ -200,7 +200,8 @@ jobs:
         run: |
           rustup show
           rustup target add wasm32-unknown-unknown
-          brew install llvm@23
+          # LLVM post-install fails on this runner. We only need opt and llc.
+          brew install --skip-post-install llvm@23
           cargo install --version 0.49.0 --locked thruput
       - name: Build the RV32 verifier and test the signed payment
         working-directory: contracts/commitments/hash-payment
