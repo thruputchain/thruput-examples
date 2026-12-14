@@ -1,0 +1,31 @@
+[package]
+name = "airspace"
+version = "0.1.0"
+description = "Drone flight plans on a grid of sky, each cell a capacity the runtime keeps across a block, so flights in different parts of the sky never wait for each other"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "airspace"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+
+[dev-dependencies]
+airspace = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
