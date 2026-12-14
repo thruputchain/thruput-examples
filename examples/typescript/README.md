@@ -9,7 +9,10 @@ the packages installed by this repository.
 
 ## Setup
 
-Follow [Setup](../../README.md#setup) for the CLI. Run everything here from the repository root.
+Follow [Setup](../../README.md#setup) for the CLI. Counter needs CLI 0.49.0
+or newer. Permit needs 0.49.1 or newer for its generic request type.
+Run `npm run examples:generate` without arguments to build both examples.
+Run everything here from the repository root.
 For the [hosted firehose consumer](#8-consume-the-hosted-firehose), only the
 repo npm install is needed; skip the CLI and local-node setup below.
 
@@ -139,12 +142,12 @@ change either: only the signer that creates the account differs.
 Source: [deploy-counter.ts](deploy-counter.ts).
 
 ```sh
-npm run examples:generate
+npm run examples:generate -- counter
 npm run example:deploy-counter
 ```
 
 The generator uses `thruput` on `PATH`; set `THRUPUT_CLI` to a full executable
-path if needed. `examples:generate` builds the repo's Counter and generates
+path if needed. The `counter` target builds Counter and generates
 `generated/counter.ts` from its spec. The artifact is
 `target/thruput/counter.rv32a`. Rebuild both together after contract changes;
 do not edit the generated file by hand.
@@ -262,14 +265,68 @@ broadcast, and verifies the recipient balance. Keep the evidence file. If the
 request times out, inspect its original hash instead of running the script again.
 Never use a production key for this lesson.
 
+## 10. Approve a spend with a signed permit
+
+In [permit.ts](permit.ts), Alice signs a permit off chain with her wallet's
+generated `signedOperation.sign` helper. Anyone can submit the permit, but
+Alice's signature fixes the spender, token, and amount. In this example,
+the spender's wallet makes two calls in one transaction:
+
+```ts
+const issue = SignedOp.v0_2.executeSignedOp.call({
+  address: aliceWallet,
+  gasLimit: callGas,
+  args: permit,
+});
+const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
+  address: token,
+  gasLimit: callGas,
+  args: { grant: returnedToken(issue).as("PermitGrant") },
+});
+await spender.executeCallsAndWait(
+  { calls: [issue, allow], gasLimit: walletGas },
+  wait,
+);
+```
+
+The first call checks Alice's signature. `returnedToken(issue)` tells the wallet
+to pass the resulting grant to the second call in this batch. The grant is
+single-use. The allowance it creates persists until spent or revoked.
+The [Rust relayer](../../contracts/permit/relayer/README.md) makes the same calls
+from a contract.
+
+With a local node running:
+
+```sh
+npm run examples:generate -- permit
+npm run example:permit
+```
+
+The spender draws 100 of the 250 tokens Alice approved. Replaying the permit
+fails with `AlreadyConsumed` and leaves 150 available. Alice then signs a
+revocation; after the spender submits it, another draw fails. Look for
+`"drawn":"100"` and `"revoked":true` in the output.
+
+### Transfer without an allowance
+
+Alice signs a fresh permit for 100 tokens. This time the named spender passes
+the grant to `transferFromSigned` instead of `increaseAllowanceSigned`.
+Only that spender can make the direct transfer. The spender chooses the
+receiver and can send up to the signed amount in one call. Any unused part
+of the grant expires with the call.
+
+The example sends the 100 tokens to the spender and checks that the allowance
+is still zero. Look for `"transferred":"100"`. Use `permitHash`, `revocationHash`,
+and `transferHash` to inspect the three wallet transactions.
+
 ## Supporting code
 
 - `local-client.ts` shares endpoint selection and localnet client creation.
 - `wait-for-view.ts` handles the gap between a committed receipt and an available
   read snapshot. Calls specify `minStateBlockHeight`; only `StateHeightUnavailable` is
   retried, for at most 15 seconds. It never retries signing or submission.
-- `generate.sh` builds the artifact and matching binding.
-- `generated/counter.ts` is generated, not a hand-written teaching example.
+- `generate.sh` builds the artifacts and matching bindings.
+- `generated/` holds generated bindings, not hand-written teaching examples.
 
 Scripts exit nonzero on errors.
 
@@ -289,9 +346,9 @@ Where each example gets the hash:
   This is the pattern to copy.
 - `batch-counter.ts` prints the hash it submitted, before it waits for the
   receipt.
-- `deploy-counter.ts`, `transfer-native-token.ts`, and `pq-account.ts` use
-  `executeAndWait` or `deployContractAndWait`, which print a hash only after
-  the receipt arrives. On a timeout these calls throw a `ThruputError` whose
+- `deploy-counter.ts`, `transfer-native-token.ts`, `pq-account.ts`, and
+  `permit.ts` use wallet methods that wait for a receipt. On a timeout
+  these calls throw a `ThruputError` whose
   `transaction.hash` is the hash to look up, and `transaction.outcome` is
   `unknown`. Print it with `toBase58(error.transaction.hash)`.
 - The wallet apps (Voting, Airdrop, Launchpad, and Swap) save the hash in the

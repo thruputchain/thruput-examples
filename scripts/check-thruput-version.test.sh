@@ -68,4 +68,18 @@ for version in \
   [[ "$output" == "Thruput CLI 0.49.0 or newer is required; found $version." ]]
 done
 
+# Generic TypeScript bindings need a newer generator than the app bindings.
+version='thruput 0.49.1 (commit e68283df)'
+if ! bash "$check" "$version" 0.49.1; then
+  printf 'Expected acceptance: %s\n' "$version" >&2
+  exit 1
+fi
+for version in 'thruput 0.49.0' 'thruput 0.49.1-rc.1'; do
+  if output="$(bash "$check" "$version" 0.49.1 2>&1)"; then
+    printf 'Expected rejection: %s\n' "$version" >&2
+    exit 1
+  fi
+  [[ "$output" == "Thruput CLI 0.49.1 or newer is required; found $version." ]]
+done
+
 printf 'Thruput CLI version checks passed.\n'
