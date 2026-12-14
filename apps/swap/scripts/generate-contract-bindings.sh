@@ -10,14 +10,14 @@ cli_version="$("$thruput_cli" --version)"
 bash "$repo_root/scripts/check-thruput-version.sh" "$cli_version"
 (
   cd "$repo_root"
-  "$thruput_cli" build -p erc20 -- --locked -F metadata
+  "$thruput_cli" build -p token -- --locked -F metadata
   "$thruput_cli" build -p swap-factory -- --locked
   "$thruput_cli" build -p swap-router -- --locked
   "$thruput_cli" build -p swap-handler -- --locked
   "$thruput_cli" build -p swap-driver -- --locked
 
-  "$thruput_cli" codegen ts target/thruput/erc20.spec.xdr \
-    -o apps/swap/src/contracts/generated/erc20.ts
+  "$thruput_cli" codegen ts target/thruput/token.spec.xdr \
+    -o apps/swap/src/contracts/generated/token.ts
   "$thruput_cli" codegen ts target/thruput/swap_factory.spec.xdr \
     -o apps/swap/src/contracts/generated/swap-factory.ts
   "$thruput_cli" codegen ts target/thruput/swap_handler.spec.xdr \

@@ -44,19 +44,33 @@ export namespace permit_wallet {
       | {
           case: "Permit";
           value: readonly [
-            __gh_codegen.thruput_erc20_permit_if$v0_1$PermitRequest,
+            __gh_codegen.thruput_token_permit_if$v0_1$PermitRequest,
           ];
         }
       | {
           case: "DeleteAllowance";
           value: readonly [
-            __gh_codegen.thruput_erc20_permit_if$v0_1$DeleteAllowanceRequest,
+            __gh_codegen.thruput_token_permit_if$v0_1$DeleteAllowanceRequest,
           ];
         };
   }
 }
 
-export namespace thruput_erc20_permit_if {
+export namespace thruput_signed_op_if {
+  export namespace v0_1 {
+    export interface Operation<T> {
+      block_expiry_height: bigint;
+      nonce: bigint;
+      body: T;
+    }
+
+    export namespace error {
+      export type SignedOpError = 1n | 2n | 3n | 4n | 5n;
+    }
+  }
+}
+
+export namespace thruput_token_permit_if {
   export namespace v0_1 {
     export interface DeleteAllowanceGrant {
       spender: __gh_protocol.ContractAddress;
@@ -76,20 +90,6 @@ export namespace thruput_erc20_permit_if {
       token: __gh_protocol.ContractAddress;
       spender: __gh_protocol.ContractAddress;
       amount: bigint;
-    }
-  }
-}
-
-export namespace thruput_signed_op_if {
-  export namespace v0_1 {
-    export interface Operation<T> {
-      block_expiry_height: bigint;
-      nonce: bigint;
-      body: T;
-    }
-
-    export namespace error {
-      export type SignedOpError = 1n | 2n | 3n | 4n | 5n;
     }
   }
 }
@@ -135,8 +135,8 @@ export namespace SignedOp {
     }
     export type ExecuteSignedOpResult = __gh_client_contract.SignedToken<
       __gh_client_contract.AnyOf<{
-        DeleteAllowanceGrant: __gh_codegen.thruput_erc20_permit_if$v0_1$DeleteAllowanceGrant;
-        PermitGrant: __gh_codegen.thruput_erc20_permit_if$v0_1$PermitGrant;
+        DeleteAllowanceGrant: __gh_codegen.thruput_token_permit_if$v0_1$DeleteAllowanceGrant;
+        PermitGrant: __gh_codegen.thruput_token_permit_if$v0_1$PermitGrant;
       }>
     >;
 
@@ -313,9 +313,9 @@ export const spec: __gh_client_contract.ContractSpec = {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
                     name: {
-                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      crate_name: __gh_s("thruput-token-permit-if"),
                       major: __gh_s("0.1"),
-                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      module_path: __gh_s("thruput_token_permit_if"),
                       declared: __gh_s("DeleteAllowanceGrant"),
                     },
                     args: [],
@@ -325,9 +325,9 @@ export const spec: __gh_client_contract.ContractSpec = {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
                     name: {
-                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      crate_name: __gh_s("thruput-token-permit-if"),
                       major: __gh_s("0.1"),
-                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      module_path: __gh_s("thruput_token_permit_if"),
                       declared: __gh_s("PermitGrant"),
                     },
                     args: [],
@@ -378,9 +378,9 @@ export const spec: __gh_client_contract.ContractSpec = {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
                     name: {
-                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      crate_name: __gh_s("thruput-token-permit-if"),
                       major: __gh_s("0.1"),
-                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      module_path: __gh_s("thruput_token_permit_if"),
                       declared: __gh_s("PermitRequest"),
                     },
                     args: [],
@@ -399,9 +399,9 @@ export const spec: __gh_client_contract.ContractSpec = {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
                     name: {
-                      crate_name: __gh_s("thruput-erc20-permit-if"),
+                      crate_name: __gh_s("thruput-token-permit-if"),
                       major: __gh_s("0.1"),
-                      module_path: __gh_s("thruput_erc20_permit_if"),
+                      module_path: __gh_s("thruput_token_permit_if"),
                       declared: __gh_s("DeleteAllowanceRequest"),
                     },
                     args: [],
@@ -409,94 +409,6 @@ export const spec: __gh_client_contract.ContractSpec = {
                 },
               ],
             },
-          },
-        ],
-      },
-    },
-    {
-      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
-      struct_def: {
-        name: {
-          crate_name: __gh_s("thruput-erc20-permit-if"),
-          major: __gh_s("0.1"),
-          module_path: __gh_s("thruput_erc20_permit_if"),
-          declared: __gh_s("DeleteAllowanceGrant"),
-        },
-        type_params: [],
-        fields: [
-          {
-            name: __gh_s("spender"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
-          },
-        ],
-      },
-    },
-    {
-      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
-      struct_def: {
-        name: {
-          crate_name: __gh_s("thruput-erc20-permit-if"),
-          major: __gh_s("0.1"),
-          module_path: __gh_s("thruput_erc20_permit_if"),
-          declared: __gh_s("DeleteAllowanceRequest"),
-        },
-        type_params: [],
-        fields: [
-          {
-            name: __gh_s("token"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
-          },
-          {
-            name: __gh_s("spender"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
-          },
-        ],
-      },
-    },
-    {
-      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
-      struct_def: {
-        name: {
-          crate_name: __gh_s("thruput-erc20-permit-if"),
-          major: __gh_s("0.1"),
-          module_path: __gh_s("thruput_erc20_permit_if"),
-          declared: __gh_s("PermitGrant"),
-        },
-        type_params: [],
-        fields: [
-          {
-            name: __gh_s("spender"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
-          },
-          {
-            name: __gh_s("amount"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.I128 },
-          },
-        ],
-      },
-    },
-    {
-      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
-      struct_def: {
-        name: {
-          crate_name: __gh_s("thruput-erc20-permit-if"),
-          major: __gh_s("0.1"),
-          module_path: __gh_s("thruput_erc20_permit_if"),
-          declared: __gh_s("PermitRequest"),
-        },
-        type_params: [],
-        fields: [
-          {
-            name: __gh_s("token"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
-          },
-          {
-            name: __gh_s("spender"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
-          },
-          {
-            name: __gh_s("amount"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.I128 },
           },
         ],
       },
@@ -548,6 +460,94 @@ export const spec: __gh_client_contract.ContractSpec = {
           { name: __gh_s("AlreadyConsumed"), value: 3n },
           { name: __gh_s("MalformedBody"), value: 4n },
           { name: __gh_s("NotYetExpired"), value: 5n },
+        ],
+      },
+    },
+    {
+      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
+      struct_def: {
+        name: {
+          crate_name: __gh_s("thruput-token-permit-if"),
+          major: __gh_s("0.1"),
+          module_path: __gh_s("thruput_token_permit_if"),
+          declared: __gh_s("DeleteAllowanceGrant"),
+        },
+        type_params: [],
+        fields: [
+          {
+            name: __gh_s("spender"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+        ],
+      },
+    },
+    {
+      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
+      struct_def: {
+        name: {
+          crate_name: __gh_s("thruput-token-permit-if"),
+          major: __gh_s("0.1"),
+          module_path: __gh_s("thruput_token_permit_if"),
+          declared: __gh_s("DeleteAllowanceRequest"),
+        },
+        type_params: [],
+        fields: [
+          {
+            name: __gh_s("token"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+          {
+            name: __gh_s("spender"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+        ],
+      },
+    },
+    {
+      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
+      struct_def: {
+        name: {
+          crate_name: __gh_s("thruput-token-permit-if"),
+          major: __gh_s("0.1"),
+          module_path: __gh_s("thruput_token_permit_if"),
+          declared: __gh_s("PermitGrant"),
+        },
+        type_params: [],
+        fields: [
+          {
+            name: __gh_s("spender"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+          {
+            name: __gh_s("amount"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.I128 },
+          },
+        ],
+      },
+    },
+    {
+      v: __gh_contract_spec.ContractTypeDefKind.TypeDefStruct,
+      struct_def: {
+        name: {
+          crate_name: __gh_s("thruput-token-permit-if"),
+          major: __gh_s("0.1"),
+          module_path: __gh_s("thruput_token_permit_if"),
+          declared: __gh_s("PermitRequest"),
+        },
+        type_params: [],
+        fields: [
+          {
+            name: __gh_s("token"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+          {
+            name: __gh_s("spender"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.Address },
+          },
+          {
+            name: __gh_s("amount"),
+            ty: { v: __gh_contract_spec.ContractTypeKind.I128 },
+          },
         ],
       },
     },
@@ -753,16 +753,16 @@ export namespace __gh_codegen {
   export type permit_wallet$v0_1$WalletError = permit_wallet.v0_1.WalletError;
   export type permit_wallet$v0_1$WalletRequest =
     permit_wallet.v0_1.WalletRequest;
-  export type thruput_erc20_permit_if$v0_1$DeleteAllowanceGrant =
-    thruput_erc20_permit_if.v0_1.DeleteAllowanceGrant;
-  export type thruput_erc20_permit_if$v0_1$DeleteAllowanceRequest =
-    thruput_erc20_permit_if.v0_1.DeleteAllowanceRequest;
-  export type thruput_erc20_permit_if$v0_1$PermitGrant =
-    thruput_erc20_permit_if.v0_1.PermitGrant;
-  export type thruput_erc20_permit_if$v0_1$PermitRequest =
-    thruput_erc20_permit_if.v0_1.PermitRequest;
   export type thruput_signed_op_if$v0_1$Operation<T> =
     thruput_signed_op_if.v0_1.Operation<T>;
   export type thruput_signed_op_if$v0_1$error$SignedOpError =
     thruput_signed_op_if.v0_1.error.SignedOpError;
+  export type thruput_token_permit_if$v0_1$DeleteAllowanceGrant =
+    thruput_token_permit_if.v0_1.DeleteAllowanceGrant;
+  export type thruput_token_permit_if$v0_1$DeleteAllowanceRequest =
+    thruput_token_permit_if.v0_1.DeleteAllowanceRequest;
+  export type thruput_token_permit_if$v0_1$PermitGrant =
+    thruput_token_permit_if.v0_1.PermitGrant;
+  export type thruput_token_permit_if$v0_1$PermitRequest =
+    thruput_token_permit_if.v0_1.PermitRequest;
 }

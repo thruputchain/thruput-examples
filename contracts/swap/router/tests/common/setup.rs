@@ -21,7 +21,7 @@ pub fn setup_etx_native() -> Result<Etx> {
     // Register the contracts the factory deploys, plus the factory and the single suite-wide router
     // (both deployed directly).
     let hashes = SwapHashes {
-        token: ContractHash::of_mock(&erc20::register_mock_contract(&env)),
+        token: ContractHash::of_mock(&token::register_mock_contract(&env)),
         handler: ContractHash::of_mock(&swap_handler::register_mock_contract(&env)),
         driver: ContractHash::of_mock(&swap_driver::register_mock_contract(&env)),
     };
@@ -37,7 +37,7 @@ pub fn setup_etx_guest() -> Result<Etx> {
         |name: &str, arch: &str| -> String { format!("../../../target/thruput/{name}.{arch}") };
     let load = |name: &str| load_rv32_contract(guest_path(name, "rv32a"));
 
-    let token_contract = load("erc20");
+    let token_contract = load("token");
     let handler_contract = load("swap_handler");
     let driver_contract = load("swap_driver");
     let router_contract = load("swap_router");
@@ -149,7 +149,7 @@ pub fn setup_contracts(
     // The factory funds this pair's contracts (LP token, handler, driver) as it deploys them, on
     // the allowance it is granted here.
     exec_tx(env, &TEST_ADDR, move || {
-        ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
+        TokenClient::new(&ADDRESS_NATIVE_TOKEN)
             .adjust_allowance(&factory_addr, 3 * POOL_FUNDING.recommended as i128);
     })?;
 
@@ -206,28 +206,28 @@ fn sorted(tokens: Addresses) -> Addresses {
 }
 
 // Deploy and init A/B token contracts, given the hash of a registered token contract.
-fn ab_tokens_deploy_init(token_hash: &ContractHash<ERC20Client>) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &ContractHash<TokenClient>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
     let token0_addr = token_hash.deploy(&TOKEN_0_NONCE);
     let token1_addr = token_hash.deploy(&TOKEN_1_NONCE);
 
-    let token0 = ERC20MetadataClient::new(&token0_addr);
-    let token1 = ERC20MetadataClient::new(&token1_addr);
+    let token0 = token::MetadataInitClient::new(&token0_addr);
+    let token1 = token::MetadataInitClient::new(&token1_addr);
 
     // Initialize the token contracts, putting them under control of the test
     token0.initialize(
         TEST.addr,
-        None,
-        Some(Symbol::try_from("AAA").unwrap()),
-        None,
+        "AAA".try_into().unwrap(),
+        "AAA".try_into().unwrap(),
+        7,
     );
     token1.initialize(
         TEST.addr,
-        None,
-        Some(Symbol::try_from("BBB").unwrap()),
-        None,
+        "BBB".try_into().unwrap(),
+        "BBB".try_into().unwrap(),
+        7,
     );
 
     [token0_addr, token1_addr]
@@ -242,7 +242,7 @@ fn airdrop_tokens(token_addrs: &Addresses) {
 
     // Initial airdrops
     for u in USERS {
-        token0.mint(u.addr, to_token(u.init.0));
-        token1.mint(u.addr, to_token(u.init.1));
+        token::TokenMintClient::new(&token_addrs[0]).mint(u.addr, to_token(u.init.0));
+        token::TokenMintClient::new(&token_addrs[1]).mint(u.addr, to_token(u.init.1));
     }
 }

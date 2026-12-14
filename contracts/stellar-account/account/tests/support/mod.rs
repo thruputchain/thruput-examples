@@ -28,7 +28,7 @@ use thruput_xdr::transaction::{DecoratedSignature, SignedTransaction};
 
 pub const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
 pub const ACCOUNT: ContractAddress = ContractAddress::new([0x20; 32]);
-pub const TOKEN: Address<erc20::ERC20Client> = Address::new(ContractAddress::new([0x30; 32]));
+pub const TOKEN: Address<token::TokenClient> = Address::new(ContractAddress::new([0x30; 32]));
 pub const RECEIVER: ContractAddress = ContractAddress::new([0x40; 32]);
 
 pub const MASTER_SEED: [u8; 32] = [0x11; 32];
@@ -144,7 +144,7 @@ pub fn assert_account_error(result: &TransactResult, expected: AccountError) {
     }
 }
 
-/// Account deployed and initialized for `master_key()`, an ERC20 at `TOKEN`
+/// Account deployed and initialized for `master_key()`, a Token at `TOKEN`
 /// with `MINTED` units at the account, all committed and visible.
 pub fn setup() -> TestEnvironmentHandle {
     setup_with_hash().0
@@ -161,16 +161,15 @@ pub fn setup_with_hash() -> (
     let account = stellar_account::register_mock_contract(&env);
     let account_hash = ContractHash::of_mock(&account);
     account.deploy_contract_to(&ACCOUNT);
-    erc20::register_mock_contract(&env).deploy_contract_to(&TOKEN);
+    token::register_mock_contract(&env).deploy_contract_to(&TOKEN);
 
     // Initialization is open to any caller and has no root requirement, so a
     // child-frame client call from ROOT is fine here.
     env.transact(|tx| {
         tx.call(&ROOT).run(|| {
             StellarAccountInitializerClient::new(&ACCOUNT).initialize(&master_key());
-            let token = TOKEN.client();
-            token.initialize(&ROOT);
-            token.mint(&ACCOUNT, MINTED);
+            token::ExampleInitClient::new(&TOKEN).initialize(&ROOT);
+            token::TokenMintClient::new(&TOKEN).mint(&ACCOUNT, MINTED);
         })
     })
     .assert_success();

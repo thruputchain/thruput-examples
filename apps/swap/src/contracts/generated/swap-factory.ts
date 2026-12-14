@@ -106,17 +106,17 @@ export namespace swap_if {
         | {
             case: "LPTokenFailure";
             value: readonly [
-              __gh_codegen.thruput_erc20_if$v0_1$error$ERC20Error,
+              __gh_codegen.thruput_token_if$v0_1$error$TokenError,
             ];
           };
     }
   }
 }
 
-export namespace thruput_erc20_if {
+export namespace thruput_token_if {
   export namespace v0_1 {
     export namespace error {
-      export type ERC20Error = 1n | 2n | 3n | 4n | 5n | 100n;
+      export type TokenError = 1n | 2n | 3n | 4n | 5n | 100n;
     }
   }
 }
@@ -176,6 +176,12 @@ export namespace SwapFactory {
         }
       | {
           kind: "declared";
+          name: "TokenError";
+          selector: 0x1919b9fd41187557n;
+          value: __gh_codegen.thruput_token_if$v0_1$error$TokenError;
+        }
+      | {
+          kind: "declared";
           name: "SwapPairError";
           selector: 0x25d002d47b07640dn;
           value: __gh_codegen.swap_if$v0_1$pair$SwapPairError;
@@ -191,12 +197,6 @@ export namespace SwapFactory {
           name: "SwapRequestError";
           selector: 0x947bdd51feea1ccen;
           value: __gh_codegen.swap_if$v0_1$handler$SwapRequestError;
-        }
-      | {
-          kind: "declared";
-          name: "ERC20Error";
-          selector: 0xf63c8b1f5e7e2fe0n;
-          value: __gh_codegen.thruput_erc20_if$v0_1$error$ERC20Error;
         };
     export type Exception =
       __gh_client_contract.ContractException<DeclaredException>;
@@ -219,6 +219,21 @@ export const spec: __gh_client_contract.ContractSpec = {
                 major: __gh_s("0.1"),
                 module_path: __gh_s("swap_if::handler"),
                 declared: __gh_s("SwapLibraryError"),
+              },
+              args: [],
+            },
+          },
+        },
+        {
+          selector: 0x1919b9fd41187557n,
+          ty: {
+            v: __gh_contract_spec.ContractTypeKind.Named,
+            named: {
+              name: {
+                crate_name: __gh_s("thruput-token-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_token_if::error"),
+                declared: __gh_s("TokenError"),
               },
               args: [],
             },
@@ -264,21 +279,6 @@ export const spec: __gh_client_contract.ContractSpec = {
                 major: __gh_s("0.1"),
                 module_path: __gh_s("swap_if::handler"),
                 declared: __gh_s("SwapRequestError"),
-              },
-              args: [],
-            },
-          },
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          ty: {
-            v: __gh_contract_spec.ContractTypeKind.Named,
-            named: {
-              name: {
-                crate_name: __gh_s("thruput-erc20-if"),
-                major: __gh_s("0.1"),
-                module_path: __gh_s("thruput_erc20_if::error"),
-                declared: __gh_s("ERC20Error"),
               },
               args: [],
             },
@@ -701,10 +701,10 @@ export const spec: __gh_client_contract.ContractSpec = {
                   v: __gh_contract_spec.ContractTypeKind.Named,
                   named: {
                     name: {
-                      crate_name: __gh_s("thruput-erc20-if"),
+                      crate_name: __gh_s("thruput-token-if"),
                       major: __gh_s("0.1"),
-                      module_path: __gh_s("thruput_erc20_if::error"),
-                      declared: __gh_s("ERC20Error"),
+                      module_path: __gh_s("thruput_token_if::error"),
+                      declared: __gh_s("TokenError"),
                     },
                     args: [],
                   },
@@ -719,10 +719,10 @@ export const spec: __gh_client_contract.ContractSpec = {
       v: __gh_contract_spec.ContractTypeDefKind.TypeDefEnum,
       enum_def: {
         name: {
-          crate_name: __gh_s("thruput-erc20-if"),
+          crate_name: __gh_s("thruput-token-if"),
           major: __gh_s("0.1"),
-          module_path: __gh_s("thruput_erc20_if::error"),
-          declared: __gh_s("ERC20Error"),
+          module_path: __gh_s("thruput_token_if::error"),
+          declared: __gh_s("TokenError"),
         },
         variants: [
           { name: __gh_s("AlreadyInitialized"), value: 1n },
@@ -807,23 +807,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -865,23 +865,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -908,23 +908,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -962,23 +962,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -1020,23 +1020,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -1069,23 +1069,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -1123,23 +1123,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -1166,23 +1166,23 @@ export const SwapFactory = {
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
+          type: spec.interfaces[0]!.throws[1]!.ty,
+        },
+        {
           selector: 0x25d002d47b07640dn,
           name: "SwapPairError",
-          type: spec.interfaces[0]!.throws[1]!.ty,
+          type: spec.interfaces[0]!.throws[2]!.ty,
         },
         {
           selector: 0x93e5de5a4268821fn,
           name: "SwapFactoryError",
-          type: spec.interfaces[0]!.throws[2]!.ty,
+          type: spec.interfaces[0]!.throws[3]!.ty,
         },
         {
           selector: 0x947bdd51feea1ccen,
           name: "SwapRequestError",
-          type: spec.interfaces[0]!.throws[3]!.ty,
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
           type: spec.interfaces[0]!.throws[4]!.ty,
         },
       ],
@@ -1250,10 +1250,10 @@ export const swap_if = {
   },
 } as const;
 
-export const thruput_erc20_if = {
+export const thruput_token_if = {
   v0_1: {
     error: {
-      ERC20Error: {
+      TokenError: {
         AlreadyInitialized: 1n,
         MustBeContractOwner: 2n,
         TooLarge: 3n,
@@ -1287,6 +1287,6 @@ export namespace __gh_codegen {
   export type swap_if$v0_1$handler$SwapRequestError =
     swap_if.v0_1.handler.SwapRequestError;
   export type swap_if$v0_1$pair$SwapPairError = swap_if.v0_1.pair.SwapPairError;
-  export type thruput_erc20_if$v0_1$error$ERC20Error =
-    thruput_erc20_if.v0_1.error.ERC20Error;
+  export type thruput_token_if$v0_1$error$TokenError =
+    thruput_token_if.v0_1.error.TokenError;
 }

@@ -16,15 +16,15 @@ test = false # suppress output from our zero unit-tests
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
-thruput-erc20-controls-if = { workspace = true }
+thruput-token-if = { workspace = true }
+thruput-token-controls-if = { workspace = true }
 swap-if = { path = "../interface" }
 
 # Optional
-erc20 = { path = "../../erc20", features = ["dev"], optional = true }
+token = { path = "../../token", features = ["dev"], optional = true }
 
 [features]
-dev = ["thruput-sdk/dev", "dep:erc20", "swap-if/dev"]
+dev = ["thruput-sdk/dev", "dep:token", "swap-if/dev"]
 
 [dev-dependencies]
 swap-pair = { path = ".", features = ["dev"] }

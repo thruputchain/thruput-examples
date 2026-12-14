@@ -2,8 +2,8 @@
 
 use crate::SwapFactoryClient;
 use crate::{
-    Amount, Amounts, ERC20Client, ERC20Error, RequestId, SwapDriverError, SwapFactoryError,
-    SwapLibraryError, SwapPairError, SwapRequestError,
+    Amount, Amounts, RequestId, SwapDriverError, SwapFactoryError, SwapLibraryError, SwapPairError,
+    SwapRequestError, TokenClient, TokenError,
 };
 use thruput_sdk::*;
 
@@ -32,7 +32,7 @@ pub enum SwapRouterError {
 #[contract(
     client = SwapRouterClient,
     throws(
-        ERC20Error,
+        TokenError,
         SwapPairError,
         SwapRequestError,
         SwapLibraryError,
@@ -51,8 +51,8 @@ pub trait SwapRouter {
     /// [`SwapDriver::request`](crate::SwapDriver::request)).
     fn add_liquidity(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
         amounts_desired: Amounts,
         amounts_min: Amounts,
         recipient: &ContractAddress,
@@ -63,8 +63,8 @@ pub trait SwapRouter {
     /// Returns the [`RequestId`] to track the request by.
     fn remove_liquidity(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
         liquidity: Amount,
         amounts_min: Amounts,
         recipient: &ContractAddress,
@@ -77,8 +77,8 @@ pub trait SwapRouter {
         &self,
         amount_in: Amount,
         amount_out_min: Amount,
-        token_in: &Address<ERC20Client>,
-        token_out: &Address<ERC20Client>,
+        token_in: &Address<TokenClient>,
+        token_out: &Address<TokenClient>,
         recipient: &ContractAddress,
     ) -> RequestId;
 
@@ -89,8 +89,8 @@ pub trait SwapRouter {
         &self,
         amount_out: Amount,
         amount_in_max: Amount,
-        token_in: &Address<ERC20Client>,
-        token_out: &Address<ERC20Client>,
+        token_in: &Address<TokenClient>,
+        token_out: &Address<TokenClient>,
         recipient: &ContractAddress,
     ) -> RequestId;
 }

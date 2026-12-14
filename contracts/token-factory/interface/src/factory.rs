@@ -2,9 +2,9 @@
 
 use core::fmt;
 
-use thruput_erc20_if::{Amount, ERC20Client, ERC20Error};
-use thruput_erc20_metadata_if::{Name, Symbol};
 use thruput_sdk::*;
+use thruput_token_if::{Amount, TokenClient, TokenError};
+use thruput_token_metadata_if::{Name, Symbol};
 
 use crate::{StandardTokenClients, TokenCreated};
 
@@ -19,7 +19,7 @@ pub struct FactoryConfig {
     /// Native-token amount required at a predicted token address before creation.
     pub required_token_funding: Amount,
     /// Native token contract used for funding and optional fees.
-    pub native_token: Address<ERC20Client>,
+    pub native_token: Address<TokenClient>,
     /// Native-token fee charged to the creator, or zero when creation is free.
     pub creation_fee: Amount,
     /// Immutable fee recipient; required only for a nonzero fee.
@@ -49,7 +49,7 @@ impl fmt::Display for TokenFactoryError {
 /// Factory for one immutable standard token implementation.
 #[contract(
     client = StandardTokenFactoryClient,
-    throws(TokenFactoryError, ERC20Error),
+    throws(TokenFactoryError, TokenError),
     emits(TokenCreated)
 )]
 pub trait StandardTokenFactory {
@@ -65,9 +65,9 @@ pub trait StandardTokenFactory {
         &mut self,
         nonce: &SHA256Hash,
         administrator: &ContractAddress,
-        name: Option<Name>,
-        symbol: Option<Symbol>,
-        decimals: Option<u32>,
+        name: Name,
+        symbol: Symbol,
+        decimals: u32,
         initial_holder: &ContractAddress,
         initial_supply: Amount,
     ) -> Address<StandardTokenClients>;

@@ -1,4 +1,4 @@
-//! The CLVR driver in front of a real pool: a handler, its LP token, and two ERC20s.
+//! The CLVR driver in front of a real pool: a handler, its LP token, and two Tokens.
 //!
 //! The ordering rule itself is tested in `src/clvr.rs`, against a full scan. These check what only a
 //! pool can show: that the driver hands the handler its batch in that order, and that the reserves
@@ -7,8 +7,8 @@
 use swap_clvr_driver::*;
 use swap_if::*;
 use swap_pair::{from_token, to_token};
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 hash_ident! { static TEST_ADDR: ContractAddress; }
 hash_ident! { static FACTORY_ADDR: ContractAddress; }
@@ -35,7 +35,7 @@ const BACK_RUN: Amount = POOL_DEPTH / 50;
 
 // The code of a pool's two tokens, its handler and its driver.
 type ContractHashes = (
-    ContractHash<ERC20Client>,
+    ContractHash<TokenClient>,
     ContractHash<SwapHandlerClient>,
     ContractHash<SwapDriverClient>,
 );
@@ -56,7 +56,7 @@ fn pool() -> Pool {
 
 // A pool whose driver holds up to `capacity` requests.
 //
-// Under `guest_test` the contracts are the RV32 artifacts `thruput build` made (with `erc20` built
+// Under `guest_test` the contracts are the RV32 artifacts `thruput build` made (with `token` built
 // `-F metadata`, as `scripts/build-guest.sh` builds it), run by the mock executor under the
 // protocol's limits -- its 64 KiB of guest memory among them.
 fn pool_with(capacity: u32) -> Pool {
@@ -64,7 +64,7 @@ fn pool_with(capacity: u32) -> Pool {
 
     #[cfg(not(feature = "guest_test"))]
     let (token_hash, handler_hash, driver_hash): ContractHashes = (
-        ContractHash::of_mock(&erc20::register_mock_contract(&env)),
+        ContractHash::of_mock(&token::register_mock_contract(&env)),
         ContractHash::of_mock(&swap_handler::register_mock_contract(&env)),
         ContractHash::of_mock(&swap_clvr_driver::register_mock_contract(&env)),
     );
@@ -76,7 +76,7 @@ fn pool_with(capacity: u32) -> Pool {
             env.setup_create_contract(&load_rv32_contract(path))
         };
         (
-            ContractHash::new(load("erc20")),
+            ContractHash::new(load("token")),
             ContractHash::new(load("swap_handler")),
             ContractHash::new(load("swap_clvr_driver")),
         )
@@ -99,15 +99,11 @@ fn pool_with(capacity: u32) -> Pool {
             token_hash.deploy(&TOKEN_1_NONCE),
         ];
         for token in &tokens {
-            #[cfg(not(feature = "guest_test"))]
-            token.client().initialize(&TEST_ADDR);
-            #[cfg(feature = "guest_test")]
-            thruput_erc20_metadata_if::ERC20MetadataClient::new(token)
-                .initialize(&TEST_ADDR, None, None, None);
+            token::ExampleInitClient::new(token).initialize(&TEST_ADDR);
 
-            let token = token.client();
+            let mint = token::TokenMintClient::new(token);
             for user in users() {
-                token.mint(user, to_token(WALLET));
+                mint.mint(user, to_token(WALLET));
             }
         }
         tokens

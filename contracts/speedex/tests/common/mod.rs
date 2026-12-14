@@ -4,8 +4,8 @@
 
 pub use speedex::engine::{self, BookFill, Clearing, Grid, MAX_ROUNDS, PRICE_ONE, Price};
 pub use speedex::*;
-pub use thruput_erc20_if::ERC20Client;
 pub use thruput_sdk::*;
+pub use thruput_token_if::TokenClient;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,7 +73,7 @@ where
 pub struct Exchange {
     pub env: TestEnvironmentHandle,
     pub addr: Address<SpeedexClient>,
-    pub tokens: [Address<ERC20Client>; N],
+    pub tokens: [Address<TokenClient>; N],
     /// The histogram cells each batch's submissions landed in -- what an indexer would know from
     /// the `OfferAccepted` events, and what `clear_batch` is told.
     pub cells: RefCell<BTreeMap<BatchId, BTreeSet<u32>>>,
@@ -87,7 +87,7 @@ impl Exchange {
 
     pub fn setup_with(epoch_len: u64) -> Self {
         let env = TestEnvironment::no_cost();
-        let token_hash = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
+        let token_hash = ContractHash::<TokenClient>::of_mock(&token::register_mock_contract(&env));
         let exchange_hash =
             ContractHash::<SpeedexClient>::of_mock(&speedex::register_mock_contract(&env));
 
@@ -98,7 +98,7 @@ impl Exchange {
                 token_hash.deploy(&TOKEN_C_NONCE),
             ];
             for t in &tokens {
-                t.client().initialize(&TEST);
+                token::ExampleInitClient::new(&t).initialize(&TEST);
             }
 
             let addr = exchange_hash.deploy(&EXCHANGE_NONCE);
@@ -132,7 +132,7 @@ impl Exchange {
         self.addr.client()
     }
 
-    pub fn token(&self, asset: u32) -> ERC20Client {
+    pub fn token(&self, asset: u32) -> TokenClient {
         self.tokens[asset as usize].client()
     }
 
@@ -153,8 +153,10 @@ impl Exchange {
     /// reads the state its block began with, so a balance minted in one block is spendable and
     /// readable only from the next.)
     pub fn mint(&self, user: &ContractAddress, asset: u32, amount: u128) {
-        self.as_user(&TEST, || self.token(asset).mint(user, amount as i128))
-            .expect("mint");
+        self.as_user(&TEST, || {
+            token::TokenMintClient::new(&self.tokens[asset as usize]).mint(user, amount as i128)
+        })
+        .expect("mint");
         self.advance_block();
     }
 

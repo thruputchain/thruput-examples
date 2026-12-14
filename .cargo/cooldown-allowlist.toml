@@ -55,19 +55,19 @@ minutes = 0
 crate = "thruput-encoding"
 minutes = 0
 [[allow.package]]
-crate = "thruput-erc20-controls-if"
+crate = "thruput-token-controls-if"
 minutes = 0
 [[allow.package]]
-crate = "thruput-erc20-if"
+crate = "thruput-token-if"
 minutes = 0
 [[allow.package]]
-crate = "thruput-erc20-metadata-if"
+crate = "thruput-token-metadata-if"
 minutes = 0
 [[allow.package]]
-crate = "thruput-erc20-pausable-if"
+crate = "thruput-token-pausable-if"
 minutes = 0
 [[allow.package]]
-crate = "thruput-erc20-permit-if"
+crate = "thruput-token-permit-if"
 minutes = 0
 [[allow.package]]
 crate = "thruput-event"

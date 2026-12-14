@@ -13,21 +13,27 @@ use core::cmp::min;
 use core::iter::zip;
 use core::ops::Mul;
 use swap_if::{LiquidityToken, SwapFactoryClient};
-use thruput_erc20_controls_if::ERC20BurnClient;
-use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::*;
 use thruput_sdk::*;
+use thruput_token_controls_if::TokenBurnClient;
+use thruput_token_if::{TokenClient, TokenError};
 
-/// The ERC20 interface counts in `i128` (never negative on the wire); the
+/// Deployment API of the example token chosen for LP shares.
+#[contract]
+pub trait ExampleInit {
+    fn initialize(&mut self, administrator: &ContractAddress);
+}
+
+/// The Token interface counts in `i128` (never negative on the wire); the
 /// pair's arithmetic is in `u128`. A token reporting a negative amount is
 /// misbehaving, and that is reported as the token's own error.
 pub fn from_token(amount: i128) -> u128 {
-    u128::try_from(amount).or_throw(ERC20Error::NegativeAmount)
+    u128::try_from(amount).or_throw(TokenError::NegativeAmount)
 }
 
 /// The reverse: an amount above `i128::MAX` cannot be held by any token.
 pub fn to_token(amount: u128) -> i128 {
-    i128::try_from(amount).or_throw(ERC20Error::TooLarge)
+    i128::try_from(amount).or_throw(TokenError::TooLarge)
 }
 
 /// The pool's configuration: everything set once, at creation, and never
@@ -46,7 +52,7 @@ pub struct PoolConfig {
     // Token (A, B) addresses
     pub tokens: Addresses,
 
-    // A subsidiary ERC20 contract, implementing the LP token.
+    // A subsidiary Token contract, implementing the LP token.
     pub lp_token: Address<LiquidityToken>,
 
     // The factory that created this pair.  The pair consults it for the
@@ -79,8 +85,8 @@ impl Pair {
     pub fn initialize(
         &mut self,
         factory: &Address<SwapFactoryClient>,
-        token0: &Address<ERC20Client>,
-        token1: &Address<ERC20Client>,
+        token0: &Address<TokenClient>,
+        token1: &Address<TokenClient>,
         // Deployed but not initialized:
         lp_token: &Address<LiquidityToken>,
         driver: &ContractAddress,
@@ -99,7 +105,7 @@ impl Pair {
         self.reserves.set(&Reserves::new());
 
         // Adopt the LP contract, initializing it under our control.
-        self.lp().initialize(&get_current_address());
+        ExampleInitClient::new(&self.liquidity_token()).initialize(&get_current_address());
     }
 
     /// The pool's configuration.
@@ -170,7 +176,8 @@ impl Pair {
 
         let lp_to_create = if lp_total_supply == 0 {
             // Permanently lock the first MINIMUM_LIQUIDITY tokens
-            lp.mint(&Self::BLACK_HOLE, to_token(Self::MINIMUM_LIQUIDITY));
+            thruput_token_if::TokenMintClient::at(&self.liquidity_token())
+                .mint(&Self::BLACK_HOLE, to_token(Self::MINIMUM_LIQUIDITY));
 
             let lp: u128 = U256::widening_mul_u128(amounts[0], amounts[1])
                 .integer_sqrt()
@@ -187,7 +194,8 @@ impl Pair {
         ensure(lp_to_create > 0, SwapPairError::InsufficientLiquidityMinted);
 
         // Mint the new liquidity to the address specified by the LP
-        lp.mint(recipient, to_token(lp_to_create));
+        thruput_token_if::TokenMintClient::at(&self.liquidity_token())
+            .mint(recipient, to_token(lp_to_create));
         let lp_minted = lp_to_create;
 
         // Record k for the next fee computation (reserves are now `balances`).
@@ -233,7 +241,7 @@ impl Pair {
         );
 
         // Vaporize our LP tokens: we hold them, so this is a holder's burn.
-        ERC20BurnClient::at(&self.liquidity_token()).burn(to_token(lp_returned));
+        TokenBurnClient::at(&self.liquidity_token()).burn(to_token(lp_returned));
 
         // Return pair tokens to the user
         Self::transfer_to(&tokens, recipient, amounts);
@@ -371,8 +379,8 @@ impl Pair {
     pub const BLACK_HOLE: ContractAddress = ContractAddress::zero();
 
     /// The LP token, as a client.
-    pub fn lp(&self) -> ERC20Client {
-        ERC20Client::at(&self.liquidity_token())
+    pub fn lp(&self) -> TokenClient {
+        TokenClient::at(&self.liquidity_token())
     }
 
     // The protocol-fee recipient, as reported by our factory.
@@ -392,7 +400,7 @@ impl Pair {
     }
 
     /// The pool's two tokens, as clients.
-    pub fn tokens(&self) -> [ERC20Client; 2] {
+    pub fn tokens(&self) -> [TokenClient; 2] {
         self.token_addrs().map(|addr| addr.client())
     }
 
@@ -429,7 +437,8 @@ impl Pair {
                 let liquidity: u128 = (numerator / denominator).try_into().unwrap();
 
                 if liquidity > 0 {
-                    lp.mint(&fee_to, to_token(liquidity));
+                    thruput_token_if::TokenMintClient::at(&self.liquidity_token())
+                        .mint(&fee_to, to_token(liquidity));
                 }
             }
         }
@@ -449,16 +458,16 @@ impl Pair {
     // These helpers take the tokens rather than reading them from `config`,
     // which an operation has already done: a warm read still costs a syscall
     // and decoding the whole configuration.
-    fn token_balances(tokens: &[ERC20Client; 2]) -> Amounts {
+    fn token_balances(tokens: &[TokenClient; 2]) -> Amounts {
         tokens.each_ref().map(|t| from_token(t.get_balance()))
     }
 
-    fn transfer_to(tokens: &[ERC20Client; 2], to: &ContractAddress, amounts: Amounts) {
+    fn transfer_to(tokens: &[TokenClient; 2], to: &ContractAddress, amounts: Amounts) {
         Self::try_transfer_to(tokens, to, amounts).unwrap_or_else(|e| throw(e));
     }
 
     fn try_transfer_to(
-        tokens: &[ERC20Client; 2],
+        tokens: &[TokenClient; 2],
         recipient: &ContractAddress,
         amounts: Amounts,
     ) -> Result<(), SwapPairError> {

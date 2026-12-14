@@ -33,7 +33,7 @@ These combine several concepts. Read a basic example first.
 | --- | --- |
 | [Cross-trait throws](cross-trait-throws/README.md) | Catch errors across interface boundaries |
 | [Oracle consumer](oracle-consumer/README.md) | Read a published price and check its freshness |
-| [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
+| [Token](token/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
 

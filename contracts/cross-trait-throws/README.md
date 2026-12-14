@@ -29,4 +29,4 @@ interface error, and `match_exn!` dispatch. No node is needed.
 In the peer-error test, compare a withdrawal before and after pausing. Verify
 which error type is decoded instead of treating all failures as equivalent.
 
-Next: [ERC20](../erc20/README.md), a larger contract using published interfaces.
+Next: [Token](../token/README.md), a larger contract using published interfaces.

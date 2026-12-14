@@ -48,10 +48,10 @@ fn liquidity_provider(name: &str) -> Agent {
             .await
             .expect("bug: admin closed before sending addresses")?
             .body;
-        let token0 = ERC20Remote::new(ctx.caller().clone(), &cfg.token0);
-        let token1 = ERC20Remote::new(ctx.caller().clone(), &cfg.token1);
+        let token0 = TokenRemote::new(ctx.caller().clone(), &cfg.token0);
+        let token1 = TokenRemote::new(ctx.caller().clone(), &cfg.token1);
         let router = SwapRouterRemote::new(ctx.caller().clone(), &cfg.router);
-        let lp = ERC20Remote::new(ctx.caller().clone(), &cfg.lp);
+        let lp = TokenRemote::new(ctx.caller().clone(), &cfg.lp);
 
         // Allow the request handler to pull our A/B tokens when the request runs.
         token0
@@ -108,8 +108,12 @@ fn admin() -> Agent {
         // Airdrop A/B tokens to each provider, then send the contract addresses.
         let config = LPConfig::of(&s);
         for (name, addr) in &providers {
-            s.token0.mint(addr, USER_LIQUIDITY).await?;
-            s.token1.mint(addr, USER_LIQUIDITY).await?;
+            thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token0.address())
+                .mint(addr, USER_LIQUIDITY)
+                .await?;
+            thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token1.address())
+                .mint(addr, USER_LIQUIDITY)
+                .await?;
             ctx.send(name, &config)?;
         }
 
@@ -143,7 +147,7 @@ async fn swap_liquidity_multi_agent() {
     let Ok(root) = std::env::var("THRUPUT_TESTKIT_ARTIFACT_ROOT") else {
         eprintln!(
             "skipping: set THRUPUT_TESTKIT_ARTIFACT_ROOT to a directory with the built \
-             erc20/swap/swap_handler/swap_driver/swap_router/swap_factory artifacts (see module docs)"
+             token/swap/swap_handler/swap_driver/swap_router/swap_factory artifacts (see module docs)"
         );
         return;
     };
@@ -163,7 +167,7 @@ async fn swap_liquidity_multi_agent() {
 
     let scenario = Scenario::builder("swap-sim")
         .network(NetworkConfig::local(config))
-        .artifact("erc20", artifact("erc20.rv32a"))
+        .artifact("token", artifact("token.rv32a"))
         .artifact("swap_handler", artifact("swap_handler.rv32a"))
         .artifact("swap_driver", artifact("swap_driver.rv32a"))
         .artifact("swap_router", artifact("swap_router.rv32a"))

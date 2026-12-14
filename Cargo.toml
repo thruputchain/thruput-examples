@@ -13,7 +13,7 @@ members = [
     "contracts/counter-live",
     "contracts/cross-call",
     "contracts/cross-trait-throws",
-    "contracts/erc20",
+    "contracts/token",
     "contracts/error-handling-callee",
     "contracts/error-handling-caller",
     "contracts/events",
@@ -25,7 +25,7 @@ members = [
     "contracts/oracle-consumer",
     "contracts/speedex",
     "contracts/voting",
-    "contracts/erc20/integration-test",
+    "contracts/token/integration-test",
     "contracts/commitments/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
@@ -47,28 +47,29 @@ categories = ["blockchain"]
 
 [workspace.dependencies]
 # from thruput-sdk-rs:
-thruput-sdk = { version = "=0.67.0" }
-thruput-contract-util = { version = "=0.67.0" }
-thruput-u256 = { version = "=0.67.0", default-features = false }
-thruput-domain-separator = { version = "=0.67.0", default-features = false }
-thruput-event = { version = "=0.67.0" }
-thruput-erc20-if = { version = "=0.1.83" }
-thruput-erc20-metadata-if = { version = "=0.1.83" }
-thruput-erc20-controls-if = { version = "=0.1.83" }
-thruput-erc20-permit-if = { version = "=0.1.83" }
-thruput-signed-op-if = { version = "=0.1.83" }
-thruput-signed-op = { version = "=0.1.83" }
+thruput-sdk = { version = "=0.67.1" }
+thruput-contract-util = { version = "=0.67.1" }
+thruput-u256 = { version = "=0.67.1", default-features = false }
+thruput-domain-separator = { version = "=0.67.1", default-features = false }
+thruput-event = { version = "=0.67.1" }
+thruput-token-if = { version = "=0.1.84" }
+thruput-interface-discovery-if = { version = "=0.1.84" }
+thruput-token-metadata-if = { version = "=0.1.84" }
+thruput-token-controls-if = { version = "=0.1.84" }
+thruput-token-permit-if = { version = "=0.1.84" }
+thruput-signed-op-if = { version = "=0.1.84" }
+thruput-signed-op = { version = "=0.1.84" }
 
 # from thruput-tools:
-thruput-json-rpc-client = { version = "=0.49.0" }
-thruput-json-rpc-types = { version = "=0.49.0" }
-thruput-cli = { package = "thruput", version = "=0.49.0" }
-thruput-signing = { version = "=0.49.0" }
-thruput-testkit = { version = "=0.49.0" }
+thruput-json-rpc-client = { version = "=0.49.1" }
+thruput-json-rpc-types = { version = "=0.49.1" }
+thruput-cli = { package = "thruput", version = "=0.49.1" }
+thruput-signing = { version = "=0.49.1" }
+thruput-testkit = { version = "=0.49.1" }
 
 # from thruput-protocol-rs (now on crates.io)
-thruput-xdr = { version = "=0.73.0", features = ["serde", "xdrs"] }
-thruput-trace = { version = "=0.73.0" }
+thruput-xdr = { version = "=0.74.0", features = ["serde", "xdrs"] }
+thruput-trace = { version = "=0.74.0" }
 
 # from crates.io:
 xdrs = { package = "thruput-xdrs", version = "0.19.1", features = ["alloc"] }
@@ -97,3 +98,25 @@ opt-level = "z"
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
 opt-level = "s"
+
+# Pin the coordinated token ABI until the crates are released.
+[patch.crates-io]
+thruput-sdk = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-contract-util = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-u256 = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-domain-separator = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-event = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-token-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-interface-discovery-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-token-metadata-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-token-controls-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-token-permit-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-signed-op-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-signed-op = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-json-rpc-client = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
+thruput-json-rpc-types = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
+thruput = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
+thruput-signing = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
+thruput-testkit = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
+thruput-spec-tool = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-contract-spec = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }

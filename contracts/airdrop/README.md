@@ -2,7 +2,7 @@
 
 A small contract example for one-time token claims. Each successful call transfers
 all configured rewards to the calling wallet and marks that wallet as claimed.
-Start with [Counter](../counter/README.md) and [ERC20](../erc20/README.md).
+Start with [Counter](../counter/README.md) and [Token](../token/README.md).
 
 ## Run
 

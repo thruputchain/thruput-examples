@@ -1,10 +1,10 @@
 //! The factory contract implementation.
 
 use swap_if::*;
-use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::*;
 use thruput_sdk::*;
+use thruput_token_if::{TokenClient, TokenError};
 
 /// State for the factory contract
 #[storage]
@@ -104,8 +104,8 @@ impl SwapFactory for Factory {
 
     fn create_pair(
         &mut self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
         funding: Amount,
     ) -> Pool {
         let tokens = TokenPair::new(token_a, token_b);
@@ -134,10 +134,10 @@ impl SwapFactory for Factory {
         // deterministic in the token pair.
         let hashes = self.hashes.get();
         let payer = get_caller();
-        let native = ERC20Client::new(&ADDRESS_NATIVE_TOKEN);
+        let native = TokenClient::new(&ADDRESS_NATIVE_TOKEN);
         // This interface counts native-token amounts in `u128`; the token's amounts are `i128`,
         // and no balance can cover anything above `i128::MAX`.
-        let funding = i128::try_from(funding).or_throw(ERC20Error::TooLarge);
+        let funding = i128::try_from(funding).or_throw(TokenError::TooLarge);
 
         let fund = |address: &ContractAddress| native.transfer_from(&payer, address, funding);
 
@@ -209,8 +209,8 @@ impl SwapFactory for Factory {
     // (deployment being deterministic) what it already did deploy if the pair exists.
     fn pool_addresses(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
     ) -> Pool {
         let tokens = TokenPair::new(token_a, token_b);
         let hashes = self.hashes.get();
@@ -227,8 +227,8 @@ impl SwapFactory for Factory {
 
     fn get_pair(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
     ) -> Option<Address<SwapHandlerClient>> {
         let tokens = TokenPair::new(token_a, token_b);
         self.pairs.at(tokens.key()).try_get().none_if_missing()
@@ -254,7 +254,7 @@ struct TokenPair {
 }
 
 impl TokenPair {
-    pub fn new(token_a: &Address<ERC20Client>, token_b: &Address<ERC20Client>) -> Self {
+    pub fn new(token_a: &Address<TokenClient>, token_b: &Address<TokenClient>) -> Self {
         ensure(token_a != token_b, SwapFactoryError::IdenticalTokens);
 
         // Canonical ordering, so the pair is independent of argument order.
@@ -277,7 +277,7 @@ impl TokenPair {
         &self.tokens
     }
 
-    pub fn as_refs(&self) -> [&Address<ERC20Client>; 2] {
+    pub fn as_refs(&self) -> [&Address<TokenClient>; 2] {
         [&self.tokens[0], &self.tokens[1]]
     }
 

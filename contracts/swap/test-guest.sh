@@ -7,7 +7,7 @@ set -xeuo pipefail
 cd "$(dirname "$0")/../.." # the repository root
 
 # Build guest binaries for use below
-thruput build -p erc20 -- -F metadata
+thruput build -p token -- -F metadata
 thruput build -p swap-driver
 thruput build -p swap-router
 thruput build -p swap-handler

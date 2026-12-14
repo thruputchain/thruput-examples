@@ -25,7 +25,7 @@ use thruput_xdr::transaction::{DecoratedSignature, SignedTransaction};
 
 const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
 const ACCOUNT: ContractAddress = ContractAddress::new([0x20; 32]);
-const TOKEN: Address<erc20::ERC20Client> = Address::new(ContractAddress::new([0x30; 32]));
+const TOKEN: Address<token::TokenClient> = Address::new(ContractAddress::new([0x30; 32]));
 const RECEIVER: ContractAddress = ContractAddress::new([0x40; 32]);
 const CANARY: Address<CanaryClient> = Address::new(ContractAddress::new([0x50; 32]));
 
@@ -102,14 +102,14 @@ impl Fixture {
         account.deploy_contract_to(&ACCOUNT);
         let canary = canary::register_mock_contract(&env);
         canary.deploy_contract_to(&CANARY);
-        let token = erc20::register_mock_contract(&env);
+        let token = token::register_mock_contract(&env);
         token.deploy_contract_to(&TOKEN);
 
         // Initializing needs no root invocation, so a client call from ROOT does.
         env.transact(|tx| {
             tx.call(&ROOT).run(move || {
-                TOKEN.client().initialize(&ROOT);
-                TOKEN.client().mint(&ACCOUNT, MINTED);
+                token::ExampleInitClient::new(&TOKEN).initialize(&ROOT);
+                token::TokenMintClient::new(&TOKEN).mint(&ACCOUNT, MINTED);
                 CANARY.client().initialize(Terms {
                     currency: TOKEN,
                     item_fee: 0,

@@ -1,14 +1,14 @@
 # Permit
 
-An owner approves an ERC20 spend with a signature made off chain, like
-ERC-2612 `permit`. Read [ERC20](../erc20/README.md) first.
+An owner approves a Token spend with a signature made off chain, like
+ERC-2612 `permit`. Read [Token](../token/README.md) first.
 
 ## Read in this order
 
 | Folder | Crate | What it does |
 | --- | --- | --- |
 | [`wallet/`](wallet/README.md) | `permit-wallet` | Checks the owner's signature and mints a grant auth token. |
-| [`relayer/`](relayer/README.md) | `permit-relayer` | Delivers the grant to the ERC20 from a contract, in the same call frame. |
+| [`relayer/`](relayer/README.md) | `permit-relayer` | Delivers the grant to the Token from a contract, in the same call frame. |
 
 ## Run
 
@@ -29,6 +29,6 @@ bash contracts/permit/live.sh
 ## From a client, without the relayer
 
 A client can make both calls itself. One native DefaultWallet transaction calls
-the wallet, then passes the grant it returns to the ERC20. See
+the wallet, then passes the grant it returns to the Token. See
 [Approve a spend with a signed permit](../../examples/typescript/README.md#10-approve-a-spend-with-a-signed-permit).
 The Rust live test exercises the contract relayer.

@@ -46,9 +46,9 @@ export namespace standard_token_factory_if {
           administrator: __gh_protocol.ContractAddress;
           initial_holder: __gh_protocol.ContractAddress;
           initial_supply: bigint;
-          name: string | null;
-          symbol: string | null;
-          decimals: bigint | null;
+          name: string;
+          symbol: string;
+          decimals: bigint;
           token_code_hash: __gh_client_contract.FixedBytes<32>;
         }
       > {}
@@ -73,10 +73,10 @@ export namespace standard_token_factory_if {
   }
 }
 
-export namespace thruput_erc20_if {
+export namespace thruput_token_if {
   export namespace v0_1 {
     export namespace error {
-      export type ERC20Error = 1n | 2n | 3n | 4n | 5n | 100n;
+      export type TokenError = 1n | 2n | 3n | 4n | 5n | 100n;
     }
   }
 }
@@ -90,9 +90,9 @@ export namespace StandardTokenFactory {
     export interface CreateTokenArgs {
       nonce: __gh_client_contract.FixedBytes<32>;
       administrator: __gh_protocol.ContractAddress;
-      name: string | null;
-      symbol: string | null;
-      decimals: bigint | null;
+      name: string;
+      symbol: string;
+      decimals: bigint;
       initialHolder: __gh_protocol.ContractAddress;
       initialSupply: bigint;
     }
@@ -118,15 +118,15 @@ export namespace StandardTokenFactory {
     export type DeclaredException =
       | {
           kind: "declared";
-          name: "TokenFactoryError";
-          selector: 0xdfe28e95b625ef76n;
-          value: __gh_codegen.standard_token_factory_if$v0_1$factory$TokenFactoryError;
+          name: "TokenError";
+          selector: 0x1919b9fd41187557n;
+          value: __gh_codegen.thruput_token_if$v0_1$error$TokenError;
         }
       | {
           kind: "declared";
-          name: "ERC20Error";
-          selector: 0xf63c8b1f5e7e2fe0n;
-          value: __gh_codegen.thruput_erc20_if$v0_1$error$ERC20Error;
+          name: "TokenFactoryError";
+          selector: 0xdfe28e95b625ef76n;
+          value: __gh_codegen.standard_token_factory_if$v0_1$factory$TokenFactoryError;
         };
     export type Exception =
       __gh_client_contract.ContractException<DeclaredException>;
@@ -140,6 +140,21 @@ export const spec: __gh_client_contract.ContractSpec = {
       vers: __gh_s("0.1.0"),
       throws: [
         {
+          selector: 0x1919b9fd41187557n,
+          ty: {
+            v: __gh_contract_spec.ContractTypeKind.Named,
+            named: {
+              name: {
+                crate_name: __gh_s("thruput-token-if"),
+                major: __gh_s("0.1"),
+                module_path: __gh_s("thruput_token_if::error"),
+                declared: __gh_s("TokenError"),
+              },
+              args: [],
+            },
+          },
+        },
+        {
           selector: 0xdfe28e95b625ef76n,
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Named,
@@ -149,21 +164,6 @@ export const spec: __gh_client_contract.ContractSpec = {
                 major: __gh_s("0.1"),
                 module_path: __gh_s("standard_token_factory_if::factory"),
                 declared: __gh_s("TokenFactoryError"),
-              },
-              args: [],
-            },
-          },
-        },
-        {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          ty: {
-            v: __gh_contract_spec.ContractTypeKind.Named,
-            named: {
-              name: {
-                crate_name: __gh_s("thruput-erc20-if"),
-                major: __gh_s("0.1"),
-                module_path: __gh_s("thruput_erc20_if::error"),
-                declared: __gh_s("ERC20Error"),
               },
               args: [],
             },
@@ -207,24 +207,15 @@ export const spec: __gh_client_contract.ContractSpec = {
             },
             {
               name: __gh_s("name"),
-              ty: {
-                v: __gh_contract_spec.ContractTypeKind.Option,
-                option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
-              },
+              ty: { v: __gh_contract_spec.ContractTypeKind.String },
             },
             {
               name: __gh_s("symbol"),
-              ty: {
-                v: __gh_contract_spec.ContractTypeKind.Option,
-                option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
-              },
+              ty: { v: __gh_contract_spec.ContractTypeKind.String },
             },
             {
               name: __gh_s("decimals"),
-              ty: {
-                v: __gh_contract_spec.ContractTypeKind.Option,
-                option_inner: { v: __gh_contract_spec.ContractTypeKind.U32 },
-              },
+              ty: { v: __gh_contract_spec.ContractTypeKind.U32 },
             },
             {
               name: __gh_s("initial_holder"),
@@ -361,10 +352,10 @@ export const spec: __gh_client_contract.ContractSpec = {
       v: __gh_contract_spec.ContractTypeDefKind.TypeDefEnum,
       enum_def: {
         name: {
-          crate_name: __gh_s("thruput-erc20-if"),
+          crate_name: __gh_s("thruput-token-if"),
           major: __gh_s("0.1"),
-          module_path: __gh_s("thruput_erc20_if::error"),
-          declared: __gh_s("ERC20Error"),
+          module_path: __gh_s("thruput_token_if::error"),
+          declared: __gh_s("TokenError"),
         },
         variants: [
           { name: __gh_s("AlreadyInitialized"), value: 1n },
@@ -415,24 +406,15 @@ export const spec: __gh_client_contract.ContractSpec = {
         },
         {
           name: __gh_s("name"),
-          ty: {
-            v: __gh_contract_spec.ContractTypeKind.Option,
-            option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
-          },
+          ty: { v: __gh_contract_spec.ContractTypeKind.String },
         },
         {
           name: __gh_s("symbol"),
-          ty: {
-            v: __gh_contract_spec.ContractTypeKind.Option,
-            option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
-          },
+          ty: { v: __gh_contract_spec.ContractTypeKind.String },
         },
         {
           name: __gh_s("decimals"),
-          ty: {
-            v: __gh_contract_spec.ContractTypeKind.Option,
-            option_inner: { v: __gh_contract_spec.ContractTypeKind.U32 },
-          },
+          ty: { v: __gh_contract_spec.ContractTypeKind.U32 },
         },
         {
           name: __gh_s("token_code_hash"),
@@ -471,13 +453,13 @@ export const StandardTokenFactory = {
       returnType: spec.interfaces[0]!.methods[0]!.return_type,
       throws: [
         {
-          selector: 0xdfe28e95b625ef76n,
-          name: "TokenFactoryError",
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
+          selector: 0xdfe28e95b625ef76n,
+          name: "TokenFactoryError",
           type: spec.interfaces[0]!.throws[1]!.ty,
         },
       ],
@@ -534,13 +516,13 @@ export const StandardTokenFactory = {
       returnType: spec.interfaces[0]!.methods[1]!.return_type,
       throws: [
         {
-          selector: 0xdfe28e95b625ef76n,
-          name: "TokenFactoryError",
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
+          selector: 0xdfe28e95b625ef76n,
+          name: "TokenFactoryError",
           type: spec.interfaces[0]!.throws[1]!.ty,
         },
       ],
@@ -562,13 +544,13 @@ export const StandardTokenFactory = {
       returnType: spec.interfaces[0]!.methods[2]!.return_type,
       throws: [
         {
-          selector: 0xdfe28e95b625ef76n,
-          name: "TokenFactoryError",
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
+          selector: 0xdfe28e95b625ef76n,
+          name: "TokenFactoryError",
           type: spec.interfaces[0]!.throws[1]!.ty,
         },
       ],
@@ -595,13 +577,13 @@ export const StandardTokenFactory = {
       returnType: spec.interfaces[0]!.methods[3]!.return_type,
       throws: [
         {
-          selector: 0xdfe28e95b625ef76n,
-          name: "TokenFactoryError",
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
+          selector: 0xdfe28e95b625ef76n,
+          name: "TokenFactoryError",
           type: spec.interfaces[0]!.throws[1]!.ty,
         },
       ],
@@ -634,13 +616,13 @@ export const StandardTokenFactory = {
       returnType: spec.interfaces[0]!.methods[4]!.return_type,
       throws: [
         {
-          selector: 0xdfe28e95b625ef76n,
-          name: "TokenFactoryError",
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
+          selector: 0xdfe28e95b625ef76n,
+          name: "TokenFactoryError",
           type: spec.interfaces[0]!.throws[1]!.ty,
         },
       ],
@@ -663,13 +645,13 @@ export const StandardTokenFactory = {
       returnType: spec.interfaces[0]!.methods[5]!.return_type,
       throws: [
         {
-          selector: 0xdfe28e95b625ef76n,
-          name: "TokenFactoryError",
+          selector: 0x1919b9fd41187557n,
+          name: "TokenError",
           type: spec.interfaces[0]!.throws[0]!.ty,
         },
         {
-          selector: 0xf63c8b1f5e7e2fe0n,
-          name: "ERC20Error",
+          selector: 0xdfe28e95b625ef76n,
+          name: "TokenFactoryError",
           type: spec.interfaces[0]!.throws[1]!.ty,
         },
       ],
@@ -724,10 +706,10 @@ export const standard_token_factory_if = {
   },
 } as const;
 
-export const thruput_erc20_if = {
+export const thruput_token_if = {
   v0_1: {
     error: {
-      ERC20Error: {
+      TokenError: {
         AlreadyInitialized: 1n,
         MustBeContractOwner: 2n,
         TooLarge: 3n,
@@ -755,6 +737,6 @@ export namespace __gh_codegen {
     standard_token_factory_if.v0_1.factory.FactoryConfig;
   export type standard_token_factory_if$v0_1$factory$TokenFactoryError =
     standard_token_factory_if.v0_1.factory.TokenFactoryError;
-  export type thruput_erc20_if$v0_1$error$ERC20Error =
-    thruput_erc20_if.v0_1.error.ERC20Error;
+  export type thruput_token_if$v0_1$error$TokenError =
+    thruput_token_if.v0_1.error.TokenError;
 }

@@ -1,11 +1,11 @@
 use crate::model::Model;
-use erc20::{ERC20BurnClient, ERC20ClawbackClient};
-use thruput_erc20_if::*;
 use thruput_sdk::*;
+use thruput_token_if::*;
+use token::{TokenBurnClient, TokenClawbackClient};
 
 #[cfg(feature = "metadata")]
 mod metadata {
-    pub use thruput_erc20_metadata_if::*;
+    pub use thruput_token_metadata_if::*;
 
     pub const TOKEN_NAME: &str = "Test Token";
     pub const TOKEN_SYMBOL: &str = "TEST-TOK";
@@ -20,64 +20,67 @@ hash_ident! { static OTHER: ContractAddress; }
 
 /// The interfaces of the token under test.
 #[cfg(not(feature = "metadata"))]
-pub type Token = (ERC20Client, ERC20BurnClient, ERC20ClawbackClient);
+pub type Token = (TokenClient, TokenBurnClient, TokenClawbackClient);
 #[cfg(feature = "metadata")]
 pub type Token = (
-    ERC20Client,
-    ERC20BurnClient,
-    ERC20ClawbackClient,
-    ERC20MetadataClient,
+    TokenClient,
+    TokenBurnClient,
+    TokenClawbackClient,
+    TokenMetadataClient,
 );
 
-pub fn erc20_test_setup(code: &ContractHash<Token>) -> Address<Token> {
+pub fn token_test_setup(code: &ContractHash<Token>) -> Address<Token> {
     // Deploy the target contract
     code.deploy(&TEST_NONCE)
 }
 
-/// Test the logic of an ERC20 contract
-pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
+/// Test the logic of a Token contract
+pub fn token_test(deployed_addr: &Address<Token>) -> Model {
     let owner = get_current_address();
     let other = &OTHER;
 
     let mut m = Model::default();
     m.initialize(&owner);
 
-    let client = ERC20Client::at(deployed_addr);
-    let burn_client = ERC20BurnClient::at(deployed_addr);
-    let clawback_client = ERC20ClawbackClient::at(deployed_addr);
+    let client = TokenClient::at(deployed_addr);
+    let burn_client = TokenBurnClient::at(deployed_addr);
+    let clawback_client = TokenClawbackClient::at(deployed_addr);
 
     #[cfg(feature = "metadata")]
     {
-        let client_meta = ERC20MetadataClient::at(deployed_addr);
-        client_meta.initialize(
+        let client_meta = TokenMetadataClient::at(deployed_addr);
+        token::MetadataInitClient::new(deployed_addr).initialize(
             &owner,
-            Some(TOKEN_NAME.try_into().unwrap()),
-            Some(TOKEN_SYMBOL.try_into().unwrap()),
-            Some(TOKEN_DECIMALS),
+            TOKEN_NAME.try_into().unwrap(),
+            TOKEN_SYMBOL.try_into().unwrap(),
+            TOKEN_DECIMALS,
         );
 
         let name = client_meta.name();
         let symbol = client_meta.symbol();
 
-        assert_eq!(Some(TOKEN_NAME), name.as_ref().map(|n| n.as_str()));
-        assert_eq!(Some(TOKEN_SYMBOL), symbol.as_ref().map(|s| s.as_str()));
-        assert_eq!(Some(TOKEN_DECIMALS), client_meta.decimals());
+        assert_eq!(TOKEN_NAME, name.as_str());
+        assert_eq!(TOKEN_SYMBOL, symbol.as_str());
+        assert_eq!(TOKEN_DECIMALS, client_meta.decimals());
 
         println!("Using token: {TOKEN_NAME} ({TOKEN_SYMBOL}; {TOKEN_DECIMALS} decimals)");
     }
 
     #[cfg(not(feature = "metadata"))]
-    client.initialize(&owner);
+    token::ExampleInitClient::new(deployed_addr).initialize(&owner);
 
     // Mint (an amount != 100, so a hardcoded event amount can't hide)
     let amt = 101;
-    client.mint(&owner, amt);
+    TokenMintClient::new(deployed_addr).mint(&owner, amt);
     m.mint(&owner, amt);
 
     // A negative amount is refused before anything else is checked
     assert_eq!(
-        client.try_mint(&owner, -1).unwrap_err().try_as(),
-        Some(ERC20Error::NegativeAmount)
+        TokenMintClient::new(deployed_addr)
+            .try_mint(&owner, -1)
+            .unwrap_err()
+            .try_as(),
+        Some(TokenError::NegativeAmount)
     );
 
     // Burn our own tokens
@@ -91,7 +94,7 @@ pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
         assert!(m.balances[&owner] < amt);
         assert_eq!(
             burn_client.try_burn(amt).unwrap_err().try_as(),
-            Some(ERC20Error::TooLarge)
+            Some(TokenError::TooLarge)
         );
     }
 
@@ -105,7 +108,7 @@ pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
         assert!(m.balances[&owner] < 1000);
         assert_eq!(
             client.try_transfer(other, 1000).unwrap_err().try_as(),
-            Some(ERC20Error::TooLarge)
+            Some(TokenError::TooLarge)
         );
     }
 
@@ -125,7 +128,7 @@ pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
             .try_adjust_allowance(other, -20)
             .unwrap_err()
             .try_as(),
-        Some(ERC20Error::TooLarge)
+        Some(TokenError::TooLarge)
     );
 
     // Withdraw some approval
@@ -148,7 +151,7 @@ pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
     assert!(balance > 0);
     assert_eq!(
         client.try_delete_balance().unwrap_err().try_as(),
-        Some(ERC20Error::BalanceNotZero)
+        Some(TokenError::BalanceNotZero)
     );
 
     // ... but an emptied one can, and reads as zero afterwards
@@ -165,31 +168,31 @@ pub fn erc20_test(deployed_addr: &Address<Token>) -> Model {
 
 /// Test the administrator checks: initialization happens once, and only the
 /// configured administrator can mint or claw back.
-pub fn erc20_admin_test(code: &ContractHash<Token>, deployed_addr: &Address<Token>) {
+pub fn token_admin_test(code: &ContractHash<Token>, deployed_addr: &Address<Token>) {
     let caller = get_current_address();
 
-    // `deployed_addr` is already initialized by `erc20_test`
+    // `deployed_addr` is already initialized by `token_test`
     assert_eq!(
-        ERC20Client::at(deployed_addr)
+        token::ExampleInitClient::new(deployed_addr)
             .try_initialize(&caller)
             .unwrap_err()
             .try_as(),
-        Some(ERC20Error::AlreadyInitialized)
+        Some(TokenError::AlreadyInitialized)
     );
 
     // A second token administered by another address refuses this caller
     let token = code.deploy(&OTHER_ADMIN_NONCE);
-    let client = ERC20Client::at(&token);
-    client.initialize(&OTHER);
+    let client = TokenMintClient::new(&token);
+    token::ExampleInitClient::new(&token).initialize(&OTHER);
     assert_eq!(
         client.try_mint(&caller, 1).unwrap_err().try_as(),
-        Some(ERC20Error::MustBeContractOwner)
+        Some(TokenError::MustBeContractOwner)
     );
     assert_eq!(
-        ERC20ClawbackClient::at(&token)
+        TokenClawbackClient::at(&token)
             .try_clawback(&OTHER, 1)
             .unwrap_err()
             .try_as(),
-        Some(ERC20Error::MustBeContractOwner)
+        Some(TokenError::MustBeContractOwner)
     );
 }

@@ -163,7 +163,7 @@ impl Deref for Etx {
 
 fn event_handler(e: &thruput_sdk::types::event::TxEmittedEvent) {
     use swap_pair::events::*;
-    use thruput_erc20_if as erc20;
+    use thruput_token_if as token;
 
     let e: EmittedEvent = e.into();
 
@@ -173,8 +173,8 @@ fn event_handler(e: &thruput_sdk::types::event::TxEmittedEvent) {
     };
 
     match topic0 {
-        erc20::TransferEvent::SIGNATURE => {
-            let e: TypedEvent<erc20::TransferEvent> = TypedEvent::new(e.raw());
+        token::TransferEvent::SIGNATURE => {
+            let e: TypedEvent<token::TransferEvent> = TypedEvent::new(e.raw());
             let amount = e.payload().amount;
 
             println!("EEE Transfer {}", amount);

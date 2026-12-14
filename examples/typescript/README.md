@@ -85,7 +85,7 @@ npm run example:view-native-token-balance
 
 Replace the entire placeholder with the public address. Expected: `rawBalance`,
 formatted `balance`, and the read's block height. This uses the SDK's generated
-ERC20 view and needs no private key.
+Token view and needs no private key.
 
 Try the sender's public address too. Its balance also reflects execution costs,
 so do not assume the transfer amount is its only deduction.
@@ -245,7 +245,7 @@ See the [firehose consumption guide](https://www.thruput.network/docs/guides/con
 ## 9. Transfer an application token
 
 Source: [transfer-token.ts](transfer-token.ts). This lesson uses the published
-ERC20 binding to transfer a token created by Launchpad. Start with a disposable
+Token binding to transfer a token created by Launchpad. Start with a disposable
 local signer that holds test tokens and enough native tokens for scheduling.
 The [Airdrop app](../../apps/airdrop/README.md) can supply the test assets.
 The token contract also needs native funding for a new recipient's balance row;
@@ -278,7 +278,7 @@ const issue = SignedOp.v0_2.executeSignedOp.call({
   gasLimit: callGas,
   args: permit,
 });
-const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
+const allow = TokenPermit.v0_1.increaseAllowanceSigned.call({
   address: token,
   gasLimit: callGas,
   args: { grant: returnedToken(issue).as("PermitGrant") },

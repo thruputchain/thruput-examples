@@ -16,7 +16,7 @@ import {
 import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
 import { loadArtifacts, withLocalScenario } from "@thruputchain/testkit";
 import { provisionSwap } from "../../apps/swap/scripts/index";
-import { ERC20 } from "../../apps/swap/src/contracts/generated/erc20";
+import { ExampleInit, Token, TokenMint } from "../../apps/swap/src/contracts/generated/token";
 import { SwapFactory } from "../../apps/swap/src/contracts/generated/swap-factory";
 import { SwapRouter } from "../../apps/swap/src/contracts/generated/swap-router";
 import {
@@ -66,8 +66,8 @@ test(
           const alice = scenario.actor("alice");
           const bob = scenario.actor("bob");
           const carol = scenario.actor("carol");
-          const { erc20 } = await loadArtifacts({
-            erc20: join(root, "target/thruput/erc20.rv32a"),
+          const { token } = await loadArtifacts({
+            token: join(root, "target/thruput/token.rv32a"),
           });
           const balance = async (
             token: ContractAddress,
@@ -75,7 +75,7 @@ test(
           ) =>
             (
               await scenario.view(
-                ERC20.v0_1.getBalanceOf.viewRequest({
+                Token.v0_1.getBalanceOf.viewRequest({
                   address: token,
                   args: { addr: owner },
                 }),
@@ -88,10 +88,10 @@ test(
             async () => {
               const tokens: ContractAddress[] = [];
               for (const index of [0, 1]) {
-                const deployment = erc20.prepare(alice.account.address);
+                const deployment = token.prepare(alice.account.address);
                 await alice.deploy(deployment, {
                   amount: 10_000_000n,
-                  initializer: ERC20.v0_1.initialize.call({
+                  initializer: ExampleInit.v0_1.initialize.call({
                     address: deployment.address,
                     gasLimit,
                     args: { administrator: alice.account.address },
@@ -99,7 +99,7 @@ test(
                 });
                 await alice.call(
                   [alice, bob, carol].map((user) =>
-                    ERC20.v0_1.mint.call({
+                    TokenMint.v0_1.mint.call({
                       address: deployment.address,
                       gasLimit,
                       args: { receiver: user.account.address, amount: supply },
@@ -116,7 +116,7 @@ test(
           await scenario.run.step("create-pair", () =>
             alice.call(
               [
-                ERC20.v0_1.adjustAllowance.call({
+                Token.v0_1.adjustAllowance.call({
                   address: NATIVE_TOKEN_ADDRESS,
                   gasLimit,
                   args: { spender: factory, difference: 30_000_000n },
@@ -129,7 +129,7 @@ test(
               ],
               {
                 contractsToDeploy: [
-                  erc20.prepare(alice.account.address).contract,
+                  token.prepare(alice.account.address).contract,
                 ],
               },
             ),
@@ -164,7 +164,7 @@ test(
           )!.selector;
           // Swaps take input tokens from the user when the driver processes them.
           const approve = (token: ContractAddress, amount: bigint) =>
-            ERC20.v0_1.adjustAllowance.call({
+            Token.v0_1.adjustAllowance.call({
               address: token,
               gasLimit,
               args: { spender: pool.handler, difference: amount },
@@ -291,7 +291,7 @@ test(
           await assert.rejects(
             scenario.run.step("carol-duplicate-pair", () =>
               carol.call([
-                ERC20.v0_1.adjustAllowance.call({
+                Token.v0_1.adjustAllowance.call({
                   address: NATIVE_TOKEN_ADDRESS,
                   gasLimit,
                   args: { spender: factory, difference: 30_000_000n },

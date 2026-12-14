@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useBalance, useClient, useWallet } from "@thruputchain/react";
 import { addressFromBase58, formatUnits, toBase58 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import { ArrowRightIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/app-shell";
@@ -52,7 +52,7 @@ export function App({ config }: { config: PublicConfig }) {
         );
       const balances = await Promise.all(
         config.tokens.map((t) =>
-          ERC20.v0_1.getBalanceOf.view({
+          Token.v0_1.getBalanceOf.view({
             client,
             address: addressFromBase58(t.address),
             args: { addr: contract },

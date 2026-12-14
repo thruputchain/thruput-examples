@@ -5,7 +5,7 @@ import { contractAddress } from "@thruputchain/protocol";
 import type { FormEvent } from "react";
 import { expect, it, vi } from "vitest";
 import { StandardTokenFactory } from "@/contracts/generated/standard-token-factory";
-import { ERC20 } from "@/contracts/generated/standard-token";
+import { Token } from "@/contracts/generated/standard-token";
 import { configuration } from "@/test/fixtures";
 import { useLaunch } from "./use-launch";
 
@@ -59,7 +59,7 @@ it("funds the predicted address and creates the token in one batch", async () =>
   const [label, request, context] = await reviewAndLaunch();
   expect(label).toBe("Launch token");
   expect(request.calls.map((call: { method: { name: string } }) => call.method.name)).toEqual([
-    ERC20.v0_1.transfer.name,
+    Token.v0_1.transfer.name,
     StandardTokenFactory.v0_1.createToken.name,
   ]);
   expect(request.contractsToDeploy).toEqual([{ code: "token" }]);

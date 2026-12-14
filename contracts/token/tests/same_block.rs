@@ -10,10 +10,10 @@
 //! Ethereum-trained intuition gets wrong: an approval cannot be spent in the
 //! block that grants it.
 
-use erc20::ERC20Client;
-use thruput_erc20_if::ERC20Error;
 use thruput_sdk::call::RawCallError;
 use thruput_sdk::*;
+use thruput_token_if::TokenError;
+use token::TokenClient;
 
 fn token() -> ContractAddress {
     ContractAddress::named("token")
@@ -35,13 +35,12 @@ fn carol() -> ContractAddress {
 /// -- all committed, because the block that wrote them has been advanced past.
 fn setup(minted: i128) -> TestEnvironmentHandle {
     let env = TestEnvironment::no_cost();
-    erc20::register_mock_contract(&env).deploy_contract_to(&token());
+    token::register_mock_contract(&env).deploy_contract_to(&token());
 
     env.transact(|tx| {
         tx.call(&admin()).run(move || {
-            let erc20 = ERC20Client::new(&token());
-            erc20.initialize(&admin());
-            erc20.mint(&alice(), minted);
+            token::ExampleInitClient::new(&token()).initialize(&admin());
+            token::TokenMintClient::new(&token()).mint(&alice(), minted);
         })
     })
     .assert_success();
@@ -57,14 +56,14 @@ fn transfer(
 ) -> TransactResult {
     env.transact(|tx| {
         tx.call(&from)
-            .run(move || ERC20Client::new(&token()).transfer(&to, amount))
+            .run(move || TokenClient::new(&token()).transfer(&to, amount))
     })
 }
 
 fn balance_of(env: &TestEnvironmentHandle, who: ContractAddress) -> i128 {
     let result = env.transact(|tx| {
         tx.call(&admin())
-            .run(move || ERC20Client::new(&token()).get_balance_of(&who))
+            .run(move || TokenClient::new(&token()).get_balance_of(&who))
     });
     result.assert_success();
     result.assert_return_as::<i128>()
@@ -73,7 +72,7 @@ fn balance_of(env: &TestEnvironmentHandle, who: ContractAddress) -> i128 {
 fn total_supply(env: &TestEnvironmentHandle) -> i128 {
     let result = env.transact(|tx| {
         tx.call(&admin())
-            .run(|| ERC20Client::new(&token()).total_supply())
+            .run(|| TokenClient::new(&token()).total_supply())
     });
     result.assert_success();
     result.assert_return_as::<i128>()
@@ -84,9 +83,9 @@ fn assert_too_large(result: &TransactResult) {
     result.assert_abort();
     match into_root_call_result::<()>(result) {
         Err(RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as::<ERC20Error>(), Some(ERC20Error::TooLarge));
+            assert_eq!(error.try_as::<TokenError>(), Some(TokenError::TooLarge));
         }
-        other => panic!("expected ERC20Error::TooLarge, got {other:?}"),
+        other => panic!("expected TokenError::TooLarge, got {other:?}"),
     }
 }
 
@@ -150,12 +149,12 @@ fn same_block_credits_merge() {
     transfer(&env, alice(), bob(), 30).assert_success();
     env.transact(|tx| {
         tx.call(&admin())
-            .run(|| ERC20Client::new(&token()).mint(&bob(), 50))
+            .run(|| token::TokenMintClient::new(&token()).mint(&bob(), 50))
     })
     .assert_success();
     env.transact(|tx| {
         tx.call(&admin())
-            .run(|| ERC20Client::new(&token()).mint(&carol(), 7))
+            .run(|| token::TokenMintClient::new(&token()).mint(&carol(), 7))
     })
     .assert_success();
     env.advance_block();
@@ -176,14 +175,14 @@ fn an_approval_is_not_spendable_in_its_own_block() {
 
     env.transact(|tx| {
         tx.call(&alice())
-            .run(|| ERC20Client::new(&token()).adjust_allowance(&bob(), 40))
+            .run(|| TokenClient::new(&token()).adjust_allowance(&bob(), 40))
     })
     .assert_success();
 
     let spend = |env: &TestEnvironmentHandle| {
         env.transact(|tx| {
             tx.call(&bob())
-                .run(|| ERC20Client::new(&token()).transfer_from(&alice(), &carol(), 40))
+                .run(|| TokenClient::new(&token()).transfer_from(&alice(), &carol(), 40))
         })
     };
     assert_too_large(&spend(&env));
@@ -203,14 +202,14 @@ fn an_allowance_spend_merges_with_the_owners_own_debit() {
 
     env.transact(|tx| {
         tx.call(&alice())
-            .run(|| ERC20Client::new(&token()).adjust_allowance(&bob(), 40))
+            .run(|| TokenClient::new(&token()).adjust_allowance(&bob(), 40))
     })
     .assert_success();
     env.advance_block();
 
     env.transact(|tx| {
         tx.call(&bob())
-            .run(|| ERC20Client::new(&token()).transfer_from(&alice(), &carol(), 40))
+            .run(|| TokenClient::new(&token()).transfer_from(&alice(), &carol(), 40))
     })
     .assert_success();
     transfer(&env, alice(), bob(), 60).assert_success();

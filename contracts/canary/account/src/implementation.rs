@@ -1,8 +1,8 @@
 use canary::CanaryClient;
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::storage::Value;
 use thruput_sdk::sys::{SyscallErrorCode, SyscallNo};
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 /// The Ed25519 key's slot.
 pub const CLASSICAL_SLOT: u32 = 0;
@@ -107,7 +107,7 @@ impl CanaryAccount {
     }
 }
 
-#[contract(throws(AccountError, thruput_erc20_if::ERC20Error), emits(Retired))]
+#[contract(throws(AccountError, thruput_token_if::TokenError), emits(Retired))]
 impl CanaryAccount {
     /// Register `classical` and `post_quantum`, which must be an ML-DSA-65 key, as the account's
     /// signers, and watch `canary` for a fall of at least `trigger_bits` bits. Call it in the
@@ -145,7 +145,7 @@ impl CanaryAccount {
 
     /// Pay `amount` of `token` to `to`. Either key may sign; but if only the Ed25519 key did, the
     /// canary must not have seen a curve of the trigger's size fall.
-    pub fn pay(&self, token: Address<ERC20Client>, to: ContractAddress, amount: i128) {
+    pub fn pay(&self, token: Address<TokenClient>, to: ContractAddress, amount: i128) {
         let config = self.load();
         let weight = Self::claimed_weight();
         ensure(weight >= CLASSICAL_WEIGHT, AccountError::InsufficientWeight);

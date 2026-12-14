@@ -2,12 +2,12 @@
 //!
 //! `cargo test` runs the contract natively; this runs the artifact `thruput build` produced, so a
 //! fault in the clearing arithmetic (an overflow, a panic) is a real abort here. Run via
-//! `thruput test -p speedex`, after building `speedex` and `erc20`.
+//! `thruput test -p speedex`, after building `speedex` and `token`.
 
 use speedex::engine::{self, Grid, PRICE_ONE};
 use speedex::*;
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 hash_ident! { static TEST: ContractAddress; }
 hash_ident! { static ALICE: ContractAddress; }
@@ -38,8 +38,8 @@ fn run<T>(env: &TestEnvironmentHandle, who: &ContractAddress, f: impl Fn() -> T)
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn ring_trade_rv32() {
     let env = TestEnvironment::no_cost();
-    let token_hash = ContractHash::<ERC20Client>::new(
-        env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a")),
+    let token_hash = ContractHash::<TokenClient>::new(
+        env.setup_create_contract(&load_rv32_contract("../../target/thruput/token.rv32a")),
     );
     let exchange_hash = ContractHash::<SpeedexClient>::new(
         env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a")),
@@ -52,7 +52,7 @@ fn ring_trade_rv32() {
             token_hash.deploy(&TOKEN_C_NONCE),
         ];
         for t in &tokens {
-            t.client().initialize(&TEST);
+            token::ExampleInitClient::new(&t).initialize(&TEST);
         }
         let exchange = exchange_hash.deploy(&EXCHANGE_NONCE);
         let mut assets = [Address::default(); MAX_ASSETS];
@@ -65,9 +65,7 @@ fn ring_trade_rv32() {
     let users = [(&ALICE, 0u32, 1u32), (&BOB, 1, 2), (&CAROL, 2, 0)];
     run(&env, &TEST, || {
         for (user, sell, _) in users {
-            tokens[sell as usize]
-                .client()
-                .mint(user, (1000 * UNIT) as i128);
+            token::TokenMintClient::new(&tokens[sell as usize]).mint(user, (1000 * UNIT) as i128);
         }
     });
     env.advance_block();
@@ -129,8 +127,8 @@ fn ring_trade_rv32() {
 #[ignore = "requires RV32 build — run via `thruput test`"]
 fn largest_clearing_fits_the_guest_rv32() {
     let env = TestEnvironment::no_cost();
-    let token_hash = ContractHash::<ERC20Client>::new(
-        env.setup_create_contract(&load_rv32_contract("../../target/thruput/erc20.rv32a")),
+    let token_hash = ContractHash::<TokenClient>::new(
+        env.setup_create_contract(&load_rv32_contract("../../target/thruput/token.rv32a")),
     );
     let exchange_hash = ContractHash::<SpeedexClient>::new(
         env.setup_create_contract(&load_rv32_contract("../../target/thruput/speedex.rv32a")),
@@ -144,12 +142,12 @@ fn largest_clearing_fits_the_guest_rv32() {
         .map(|v| v.parse().unwrap())
         .unwrap_or(MAX_ASSETS);
     let (exchange, tokens) = run(&env, &TEST, || {
-        let tokens: Vec<Address<ERC20Client>> = (0..n as u8)
+        let tokens: Vec<Address<TokenClient>> = (0..n as u8)
             .map(|i| {
                 let nonce = DeployNonce::new(SHA256Hash::from([i + 1; 32]));
                 let t = token_hash.deploy(&nonce);
-                t.client().initialize(&TEST);
-                t.client().mint(&ALICE, i128::MAX / 4);
+                token::ExampleInitClient::new(&t).initialize(&TEST);
+                token::TokenMintClient::new(&t).mint(&ALICE, i128::MAX / 4);
                 t
             })
             .collect();

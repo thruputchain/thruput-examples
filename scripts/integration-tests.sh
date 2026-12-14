@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Run integration (RPC-targeted) tests: ERC20's RPC tests, and Counter's live
+# Run integration (RPC-targeted) tests: Token's RPC tests, and Counter's live
 # Testkit test.
 #
 # Requires thruput-cli 0.49.0 or newer and a compatible hog-devnode. Counter's
@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-itest_contracts=(erc20)
+itest_contracts=(token)
 
 for pkg in "${itest_contracts[@]}"; do
     echo "::group::thruput test --integration -p $pkg"

@@ -6,10 +6,10 @@ use swap_handler::SwapHandlerClient;
 use swap_if::{LiquidityToken, SwapHashes};
 use swap_pair::Pair;
 use swap_pair::u256::U256;
-use thruput_erc20_if::{Difference, ERC20Client};
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::Node;
 use thruput_sdk::*;
+use thruput_token_if::{Difference, TokenClient};
 
 hash_ident! { pub static DEPLOYER: ContractAddress; }
 hash_ident! { pub static FEE_ADDR: ContractAddress; }
@@ -46,10 +46,10 @@ fn fund_deploy_target<C>(env: &TestEnvironmentHandle, nonce: &DeployNonce, code:
 struct Setup {
     env: TestEnvironmentHandle,
     factory: Address<SwapFactoryClient>,
-    token0: Address<ERC20Client>,
-    token1: Address<ERC20Client>,
+    token0: Address<TokenClient>,
+    token1: Address<TokenClient>,
     // The token the factory deploys, for tests that need one more of them.
-    token_hash: ContractHash<ERC20Client>,
+    token_hash: ContractHash<TokenClient>,
 }
 
 // Register the pool's contracts, deploy two funded tokens, and deploy+init a factory with `fee_to =
@@ -66,7 +66,7 @@ fn register_contracts(
 ) -> (SwapHashes, ContractHash<SwapFactoryClient>) {
     (
         SwapHashes {
-            token: ContractHash::of_mock(&erc20::register_mock_contract(env)),
+            token: ContractHash::of_mock(&token::register_mock_contract(env)),
             handler: ContractHash::of_mock(&swap_handler::register_mock_contract(env)),
             driver: ContractHash::of_mock(&swap_driver::register_mock_contract(env)),
         },
@@ -82,7 +82,7 @@ fn register_contracts(
 
     (
         SwapHashes {
-            token: ContractHash::new(env.setup_create_contract(&load("erc20"))),
+            token: ContractHash::new(env.setup_create_contract(&load("token"))),
             handler: ContractHash::new(env.setup_create_contract(&load("swap_handler"))),
             driver: ContractHash::new(env.setup_create_contract(&load("swap_driver"))),
         },
@@ -94,8 +94,8 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
     let (hashes, factory_hash) = register_contracts(&env);
-    // The pool's LP token and the tokens it swaps are the same ERC20 code.
-    let token_hash = hashes.token.cast::<ERC20Client>();
+    // The pool's LP token and the tokens it swaps are the same Token code.
+    let token_hash = hashes.token.cast::<TokenClient>();
 
     // The native token is a precompile: it is live at its address from genesis and cannot be
     // redeployed. It still keeps its allowance ledger in its own storage, and pays for it like any
@@ -113,10 +113,10 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
     let (token0, token1) = exec_tx(&env, &DEPLOYER, || {
         let t0 = token_hash.deploy(&T0_NONCE);
         let t1 = token_hash.deploy(&T1_NONCE);
-        t0.client().initialize(&DEPLOYER);
-        t1.client().initialize(&DEPLOYER);
-        t0.client().mint(&DEPLOYER, SUPPLY as i128);
-        t1.client().mint(&DEPLOYER, SUPPLY as i128);
+        token::ExampleInitClient::new(&t0).initialize(&DEPLOYER);
+        token::ExampleInitClient::new(&t1).initialize(&DEPLOYER);
+        token::TokenMintClient::new(&t0).mint(&DEPLOYER, SUPPLY as i128);
+        token::TokenMintClient::new(&t1).mint(&DEPLOYER, SUPPLY as i128);
         (t0, t1)
     })
     .unwrap();
@@ -134,7 +134,7 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
     // The factory funds the pool's three contracts as it deploys them, on the allowance the creator
     // grants it.
     exec_tx(&env, &DEPLOYER, || {
-        ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
+        TokenClient::new(&ADDRESS_NATIVE_TOKEN)
             .adjust_allowance(&factory, CONTRACT_FUNDING as Difference);
     })
     .unwrap();
@@ -162,14 +162,14 @@ fn a_second_pool_in_one_block_fails_at_commit() {
     let token_hash = s.token_hash;
     let token2 = exec_tx(&s.env, &DEPLOYER, || {
         let t2 = token_hash.deploy(&T2_NONCE);
-        t2.client().initialize(&DEPLOYER);
+        token::ExampleInitClient::new(&t2).initialize(&DEPLOYER);
         t2
     })
     .unwrap();
     s.env.advance_block();
 
     let (factory, token0, token1) = (s.factory, s.token0, s.token1);
-    let create = |a: Address<ERC20Client>, b: Address<ERC20Client>| {
+    let create = |a: Address<TokenClient>, b: Address<TokenClient>| {
         exec_tx(&s.env, &DEPLOYER, move || {
             factory.client().create_pair(&a, &b, FUNDING)
         })
@@ -297,7 +297,7 @@ fn fee_accrues_to_factory_fee_to() {
     let (pair, lp, t0, t1) = prime_and_grow(&s);
 
     let fee_before = exec_tx(&s.env, &DEPLOYER, || {
-        ERC20Client::at(&lp).get_balance_of(&FEE_ADDR)
+        TokenClient::at(&lp).get_balance_of(&FEE_ADDR)
     })
     .unwrap();
     assert_eq!(fee_before, 0, "the first liquidity event mints no fee");
@@ -313,7 +313,7 @@ fn fee_accrues_to_factory_fee_to() {
     s.env.advance_block();
 
     let fee = exec_tx(&s.env, &DEPLOYER, || {
-        ERC20Client::at(&lp).get_balance_of(&FEE_ADDR)
+        TokenClient::at(&lp).get_balance_of(&FEE_ADDR)
     })
     .unwrap();
 
@@ -344,8 +344,8 @@ fn prime_and_grow(
 ) -> (
     Address<SwapHandlerClient>,
     Address<LiquidityToken>,
-    Address<ERC20Client>,
-    Address<ERC20Client>,
+    Address<TokenClient>,
+    Address<TokenClient>,
 ) {
     // Copied out before the closures: capturing them through `s` would drag the whole `Setup` --
     // and its environment handle -- across `exec_tx`'s unwind boundary.
@@ -378,8 +378,8 @@ fn prime_and_grow(
 fn second_liquidity_event(
     env: &TestEnvironmentHandle,
     pair: Address<SwapHandlerClient>,
-    t0: Address<ERC20Client>,
-    t1: Address<ERC20Client>,
+    t0: Address<TokenClient>,
+    t1: Address<TokenClient>,
 ) -> TransactResult {
     env.transact(|tx| deposit_and_mint_frame(tx, pair, t0, t1))
 }
@@ -390,8 +390,8 @@ fn second_liquidity_event(
 fn deposit_and_mint(
     env: &TestEnvironmentHandle,
     pool: Address<SwapHandlerClient>,
-    t0: Address<ERC20Client>,
-    t1: Address<ERC20Client>,
+    t0: Address<TokenClient>,
+    t1: Address<TokenClient>,
 ) -> TransactResult {
     env.transact(|tx| deposit_and_mint_frame(tx, pool, t0, t1))
 }
@@ -399,8 +399,8 @@ fn deposit_and_mint(
 fn deposit_and_mint_frame(
     tx: &mut MockTransactionHandler,
     pool: Address<SwapHandlerClient>,
-    t0: Address<ERC20Client>,
-    t1: Address<ERC20Client>,
+    t0: Address<TokenClient>,
+    t1: Address<TokenClient>,
 ) -> FrameResult {
     tx.call(&DEPLOYER)
         .run_continuable(|frame| {

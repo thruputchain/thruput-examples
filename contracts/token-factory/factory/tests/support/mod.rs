@@ -4,8 +4,8 @@
 use standard_token_factory::{
     Amount, FactoryConfig, Name, StandardTokenClients, StandardTokenFactoryClient, Symbol,
 };
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 pub const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
 pub const ADMIN: ContractAddress = ContractAddress::new([0x20; 32]);
@@ -23,9 +23,9 @@ pub const FEE: Amount = 25;
 pub struct Creation {
     pub nonce: SHA256Hash,
     pub administrator: ContractAddress,
-    pub name: Option<Name>,
-    pub symbol: Option<Symbol>,
-    pub decimals: Option<u32>,
+    pub name: Name,
+    pub symbol: Symbol,
+    pub decimals: u32,
     pub initial_holder: ContractAddress,
     pub initial_supply: Amount,
 }
@@ -35,9 +35,9 @@ impl Default for Creation {
         Self {
             nonce: TOKEN_NONCE,
             administrator: ADMIN,
-            name: Some("Standard Token".try_into().unwrap()),
-            symbol: Some("STD".try_into().unwrap()),
-            decimals: Some(9),
+            name: "Standard Token".try_into().unwrap(),
+            symbol: "STD".try_into().unwrap(),
+            decimals: 9,
             initial_holder: HOLDER,
             initial_supply: 1_000,
         }
@@ -48,7 +48,7 @@ pub struct Setup {
     pub env: TestEnvironmentHandle,
     pub factory: Address<StandardTokenFactoryClient>,
     pub wallet: ContractAddress,
-    pub native_token: Address<ERC20Client>,
+    pub native_token: Address<TokenClient>,
     pub token_hash: ContractHash<StandardTokenClients>,
     pub fee: Amount,
     pub fee_recipient: Option<ContractAddress>,
@@ -77,7 +77,7 @@ pub fn setup_with_token(
 ) -> Setup {
     let env = TestEnvironment::no_cost();
     let native_hash =
-        ContractHash::<ERC20Client>::of_mock(&standard_token::register_mock_contract(&env));
+        ContractHash::<TokenClient>::of_mock(&standard_token::register_mock_contract(&env));
     let token_hash = register_token(&env);
     let factory_hash = ContractHash::<StandardTokenFactoryClient>::of_mock(
         &standard_token_factory::register_mock_contract(&env),
@@ -89,8 +89,8 @@ pub fn setup_with_token(
             let factory = factory_hash.deploy(&FACTORY_NONCE);
 
             let native = native_token.client();
-            native.initialize(&ROOT);
-            native.mint(&ROOT, 1_000_000);
+            standard_token::ExampleInitClient::new(&native_token).initialize(&ROOT);
+            thruput_token_if::TokenMintClient::new(&native_token).mint(&ROOT, 1_000_000);
             native.transfer(&WALLET, 100_000);
 
             factory.client().initialize(FactoryConfig {

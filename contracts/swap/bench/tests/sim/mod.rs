@@ -1,13 +1,13 @@
 #![allow(unused)]
 
 use swap_factory::POOL_FUNDING;
-use swap_if::{ERC20Client, Pool, SwapHashes};
-use thruput_erc20_if::{Amount, Difference};
+use swap_if::{Pool, SwapHashes, TokenClient};
 use thruput_sdk::ContractHash;
 use thruput_testkit::xdr::types::ContractAddress;
 use thruput_testkit::{AgentContext, Caller, DeployOptions, Result, xdrs};
+use thruput_token_if::{Amount, Difference};
 
-pub type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
+pub type TokenRemote = thruput_token_if::TokenRemote<Caller>;
 pub type SwapFactoryRemote = swap_if::SwapFactoryRemote<Caller>;
 pub type SwapRouterRemote = swap_if::SwapRouterRemote<Caller>;
 pub type SwapDriverRemote = swap_if::SwapDriverRemote<Caller>;
@@ -36,9 +36,9 @@ pub const CONTRACT_FUNDING: Amount = 1_000_000_000;
 // The contract suite, bound to the agent that deployed it. (The handler is
 // only ever named, never called.)
 pub struct Swap {
-    pub token0: ERC20Remote,
-    pub token1: ERC20Remote,
-    pub lp: ERC20Remote,
+    pub token0: TokenRemote,
+    pub token1: TokenRemote,
+    pub lp: TokenRemote,
     pub handler: Address,
     pub driver: SwapDriverRemote,
     pub router: SwapRouterRemote,
@@ -46,23 +46,23 @@ pub struct Swap {
 
 // The native-token contract.
 //
-// It lives at the genesis precompile address and speaks the ERC20 interface, vendored at
-// `thruput-erc20-if` 0.1.3. Entrypoints derive from the interface's major version, which
-// 0.1.3 shares with the `thruput-erc20-if` this proxy is generated from.
-pub fn native_token(ctx: &AgentContext) -> ERC20Remote {
-    ERC20Remote::new(
+// It lives at the genesis precompile address and speaks the Token interface, vendored at
+// `thruput-token-if` 0.1.3. Entrypoints derive from the interface's major version, which
+// 0.1.3 shares with the `thruput-token-if` this proxy is generated from.
+pub fn native_token(ctx: &AgentContext) -> TokenRemote {
+    TokenRemote::new(
         ctx.caller().clone(),
         &thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN,
     )
 }
 
-// Convert an ERC20 amount to the swap interfaces' unsigned amount.
+// Convert a Token amount to the swap interfaces' unsigned amount.
 pub fn swap_amount(amount: Amount) -> swap_if::Amount {
     swap_if::Amount::try_from(amount).expect("bug: negative token amount")
 }
 
 // Grant `target` enough native tokens to pay for the storage it will create.
-async fn fund(native: &ERC20Remote, target: Address) -> Result<()> {
+async fn fund(native: &TokenRemote, target: Address) -> Result<()> {
     native.transfer(&target, CONTRACT_FUNDING).await
 }
 
@@ -98,13 +98,13 @@ impl LPConfig {
 // - have the factory create the pool with our own funds
 pub async fn deploy_and_init(
     ctx: &mut AgentContext,
-    native: &ERC20Remote,
+    native: &TokenRemote,
     fee_to: Option<Address>,
 ) -> Result<Swap> {
     let me = ctx.address();
     let funded = DeployOptions::funded(CONTRACT_FUNDING as u128);
 
-    // Register the code the factory will deploy by hash. (erc20 registers when
+    // Register the code the factory will deploy by hash. (token registers when
     // we deploy the tokens below; the rest we register explicitly, since the
     // factory deploys their instances. The router is deployed directly below,
     // so it needs no registration by hash.)
@@ -118,18 +118,26 @@ pub async fn deploy_and_init(
 
     // The two A/B token contracts (owned by us). Each is funded at deploy so it
     // can pay for the storage its state writes create.
-    let token0 = ctx.deploy_artifact("erc20", funded).await?.address;
-    let token1 = ctx.deploy_artifact("erc20", funded).await?.address;
+    let token0 = ctx.deploy_artifact("token", funded).await?.address;
+    let token1 = ctx.deploy_artifact("token", funded).await?.address;
     let (token0, token1) = (
-        ERC20Remote::new(ctx.caller().clone(), &token0),
-        ERC20Remote::new(ctx.caller().clone(), &token1),
+        TokenRemote::new(ctx.caller().clone(), &token0),
+        TokenRemote::new(ctx.caller().clone(), &token1),
     );
-    token0.initialize(&me).await?;
-    token1.initialize(&me).await?;
+    token::ExampleInitRemote::new(ctx.caller().clone(), &token0.address())
+        .initialize(&me)
+        .await?;
+    token::ExampleInitRemote::new(ctx.caller().clone(), &token1.address())
+        .initialize(&me)
+        .await?;
 
     // Mint ourselves a supply of each token, used below to prime the pool.
-    token0.mint(&me, SUPPLY).await?;
-    token1.mint(&me, SUPPLY).await?;
+    thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &token0.address())
+        .mint(&me, SUPPLY)
+        .await?;
+    thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &token1.address())
+        .mint(&me, SUPPLY)
+        .await?;
 
     // Deploy and fund the factory and the router.
     let factory = ctx.deploy_artifact("swap_factory", funded).await?.address;
@@ -137,7 +145,7 @@ pub async fn deploy_and_init(
     let factory = SwapFactoryRemote::new(ctx.caller().clone(), &factory);
     let router = SwapRouterRemote::new(ctx.caller().clone(), &router);
     let hashes = SwapHashes {
-        token: ContractHash::new(ctx.contract_hash("erc20")?),
+        token: ContractHash::new(ctx.contract_hash("token")?),
         handler: ContractHash::new(ctx.contract_hash("swap_handler")?),
         driver: ContractHash::new(ctx.contract_hash("swap_driver")?),
     };
@@ -149,8 +157,8 @@ pub async fn deploy_and_init(
     // Create the pool. The factory funds its three contracts as it deploys
     // them, so we give it an allowance covering all three.
     let (t0, t1): (
-        thruput_sdk::Address<ERC20Client>,
-        thruput_sdk::Address<ERC20Client>,
+        thruput_sdk::Address<TokenClient>,
+        thruput_sdk::Address<TokenClient>,
     ) = (token0.address().into(), token1.address().into());
     let pool_allowance = Difference::try_from(3 * POOL_FUNDING.recommended)
         .expect("bug: pool funding overflows an allowance");
@@ -166,7 +174,7 @@ pub async fn deploy_and_init(
 
     // Complete the suite of contracts from the addresses we got back from the
     // factory
-    let lp = ERC20Remote::new(ctx.caller().clone(), &pool.liquidity_token);
+    let lp = TokenRemote::new(ctx.caller().clone(), &pool.liquidity_token);
     let driver = SwapDriverRemote::new(ctx.caller().clone(), &pool.driver);
 
     Ok(Swap {

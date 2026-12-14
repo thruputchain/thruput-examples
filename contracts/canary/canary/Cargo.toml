@@ -24,9 +24,9 @@ dev = ["thruput-sdk/dev"]
 
 [dependencies]
 thruput-sdk.workspace = true
-thruput-erc20-if.workspace = true
+thruput-token-if.workspace = true
 
 [dev-dependencies]
 canary = { path = ".", features = ["dev"] }
-erc20 = { path = "../../erc20", features = ["dev"] }
+token = { path = "../../token", features = ["dev"] }
 sha2.workspace = true

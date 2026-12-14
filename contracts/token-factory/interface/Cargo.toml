@@ -16,8 +16,8 @@ doctest = false
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
-thruput-erc20-metadata-if = { workspace = true }
+thruput-token-if = { workspace = true }
+thruput-token-metadata-if = { workspace = true }
 
 [dev-dependencies]
 standard-token-factory-if = { path = ".", features = ["dev"] }
@@ -25,7 +25,7 @@ serde_json = { workspace = true }
 hex = { workspace = true }
 
 [features]
-dev = ["thruput-sdk/dev", "thruput-erc20-if/dev"]
+dev = ["thruput-sdk/dev", "thruput-token-if/dev"]
 # Generate and export the `StandardTokenFactoryRemote` proxy, for off-chain clients
 remote = ["thruput-sdk/remote"]
 

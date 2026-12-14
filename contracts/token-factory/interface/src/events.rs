@@ -1,8 +1,8 @@
 //! Standard token factory events.
 
-use thruput_erc20_if::Amount;
-use thruput_erc20_metadata_if::{Name, Symbol};
 use thruput_sdk::{Address, ContractAddress, ContractHash, Event};
+use thruput_token_if::Amount;
+use thruput_token_metadata_if::{Name, Symbol};
 
 use crate::StandardTokenClients;
 
@@ -23,11 +23,11 @@ pub struct TokenCreated {
     /// Amount minted during initialization.
     pub initial_supply: Amount,
     /// Optional display name.
-    pub name: Option<Name>,
+    pub name: Name,
     /// Optional display symbol.
-    pub symbol: Option<Symbol>,
+    pub symbol: Symbol,
     /// Optional display precision.
-    pub decimals: Option<u32>,
+    pub decimals: u32,
     /// Immutable token artifact hash deployed by the factory.
     pub token_code_hash: ContractHash<StandardTokenClients>,
 }

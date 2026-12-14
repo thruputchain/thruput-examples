@@ -7,7 +7,7 @@ import {
   Ed25519Signer,
   toBase58,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import { gasAmount, NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
 import { createLocalClient } from "./local-client.ts";
 import { waitForView } from "./wait-for-view.ts";
@@ -28,7 +28,7 @@ const recipientFunding = await client.requestAirdrop({
   recipient: recipient.address,
 });
 const before = await waitForView(() =>
-  ERC20.v0_1.getBalanceOf.view({
+  Token.v0_1.getBalanceOf.view({
     client,
     address: NATIVE_TOKEN_ADDRESS,
     caller: sender.address,
@@ -40,7 +40,7 @@ const before = await waitForView(() =>
 const amount = parseUnits("0.0001", 7); // The native token has seven decimal places.
 const { transactionHash, receipt } = await wallet.executeAndWait(
   {
-    invocation: ERC20.v0_1.transfer.invocation(
+    invocation: Token.v0_1.transfer.invocation(
       NATIVE_TOKEN_ADDRESS,
       gasAmount(500_000n),
       {
@@ -53,7 +53,7 @@ const { transactionHash, receipt } = await wallet.executeAndWait(
   { timeoutMs: 60_000 },
 );
 const after = await waitForView(() =>
-  ERC20.v0_1.getBalanceOf.view({
+  Token.v0_1.getBalanceOf.view({
     client,
     address: NATIVE_TOKEN_ADDRESS,
     caller: sender.address,

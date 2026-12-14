@@ -11,7 +11,7 @@ import {
   StandardTokenFactory,
   standard_token_factory_if,
 } from "@/contracts/generated/standard-token-factory";
-import { ERC20 } from "@/contracts/generated/standard-token";
+import { Token } from "@/contracts/generated/standard-token";
 import { loadStandardTokenArtifact } from "@/contracts/token-artifact";
 import { userErrorMessage } from "@/lib/errors";
 import { useWalletTransaction } from "@/transactions/use-wallet-transaction";
@@ -98,7 +98,7 @@ export function useLaunch(config: AppConfig) {
             initialSupply: review.token.initialSupply,
           },
         });
-        const fund = ERC20.v0_1.transfer.call({
+        const fund = Token.v0_1.transfer.call({
           address: config.nativeTokenAddress,
           gasLimit: GAS_LIMIT,
           args: { receiver: review.predictedAddress, amount: review.fundingAmount },

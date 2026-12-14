@@ -1,6 +1,6 @@
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 use waitlist::{WaitlistClient, WaitlistError, register_mock_contract};
 
 static NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("WAITLIST_NONCE"));
@@ -61,7 +61,7 @@ fn native_balance(env: &TestEnvironmentHandle, user: &str) -> i128 {
     let user = addr(user);
     let r = env.transact(|tx| {
         tx.call(&addr("viewer"))
-            .run(move || ERC20Client::new(&ADDRESS_NATIVE_TOKEN).get_balance_of(&user))
+            .run(move || TokenClient::new(&ADDRESS_NATIVE_TOKEN).get_balance_of(&user))
     });
     r.assert_success();
     r.assert_return_as::<i128>()
@@ -94,7 +94,7 @@ fn a_backlog_raises_the_fee() {
     // visible from the next block.)
     env.transact(|tx| {
         tx.call(&addr("alice")).run(move || {
-            ERC20Client::new(&ADDRESS_NATIVE_TOKEN).adjust_allowance(&list, 1);
+            TokenClient::new(&ADDRESS_NATIVE_TOKEN).adjust_allowance(&list, 1);
         })
     })
     .assert_success();

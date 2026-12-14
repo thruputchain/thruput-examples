@@ -1,6 +1,6 @@
 [package]
 name = "permit-wallet"
-description = "An owner's wallet that turns off-chain signatures into ERC20 permits"
+description = "An owner's wallet that turns off-chain signatures into Token permits"
 version = "0.1.0"
 authors.workspace = true
 license.workspace = true
@@ -17,7 +17,7 @@ dev = [
     "thruput-sdk/dev",
     "dep:thiserror",
     "thruput-signed-op/dev",
-    "thruput-erc20-permit-if/dev",
+    "thruput-token-permit-if/dev",
 ]
 
 [lib]
@@ -36,13 +36,13 @@ bench = false
 # `alloc`: minting encodes the auth-token node into a `Vec`.
 thruput-sdk = { workspace = true, features = ["alloc"] }
 thruput-signed-op = { workspace = true }
-thruput-erc20-permit-if = { workspace = true }
+thruput-token-permit-if = { workspace = true }
 thiserror = { workspace = true, optional = true }
 
 [dev-dependencies]
 permit-wallet = { path = ".", features = ["dev"] }
 # The other two contracts of the permit flow, as native mocks.
-erc20 = { path = "../../erc20", features = ["dev"] }
+token = { path = "../../token", features = ["dev", "remote"] }
 permit-relayer = { path = "../relayer", features = ["dev"] }
 thruput-signed-op-if = { workspace = true, features = ["dev"] }
 # The off-chain signer's half: the preimage a signature covers, and a key to
@@ -53,7 +53,7 @@ ed25519-dalek = { workspace = true }
 thruput-testkit = { workspace = true }
 # Generate remote contract-call proxies
 thruput-sdk = { workspace = true, features = ["remote"] }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 thruput-json-rpc-client = { workspace = true }
 tokio = { workspace = true }
 

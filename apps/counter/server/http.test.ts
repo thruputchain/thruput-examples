@@ -21,7 +21,7 @@ import {
 import {
   DefaultWallet,
   DefaultWalletSpec,
-  ERC20,
+  Token,
   type default_wallet,
 } from "@thruputchain/client/contracts";
 import {
@@ -433,7 +433,7 @@ describe("counter signing boundary", () => {
   it("rejects transfers, other contracts, all other entrypoints, and arbitrary amounts even when signed by the funded key", async () => {
     const { send, upstream } = await fixture();
     const calls = [
-      ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+      Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
         receiver: contract,
         amount: 10n,
       }),

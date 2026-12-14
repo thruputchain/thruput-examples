@@ -20,7 +20,7 @@ import {
   type ContractCall,
   type RpcStorageCosts,
 } from "@thruputchain/client";
-import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
+import { Token, TokenMetadata } from "@thruputchain/client/contracts";
 import { prepareContractDeployment } from "@thruputchain/client/wallet";
 import {
   ContractType,
@@ -47,7 +47,7 @@ import {
 import { SwapHandler } from "../../swap/src/contracts/generated/swap-handler";
 import { verifySwapRelationship } from "../../../scripts/seed/seed-preflight";
 import { assertLiquidityMint } from "../../../scripts/seed/seed-liquidity";
-import { address, parseTokens, type Token } from "../shared/config";
+import { address, parseTokens, type Token as RewardToken } from "../shared/config";
 import { Airdrop } from "../src/contracts/generated/airdrop";
 import { parseRpcUrl } from "../server/config";
 
@@ -218,7 +218,7 @@ export async function setup(
     deployer: account.address,
     contract: code,
   });
-  const tokens: Token[] = custom || [];
+  const tokens: RewardToken[] = custom || [];
 
   await withScenario(
     {
@@ -344,7 +344,7 @@ export async function setup(
             claimAmount * (asset.symbol === "tUSDC" ? 20000n : 12000n);
           await execute(
             `fund-${asset.symbol}`,
-            ERC20.v0_1.transfer.call({
+            Token.v0_1.transfer.call({
               address: NATIVE_TOKEN_ADDRESS,
               gasLimit: GAS,
               args: {
@@ -410,7 +410,7 @@ export async function setup(
           ];
           await execute(
             `approve-${token.symbol}-funding`,
-            ERC20.v0_1.adjustAllowance.call({
+            Token.v0_1.adjustAllowance.call({
               address: NATIVE_TOKEN_ADDRESS,
               gasLimit: GAS,
               args: {
@@ -439,7 +439,7 @@ export async function setup(
           for (const [index, amount] of amounts.entries())
             await execute(
               `approve-${token.symbol}-pool-${ordered[index]!.symbol}`,
-              ERC20.v0_1.adjustAllowance.call({
+              Token.v0_1.adjustAllowance.call({
                 address: addressFromBase58(ordered[index]!.address),
                 gasLimit: GAS,
                 args: { spender: pool.handler, difference: amount },
@@ -502,10 +502,10 @@ export async function setup(
         for (const token of tokens) {
           const address = addressFromBase58(token.address);
           const [symbol, decimals, balance] = await Promise.all([
-            scenario.view(ERC20Metadata.v0_1.symbol.viewRequest({ address })),
-            scenario.view(ERC20Metadata.v0_1.decimals.viewRequest({ address })),
+            scenario.view(TokenMetadata.v0_1.symbol.viewRequest({ address })),
+            scenario.view(TokenMetadata.v0_1.decimals.viewRequest({ address })),
             scenario.view(
-              ERC20.v0_1.getBalanceOf.viewRequest({
+              Token.v0_1.getBalanceOf.viewRequest({
                 address,
                 args: { addr: account.address },
               }),
@@ -538,7 +538,7 @@ export async function setup(
           throw new Error("Airdrop configuration mismatch.");
         for (const token of tokens) {
           const balance = await scenario.view(
-            ERC20.v0_1.getBalanceOf.viewRequest({
+            Token.v0_1.getBalanceOf.viewRequest({
               address: addressFromBase58(token.address),
               args: { addr: address },
             }),
@@ -599,7 +599,7 @@ export async function setup(
           const tokenAddress = addressFromBase58(token.address);
           await execute(
             `storage-${token.symbol}`,
-            ERC20.v0_1.transfer.call({
+            Token.v0_1.transfer.call({
               address: NATIVE_TOKEN_ADDRESS,
               gasLimit: GAS,
               args: { receiver: tokenAddress, amount: funding.token },
@@ -607,7 +607,7 @@ export async function setup(
           );
           await execute(
             `distribute-${token.symbol}`,
-            ERC20.v0_1.transfer.call({
+            Token.v0_1.transfer.call({
               address: tokenAddress,
               gasLimit: GAS,
               args: {

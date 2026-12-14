@@ -12,7 +12,7 @@ cd "$(dirname "$0")/../.." # the repository root
 
 # Build guest binaries for use below
 build() {
-    thruput build -p erc20
+    thruput build -p token
     thruput build -p permit-wallet
     thruput build -p permit-relayer
 }

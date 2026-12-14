@@ -22,7 +22,7 @@ import {
   ThruputError,
   type ContractDeployment,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import {
   ContractType,
   contractAddress,
@@ -122,7 +122,7 @@ const views = {
 };
 const gas = gasAmount(10_000_000n);
 const artifactNames = [
-  "erc20",
+  "token",
   "swap_factory",
   "swap_router",
   "swap_handler",
@@ -144,7 +144,7 @@ beforeEach(async () => {
   assetPath = join(
     root,
     "public/contract-artifacts",
-    `${toBase58(hashContract(contract("erc20")))}.json`,
+    `${toBase58(hashContract(contract("token")))}.json`,
   );
   oldAssetPath = join(root, "public/contract-artifacts", `${b58(0x11)}.json`);
   await mkdir(join(root, "public/contract-artifacts"), { recursive: true });
@@ -198,7 +198,7 @@ beforeEach(async () => {
   // Factory.hashes, then Factory.router, then Router.factory.
   const storage = () => [
     Buffer.concat(
-      ["erc20", "swap_handler", "swap_driver"].map((name) =>
+      ["token", "swap_handler", "swap_driver"].map((name) =>
         hashContract(contract(name)),
       ),
     ),
@@ -282,7 +282,7 @@ describe("infrastructure-only swap provisioning", () => {
       "VITE_THRUPUT_RPC_URL=http://127.0.0.1:9545\n",
     );
     expect(JSON.parse(await readFile(assetPath, "utf8")).hash).toBe(
-      toBase58(hashContract(contract("erc20"))),
+      toBase58(hashContract(contract("token"))),
     );
   });
   it("publishes concurrent different hashes without overwriting existing assets", async () => {
@@ -377,7 +377,7 @@ describe("infrastructure-only swap provisioning", () => {
     expect(
       calls.map((call: { invocation: unknown }) => call.invocation),
     ).toEqual([
-      ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+      Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
         receiver: NATIVE_TOKEN_ADDRESS,
         amount: 10_000_000n,
       }),
@@ -393,7 +393,7 @@ describe("infrastructure-only swap provisioning", () => {
       undefined,
       SwapFactory.v0_1.initialize.invocation(factory, gas, {
         hashes: {
-          token: fixedBytes(hashContract(contract("erc20")), 32),
+          token: fixedBytes(hashContract(contract("token")), 32),
           handler: fixedBytes(hashContract(contract("swap_handler")), 32),
           driver: fixedBytes(hashContract(contract("swap_driver")), 32),
         },
@@ -437,8 +437,8 @@ describe("infrastructure-only swap provisioning", () => {
     const asset = JSON.parse(await readFile(assetPath, "utf8"));
     expect(asset).toEqual({
       contractType: "rv32",
-      data: toHex0x(Buffer.from("erc20")),
-      hash: toBase58(hashContract(contract("erc20"))),
+      data: toHex0x(Buffer.from("token")),
+      hash: toBase58(hashContract(contract("token"))),
     });
     expect(asset.hash).toBe(
       toBase58(
@@ -548,7 +548,7 @@ describe("infrastructure-only swap provisioning", () => {
       expect(await readFile(output, "utf8")).toBe("previous environment\n");
       if (destination === output) {
         expect(JSON.parse(await readFile(assetPath, "utf8")).hash).toBe(
-          toBase58(hashContract(contract("erc20"))),
+          toBase58(hashContract(contract("token"))),
         );
         throw new Error("Cannot publish environment");
       }

@@ -1,10 +1,10 @@
 //! The factory interface: deploys and wires a whole pool (cf. UniswapV2Factory).
 
 use crate::{
-    Addresses, Amount, ERC20Error, LiquidityToken, PoolCreated, SwapLibraryError, SwapPairError,
-    SwapRequestError,
+    Addresses, Amount, LiquidityToken, PoolCreated, SwapLibraryError, SwapPairError,
+    SwapRequestError, TokenError,
 };
-use crate::{ERC20Client, SwapDriverClient, SwapHandlerClient};
+use crate::{SwapDriverClient, SwapHandlerClient, TokenClient};
 use core::fmt;
 use thruput_sdk::*;
 
@@ -81,7 +81,7 @@ pub struct SwapHashes {
 /// factory, so it is not part of a pair's [`Pool`].)
 #[contract(
     client = SwapFactoryClient,
-    throws(SwapFactoryError, ERC20Error, SwapPairError, SwapRequestError, SwapLibraryError),
+    throws(SwapFactoryError, TokenError, SwapPairError, SwapRequestError, SwapLibraryError),
     emits(PoolCreated)
 )]
 pub trait SwapFactory {
@@ -120,8 +120,8 @@ pub trait SwapFactory {
     /// reports nothing (see that error).
     fn create_pair(
         &mut self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
         funding: Amount,
     ) -> Pool;
 
@@ -132,16 +132,16 @@ pub trait SwapFactory {
     #[contract(effect = "readOnly")]
     fn pool_addresses(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
     ) -> Pool;
 
     /// The pair created for `token_a`/`token_b`, if any (order-independent).
     #[contract(effect = "readOnly")]
     fn get_pair(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
     ) -> Option<Address<SwapHandlerClient>>;
 
     /// The number of pairs created so far.

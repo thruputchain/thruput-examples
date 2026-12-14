@@ -1,10 +1,10 @@
-use standard_token::ERC20ClawbackClient;
-use standard_token::ERC20MetadataClient;
+use standard_token::TokenClawbackClient;
+use standard_token::TokenMetadataClient;
 use standard_token_factory::*;
 use standard_token_factory_if::predicted_token;
-use thruput_erc20_if::{CONTRACT_ADDR_ZERO, ERC20Client, ERC20Error, MintEvent};
 use thruput_sdk::call::RawCallError;
 use thruput_sdk::*;
+use thruput_token_if::{CONTRACT_ADDR_ZERO, MintEvent, TokenClient, TokenError};
 
 const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
 const ADMIN: ContractAddress = ContractAddress::new([0x20; 32]);
@@ -24,14 +24,14 @@ struct Setup {
     env: TestEnvironmentHandle,
     factory: Address<StandardTokenFactoryClient>,
     wallet: ContractAddress,
-    native_token: Address<ERC20Client>,
+    native_token: Address<TokenClient>,
     token_hash: ContractHash<StandardTokenClients>,
     config: FactoryConfig,
 }
 
 fn config(
     token_hash: ContractHash<StandardTokenClients>,
-    native_token: Address<ERC20Client>,
+    native_token: Address<TokenClient>,
 ) -> FactoryConfig {
     FactoryConfig {
         token_code_hash: token_hash,
@@ -51,13 +51,13 @@ fn setup() -> Setup {
 
     let deployed = env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            // The native token here is a standard token too, used only through `ERC20`.
-            let native_token: Address<ERC20Client> = token_hash.deploy(&NATIVE_NONCE).narrow();
+            // The native token here is a standard token too, used only through `Token`.
+            let native_token: Address<TokenClient> = token_hash.deploy(&NATIVE_NONCE).narrow();
             let factory = factory_hash.deploy(&FACTORY_NONCE);
 
             let native = native_token.client();
-            native.initialize(&ROOT);
-            native.mint(&ROOT, 100_000);
+            standard_token::ExampleInitClient::new(&native_token).initialize(&ROOT);
+            thruput_token_if::TokenMintClient::new(&native_token).mint(&ROOT, 100_000);
             native.transfer(&WALLET, 10_000);
 
             let factory_config = config(token_hash, native_token);
@@ -112,9 +112,9 @@ fn create(
     wallet: &ContractAddress,
     nonce: &SHA256Hash,
     administrator: &ContractAddress,
-    name: Option<Name>,
-    symbol: Option<Symbol>,
-    decimals: Option<u32>,
+    name: Name,
+    symbol: Symbol,
+    decimals: u32,
     initial_holder: &ContractAddress,
     initial_supply: Amount,
 ) -> TransactResult {
@@ -156,14 +156,14 @@ fn assert_init_error(result: &TransactResult, expected: TokenFactoryError) {
     }
 }
 
-fn assert_erc20_error(result: &TransactResult, expected: ERC20Error) {
+fn assert_token_error(result: &TransactResult, expected: TokenError) {
     result.assert_abort();
     result.assert_no_events();
     match into_root_call_result::<()>(result) {
         Err(RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as::<ERC20Error>(), Some(expected));
+            assert_eq!(error.try_as::<TokenError>(), Some(expected));
         }
-        other => panic!("expected ERC20 error {expected:?}, got {other:?}"),
+        other => panic!("expected Token error {expected:?}, got {other:?}"),
     }
 }
 
@@ -337,9 +337,9 @@ fn token_validation_and_funding_fail_before_deployment_and_can_be_retried() {
             &setup.wallet,
             &TOKEN_NONCE,
             &administrator,
-            None,
-            None,
-            None,
+            "Test".try_into().unwrap(),
+            "T".try_into().unwrap(),
+            7,
             &holder,
             supply,
         );
@@ -353,9 +353,9 @@ fn token_validation_and_funding_fail_before_deployment_and_can_be_retried() {
         &setup.wallet,
         &TOKEN_NONCE,
         &ADMIN,
-        None,
-        None,
-        None,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
         &HOLDER,
         1,
     );
@@ -367,9 +367,9 @@ fn token_validation_and_funding_fail_before_deployment_and_can_be_retried() {
         &setup.wallet,
         &TOKEN_NONCE,
         &ADMIN,
-        None,
-        None,
-        None,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
         &HOLDER,
         1,
     );
@@ -388,9 +388,9 @@ fn maximum_signed_supply_is_accepted_through_the_factory() {
         &setup.wallet,
         &MAX_SUPPLY_NONCE,
         &ADMIN,
-        None,
-        None,
-        None,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
         &HOLDER,
         i128::MAX,
     );
@@ -400,7 +400,7 @@ fn maximum_signed_supply_is_accepted_through_the_factory() {
 
     let supply = setup.env.transact(|tx| {
         tx.call(&ROOT)
-            .run(|| ERC20Client::at(&predicted).total_supply())
+            .run(|| TokenClient::at(&predicted).total_supply())
     });
     supply.assert_success();
     assert_eq!(supply.assert_return_as::<Amount>(), i128::MAX);
@@ -421,9 +421,9 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
         &setup.wallet,
         &TOKEN_NONCE,
         &ADMIN,
-        Some(name.clone()),
-        Some(symbol.clone()),
-        Some(u32::MAX),
+        name.clone(),
+        symbol.clone(),
+        u32::MAX,
         &HOLDER,
         1_000,
     );
@@ -443,9 +443,9 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
         assert_eq!(event.payload().administrator, ADMIN);
         assert_eq!(event.payload().initial_holder, HOLDER);
         assert_eq!(event.payload().initial_supply, 1_000);
-        assert_eq!(event.payload().name, Some(name.clone()));
-        assert_eq!(event.payload().symbol, Some(symbol.clone()));
-        assert_eq!(event.payload().decimals, Some(u32::MAX));
+        assert_eq!(event.payload().name, name.clone());
+        assert_eq!(event.payload().symbol, symbol.clone());
+        assert_eq!(event.payload().decimals, u32::MAX);
         assert_eq!(event.payload().token_code_hash, setup.token_hash);
     });
     assert_eq!(
@@ -456,8 +456,8 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
 
     let initial_state = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let token = ERC20Client::at(&predicted);
-            let metadata = ERC20MetadataClient::at(&predicted);
+            let token = TokenClient::at(&predicted);
+            let metadata = TokenMetadataClient::at(&predicted);
             (
                 token.get_balance_of(&HOLDER),
                 token.total_supply(),
@@ -473,22 +473,15 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
     });
     initial_state.assert_success();
     assert_eq!(
-        initial_state.assert_return_as::<(
-            Amount,
-            Amount,
-            Option<Name>,
-            Option<Symbol>,
-            Option<u32>,
-            Amount,
-        )>(),
-        (1_000, 1_000, Some(name), Some(symbol), Some(u32::MAX), 0)
+        initial_state.assert_return_as::<(Amount, Amount, Name, Symbol, u32, Amount,)>(),
+        (1_000, 1_000, name, symbol, u32::MAX, 0)
     );
 
     let unauthorized = setup.env.transact(|tx| {
         tx.call(&setup.factory)
-            .run(|| ERC20Client::at(&predicted).mint(&setup.factory, 1))
+            .run(|| thruput_token_if::TokenMintClient::new(&predicted).mint(&setup.factory, 1))
     });
-    assert_erc20_error(&unauthorized, ERC20Error::MustBeContractOwner);
+    assert_token_error(&unauthorized, TokenError::MustBeContractOwner);
 
     for (caller, operation) in [
         (ADMIN, 0_u8),
@@ -499,13 +492,13 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
     ] {
         let result = setup.env.transact(|tx| {
             tx.call(&caller).run(|| {
-                let token = ERC20Client::at(&predicted);
+                let token = TokenClient::at(&predicted);
                 match operation {
-                    0 => token.mint(&HOLDER, 100),
+                    0 => thruput_token_if::TokenMintClient::new(&predicted).mint(&HOLDER, 100),
                     1 => token.transfer(&RECEIVER, 200),
                     2 => token.adjust_allowance(&SPENDER, 150),
                     3 => token.transfer_from(&HOLDER, &RECEIVER, 75),
-                    4 => ERC20ClawbackClient::new(&predicted).clawback(&RECEIVER, 25),
+                    4 => TokenClawbackClient::new(&predicted).clawback(&RECEIVER, 25),
                     _ => unreachable!(),
                 }
             })
@@ -516,7 +509,7 @@ fn nonzero_supply_creation_emits_exact_discovery_and_supports_full_lifecycle() {
 
     let final_state = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let token = ERC20Client::at(&predicted);
+            let token = TokenClient::at(&predicted);
             (
                 token.get_balance_of(&HOLDER),
                 token.get_balance_of(&RECEIVER),
@@ -543,9 +536,9 @@ fn zero_supply_creation_accepts_excess_funding_and_emits_only_discovery() {
         &setup.wallet,
         &SECOND_TOKEN_NONCE,
         &ADMIN,
-        None,
-        None,
-        None,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
         &HOLDER,
         0,
     );
@@ -565,17 +558,17 @@ fn zero_supply_creation_accepts_excess_funding_and_emits_only_discovery() {
     assert_eq!(discovery[0].payload().administrator, ADMIN);
     assert_eq!(discovery[0].payload().initial_holder, HOLDER);
     assert_eq!(discovery[0].payload().initial_supply, 0);
-    assert_eq!(discovery[0].payload().name, None);
-    assert_eq!(discovery[0].payload().symbol, None);
-    assert_eq!(discovery[0].payload().decimals, None);
+    assert_eq!(discovery[0].payload().name.as_str(), "Test");
+    assert_eq!(discovery[0].payload().symbol.as_str(), "T");
+    assert_eq!(discovery[0].payload().decimals, 7);
     assert_eq!(discovery[0].payload().token_code_hash, setup.token_hash);
     setup.env.advance_block();
 
     let state = setup.env.transact(|tx| {
         tx.call(&ROOT).run(|| {
             (
-                ERC20Client::at(&predicted).get_balance_of(&HOLDER),
-                ERC20Client::at(&predicted).total_supply(),
+                TokenClient::at(&predicted).get_balance_of(&HOLDER),
+                TokenClient::at(&predicted).total_supply(),
                 setup.native_token.client().get_balance_of(&predicted),
             )
         })

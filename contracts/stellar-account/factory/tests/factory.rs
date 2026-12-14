@@ -1,5 +1,5 @@
 //! Creation and derivation on the native executor. ROOT is a plain caller;
-//! the native token is the `erc20` example.
+//! the native token is the `token` example.
 
 use ed25519_dalek::SigningKey;
 use stellar_account::{AccountInitError, MAX_SIGNERS, StellarAccountClient, Thresholds};
@@ -13,7 +13,7 @@ use thruput_sdk::*;
 const ROOT: ContractAddress = ContractAddress::new([0x10; 32]);
 const FACTORY: Address<StellarAccountFactoryClient> =
     Address::new(ContractAddress::new([0x50; 32]));
-const NATIVE: Address<erc20::ERC20Client> = Address::new(ContractAddress::new([0x60; 32]));
+const NATIVE: Address<token::TokenClient> = Address::new(ContractAddress::new([0x60; 32]));
 const REQUIRED_FUNDING: i128 = 100;
 
 fn key(seed: u8) -> Ed25519PublicKey {
@@ -33,12 +33,11 @@ fn setup() -> Setup {
     let env = TestEnvironment::no_cost();
     let account_hash = ContractHash::of_mock(&stellar_account::register_mock_contract(&env));
     stellar_account_factory::register_mock_contract(&env).deploy_contract_to(&FACTORY);
-    erc20::register_mock_contract(&env).deploy_contract_to(&NATIVE);
+    token::register_mock_contract(&env).deploy_contract_to(&NATIVE);
     env.transact(|tx| {
         tx.call(&ROOT).run(|| {
-            let native = NATIVE.client();
-            native.initialize(&ROOT);
-            native.mint(&ROOT, 1_000_000);
+            token::ExampleInitClient::new(&NATIVE).initialize(&ROOT);
+            token::TokenMintClient::new(&NATIVE).mint(&ROOT, 1_000_000);
             FACTORY.client().initialize(FactoryConfig {
                 account_code_hash: account_hash,
                 native_token: NATIVE,

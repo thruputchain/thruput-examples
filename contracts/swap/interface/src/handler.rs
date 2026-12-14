@@ -2,8 +2,8 @@
 
 use crate::SwapFactoryClient;
 use crate::{
-    Amount, Amounts, ERC20Client, ERC20Error, LiquidityBurnEvent, LiquidityMintEvent,
-    LiquidityToken, SwapEvent, SwapPairError, SwapRequest, SyncEvent, U256,
+    Amount, Amounts, LiquidityBurnEvent, LiquidityMintEvent, LiquidityToken, SwapEvent,
+    SwapPairError, SwapRequest, SyncEvent, TokenClient, TokenError, U256,
 };
 use thruput_sdk::*;
 
@@ -66,14 +66,14 @@ pub enum SwapLibraryError {
 /// for the pair's state.
 #[contract(
     client = SwapHandlerClient,
-    throws(SwapRequestError, SwapPairError, ERC20Error, SwapLibraryError),
+    throws(SwapRequestError, SwapPairError, TokenError, SwapLibraryError),
     emits(LiquidityMintEvent, LiquidityBurnEvent, SwapEvent, SyncEvent)
 )]
 pub trait SwapHandler {
     /// Must be called exactly once before any other methods.
     ///
     /// `factory` is consulted for the protocol `fee_to`; `token0`/`token1` are the pool's
-    /// underlying tokens; `lp_token` is a deployed but *uninitialized* ERC20 contract, which this
+    /// underlying tokens; `lp_token` is a deployed but *uninitialized* Token contract, which this
     /// method adopts as the LP token and initializes under its own control; `driver` is the only
     /// contract whose requests this one will handle.
     ///
@@ -84,8 +84,8 @@ pub trait SwapHandler {
     fn initialize(
         &mut self,
         factory: &Address<SwapFactoryClient>,
-        token0: &Address<ERC20Client>,
-        token1: &Address<ERC20Client>,
+        token0: &Address<TokenClient>,
+        token1: &Address<TokenClient>,
         lp_token: &Address<LiquidityToken>,
         driver: &ContractAddress,
     );

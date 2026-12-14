@@ -3,9 +3,9 @@ use standard_token_factory_if::{
     StandardTokenInitializerClient, Symbol, TokenCreated, TokenFactoryError, deployment_nonce,
     predicted_token,
 };
-use thruput_erc20_if::CONTRACT_ADDR_ZERO;
 use thruput_sdk::storage::Value;
 use thruput_sdk::*;
+use thruput_token_if::CONTRACT_ADDR_ZERO;
 
 #[thruput_sdk::storage]
 #[cfg_attr(feature = "dev", derive(Debug))]
@@ -63,9 +63,9 @@ impl StandardTokenFactory for StandardTokenFactoryContract {
         &mut self,
         nonce: &SHA256Hash,
         administrator: &ContractAddress,
-        name: Option<Name>,
-        symbol: Option<Symbol>,
-        decimals: Option<u32>,
+        name: Name,
+        symbol: Symbol,
+        decimals: u32,
         initial_holder: &ContractAddress,
         initial_supply: Amount,
     ) -> Address<StandardTokenClients> {

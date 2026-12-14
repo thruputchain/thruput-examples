@@ -39,15 +39,15 @@
 
 use crate::engine::{self, BookFill, Clearing, Grid, Price, Prices};
 use alloc::vec::Vec;
-use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::*;
 use thruput_sdk::*;
+use thruput_token_if::{TokenClient, TokenError};
 use unique_ids::UniqueIds;
 
 pub use crate::engine::MAX_ASSETS;
 
 /// The exchange's assets, in index order; entries at or past `n_assets` are zero.
-pub type Assets = [Address<ERC20Client>; MAX_ASSETS];
+pub type Assets = [Address<TokenClient>; MAX_ASSETS];
 /// The id stamped on an accepted offer.
 pub type OfferId = SHA256Hash;
 /// Which batch an offer belongs to: its block height divided by the epoch length.
@@ -274,7 +274,7 @@ impl Speedex {
     }
 
     #[inline(never)]
-    fn token(cfg: &Config, index: u32) -> ERC20Client {
+    fn token(cfg: &Config, index: u32) -> TokenClient {
         cfg.assets[index as usize].client()
     }
 
@@ -289,7 +289,7 @@ impl Speedex {
 }
 
 #[contract(
-    throws(SpeedexError, ERC20Error),
+    throws(SpeedexError, TokenError),
     emits(OfferAccepted, OfferCancelled, BatchCleared, OfferSettled)
 )]
 impl Speedex {

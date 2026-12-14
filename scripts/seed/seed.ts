@@ -34,8 +34,8 @@ import {
   standard_token_factory_if,
 } from "../../apps/token-launchpad/src/contracts/generated/standard-token-factory.ts";
 import {
-  ERC20,
-  ERC20Metadata,
+  Token,
+  TokenMetadata,
 } from "../../apps/token-launchpad/src/contracts/generated/standard-token.ts";
 import { SwapFactory } from "../../apps/swap/src/contracts/generated/swap-factory.ts";
 import { SwapRouter } from "../../apps/swap/src/contracts/generated/swap-router.ts";
@@ -244,7 +244,7 @@ export async function seed(
         ) =>
           (
             await scenario.view(
-              ERC20.v0_1.getBalanceOf.viewRequest({
+              Token.v0_1.getBalanceOf.viewRequest({
                 address: token,
                 args: { addr: owner },
               }),
@@ -268,7 +268,7 @@ export async function seed(
             ).value;
             await execute(
               `fund-${symbol}`,
-              ERC20.v0_1.transfer.call({
+              Token.v0_1.transfer.call({
                 address: NATIVE_TOKEN_ADDRESS,
                 gasLimit: GAS,
                 args: {
@@ -311,12 +311,12 @@ export async function seed(
             if (
               (
                 await scenario.view(
-                  ERC20Metadata.v0_1.symbol.viewRequest({ address }),
+                  TokenMetadata.v0_1.symbol.viewRequest({ address }),
                 )
               ).value !== symbol ||
               (
                 await scenario.view(
-                  ERC20.v0_1.totalSupply.viewRequest({ address }),
+                  Token.v0_1.totalSupply.viewRequest({ address }),
                 )
               ).value !== SUPPLY ||
               (await balance(address, holder)) !== SUPPLY
@@ -332,7 +332,7 @@ export async function seed(
           const [tokenA, tokenB] = tokens as [ContractAddress, ContractAddress];
           await execute(
             "approve-pool-funding",
-            ERC20.v0_1.adjustAllowance.call({
+            Token.v0_1.adjustAllowance.call({
               address: NATIVE_TOKEN_ADDRESS,
               gasLimit: GAS,
               args: {
@@ -367,7 +367,7 @@ export async function seed(
           for (const token of tokens)
             await execute(
               "approve-liquidity",
-              ERC20.v0_1.adjustAllowance.call({
+              Token.v0_1.adjustAllowance.call({
                 address: token,
                 gasLimit: GAS,
                 args: { spender: pool.handler, difference: LIQUIDITY },
@@ -424,7 +424,7 @@ export async function seed(
           for (const token of tokens)
             await execute(
               "distribute-tokens",
-              ERC20.v0_1.transfer.call({
+              Token.v0_1.transfer.call({
                 address: token,
                 gasLimit: GAS,
                 args: { receiver: recipient, amount: SUPPLY - LIQUIDITY },

@@ -94,7 +94,7 @@ With the CLI installed, build the RV32 artifacts the guest tests load, and run
 them:
 
 ```sh
-thruput build -p erc20 -- -F metadata
+thruput build -p token -- -F metadata
 thruput build -p canary
 thruput test -p canary
 ```

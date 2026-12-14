@@ -3,10 +3,10 @@
 use crate::library::*;
 use swap_if::*;
 use swap_pair::Pair;
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::storage::deletable::Deletable;
 use thruput_sdk::storage::*;
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 use SwapRequestError::*;
 
@@ -31,8 +31,8 @@ impl SwapHandler for Handler {
     fn initialize(
         &mut self,
         factory: &Address<SwapFactoryClient>,
-        token0: &Address<ERC20Client>,
-        token1: &Address<ERC20Client>,
+        token0: &Address<TokenClient>,
+        token1: &Address<TokenClient>,
         lp_token: &Address<LiquidityToken>,
         driver: &ContractAddress,
     ) {

@@ -11,7 +11,7 @@ import {
   StandardTokenFactory,
   standard_token_factory_if,
 } from "@/contracts/generated/standard-token-factory";
-import { ERC20 } from "@/contracts/generated/standard-token";
+import { Token } from "@/contracts/generated/standard-token";
 import { MAX_SIGNED_AMOUNT } from "../../shared/amount";
 
 type FactoryConfig = standard_token_factory_if.v0_1.factory.FactoryConfig;
@@ -77,7 +77,7 @@ export async function reviewFactory(
     client,
   });
   const nativeToken = getContract({
-    binding: ERC20.v0_1,
+    binding: Token.v0_1,
     address: config.nativeTokenAddress,
     client,
   });

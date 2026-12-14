@@ -1,7 +1,7 @@
 import { fixedBytes } from "@thruputchain/client";
 import { contractAddress } from "@thruputchain/protocol";
 import { afterEach, expect, it, vi } from "vitest";
-import { ERC20Metadata } from "@/contracts/generated/erc20";
+import { TokenMetadata } from "@/contracts/generated/token";
 import { batch_driver } from "@/contracts/generated/swap-driver";
 import { SwapFactory } from "@/contracts/generated/swap-factory";
 import { swap_if } from "@/contracts/generated/swap-handler";
@@ -80,7 +80,7 @@ it("orders a pair's tokens by address bytes", () => {
 });
 
 it("rejects a token whose decimals this app cannot format", async () => {
-  const metadata = ERC20Metadata.v0_1;
+  const metadata = TokenMetadata.v0_1;
   vi.spyOn(metadata.name, "view").mockResolvedValue({ value: "Wide" } as never);
   vi.spyOn(metadata.symbol, "view").mockResolvedValue({ value: "WIDE" } as never);
   const decimals = vi.spyOn(metadata.decimals, "view");
@@ -96,7 +96,7 @@ it("rejects a token whose decimals this app cannot format", async () => {
 });
 
 it("reads missing decimals as the fallback, as for a pool's LP token", async () => {
-  const metadata = ERC20Metadata.v0_1;
+  const metadata = TokenMetadata.v0_1;
   vi.spyOn(metadata.name, "view").mockResolvedValue({ value: null } as never);
   vi.spyOn(metadata.symbol, "view").mockResolvedValue({ value: null } as never);
   vi.spyOn(metadata.decimals, "view").mockResolvedValue({ value: null } as never);

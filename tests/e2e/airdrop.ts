@@ -27,7 +27,7 @@ import {
   parseTransactionHex,
 } from "@thruputchain/client/provider";
 import { gasAmount, networkHash, sha256Hash } from "@thruputchain/protocol";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import { setup } from "../../apps/airdrop/scripts/index";
 import { setup as setupLaunchpad } from "../../apps/token-launchpad/scripts/index";
 import { setup as setupSwap } from "../../apps/swap/scripts/index";
@@ -121,7 +121,7 @@ async function checkContract(
   );
   for (const token of tokens) {
     const balance = await waitForView(() =>
-      ERC20.v0_1.getBalanceOf.view({
+      Token.v0_1.getBalanceOf.view({
         client,
         address: addressFromBase58(token.address),
         args: { addr: account.address },

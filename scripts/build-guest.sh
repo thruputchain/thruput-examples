@@ -21,7 +21,7 @@ for pkg in ${contract_packages} ; do
     if [ -z "${CARGO_UNLOCK:-}" ]; then
         cargo_args+=(--locked)
     fi
-    if [[ "$pkg" = "erc20" ]]; then
+    if [[ "$pkg" = "token" ]]; then
         cargo_args+=(-F metadata)
     fi
 

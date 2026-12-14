@@ -35,8 +35,8 @@ impl SwapRouter for Router {
     // (typically `amounts_desired`).
     fn add_liquidity(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
         amounts_desired: Amounts,
         amounts_min: Amounts,
         recipient: &ContractAddress,
@@ -60,8 +60,8 @@ impl SwapRouter for Router {
     // LP tokens.
     fn remove_liquidity(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
         liquidity: Amount,
         amounts_min: Amounts,
         recipient: &ContractAddress,
@@ -88,8 +88,8 @@ impl SwapRouter for Router {
         &self,
         amount_in: Amount,
         amount_out_min: Amount,
-        token_in: &Address<ERC20Client>,
-        token_out: &Address<ERC20Client>,
+        token_in: &Address<TokenClient>,
+        token_out: &Address<TokenClient>,
         recipient: &ContractAddress,
     ) -> RequestId {
         let cfg = self.cfg.get();
@@ -114,8 +114,8 @@ impl SwapRouter for Router {
         &self,
         amount_out: Amount,
         amount_in_max: Amount,
-        token_in: &Address<ERC20Client>,
-        token_out: &Address<ERC20Client>,
+        token_in: &Address<TokenClient>,
+        token_out: &Address<TokenClient>,
         recipient: &ContractAddress,
     ) -> RequestId {
         let cfg = self.cfg.get();

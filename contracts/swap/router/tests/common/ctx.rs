@@ -12,25 +12,25 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    pub fn token0(&self) -> ERC20Client {
+    pub fn token0(&self) -> TokenClient {
         self.token_addrs[0].client()
     }
-    pub fn token1(&self) -> ERC20Client {
+    pub fn token1(&self) -> TokenClient {
         self.token_addrs[1].client()
     }
-    pub fn token0_meta(&self) -> ERC20MetadataClient {
-        ERC20MetadataClient::new(&self.token_addrs[0])
+    pub fn token0_meta(&self) -> TokenMetadataClient {
+        TokenMetadataClient::new(&self.token_addrs[0])
     }
-    pub fn token1_meta(&self) -> ERC20MetadataClient {
-        ERC20MetadataClient::new(&self.token_addrs[1])
+    pub fn token1_meta(&self) -> TokenMetadataClient {
+        TokenMetadataClient::new(&self.token_addrs[1])
     }
     // The pool: the handler performs the pair's operations and holds its reserves, so it is what
     // answers for them.
     pub fn pair(&self) -> SwapHandlerClient {
         self.request_handler_addr.client()
     }
-    pub fn lp(&self) -> ERC20Client {
-        ERC20Client::at(&self.liquidity_token)
+    pub fn lp(&self) -> TokenClient {
+        TokenClient::at(&self.liquidity_token)
     }
     pub fn driver(&self) -> SwapDriverClient {
         self.driver_addr.client()
@@ -54,10 +54,7 @@ impl Ctx {
     pub fn user_print_balances(&self, user: &User) {
         assert_eq!(&get_current_address(), user.addr);
 
-        let symbols = [
-            self.token0_meta().symbol().unwrap(),
-            self.token1_meta().symbol().unwrap(),
-        ];
+        let symbols = [self.token0_meta().symbol(), self.token1_meta().symbol()];
 
         print_balances(user.name, self.my_balances(), symbols);
     }

@@ -1,6 +1,6 @@
 [package]
-name = "erc20"
-description = "Example ERC20 contract for the Thruput blockchain"
+name = "token"
+description = "Example Token contract for the Thruput blockchain"
 version = "0.1.0"
 authors.workspace = true
 license.workspace = true
@@ -12,20 +12,21 @@ categories.workspace = true
 edition.workspace = true
 
 [features]
+remote = ["thruput-sdk/remote"]
 entrypoints = ["metadata", "permit"]
 dev = [
     "thruput-sdk/dev",
-    "thruput-erc20-if/dev",
-    "thruput-erc20-controls-if/dev",
+    "thruput-token-if/dev",
+    "thruput-token-controls-if/dev",
     "metadata",
-    "thruput-erc20-metadata-if/dev",
+    "thruput-token-metadata-if/dev",
     "permit",
-    "thruput-erc20-permit-if/dev",
+    "thruput-token-permit-if/dev",
     ]
-metadata = ["dep:thruput-erc20-metadata-if"]
-# Off-chain approvals: `ERC20Permit`, consuming the `PermitGrant` auth tokens a
+metadata = ["dep:thruput-token-metadata-if"]
+# Off-chain approvals: `TokenPermit`, consuming the `PermitGrant` auth tokens a
 # `SignedOp` wallet mints (see `permit-wallet`).
-permit = ["dep:thruput-erc20-permit-if"]
+permit = ["dep:thruput-token-permit-if"]
 
 [lib]
 crate-type = ["rlib"]
@@ -33,21 +34,22 @@ doctest = false
 test = false
 
 [[bin]]
-name = "erc20"
+name = "token"
 path = "src/main.rs"
 required-features = ["entrypoints"]
 test = false
 bench = false
 
 [dependencies]
+thruput-interface-discovery-if.workspace = true
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
-thruput-erc20-controls-if = { workspace = true }
-thruput-erc20-metadata-if = { workspace = true, optional = true }
-thruput-erc20-permit-if = { workspace = true, optional = true }
+thruput-token-if = { workspace = true }
+thruput-token-controls-if = { workspace = true }
+thruput-token-metadata-if = { workspace = true, optional = true }
+thruput-token-permit-if = { workspace = true, optional = true }
 
 [dev-dependencies]
-erc20 = { path = ".", features = ["dev"] }
+token = { path = ".", features = ["dev"] }
 
 # RPC integration test (tests/integration.rs), run via `thruput test --integration`.
 integration-test = { path = "integration-test" }

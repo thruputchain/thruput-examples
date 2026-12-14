@@ -28,8 +28,8 @@ if [[ "$target" == counter || "$target" == all ]]; then
   generate counter
 fi
 if [[ "$target" == permit || "$target" == all ]]; then
-  # The published client includes the ERC20 binding. We only need its artifact.
-  "$cli" build -p erc20 -- --locked
+  "$cli" build -p token -- --locked
   "$cli" build -p permit-wallet -- --locked
+  generate token
   generate permit_wallet
 fi

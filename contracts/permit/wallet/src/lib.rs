@@ -1,9 +1,9 @@
-//! A wallet that authorizes ERC20 permits from off-chain signatures.
+//! A wallet that authorizes Token permits from off-chain signatures.
 //!
 //! This is the owner's half of the permit flow. The token contract never sees
 //! a public key or a signature: a submitter brings the signed operation here,
 //! [`SignedOp::execute_signed_op`] validates it and mints the grant auth token
-//! the request asks for, naming the requested ERC20 as consumer, and the
+//! the request asks for, naming the requested Token as consumer, and the
 //! submitter carries that token down into the token contract in the same
 //! frame (see `permit-relayer` for a contract that does exactly that). Which
 //! key is currently authoritative is therefore wallet state, not something
@@ -25,9 +25,6 @@
 
 thruput_sdk::declare_mock_contract!();
 
-use thruput_erc20_permit_if::{
-    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest,
-};
 use thruput_sdk::mintable::{AuthTokenPreimage, MintableType};
 use thruput_sdk::signer::{AnyOf, Signed};
 use thruput_sdk::storage::Value;
@@ -35,6 +32,9 @@ use thruput_sdk::types::transaction::Uniquifier;
 use thruput_sdk::types::{Ed25519PublicKey, Ed25519Signature};
 use thruput_sdk::*;
 use thruput_signed_op::{Operation, SignedOp, SignedOpReplayCache};
+use thruput_token_permit_if::{
+    DeleteAllowanceGrant, DeleteAllowanceRequest, PermitGrant, PermitRequest,
+};
 
 /// What goes into a grant mint: `#[contract_type]` generates a preimage mirror
 /// of every mintable type, and these name them.
@@ -149,14 +149,14 @@ impl SignedOp for PermitWallet {
         // is honored again if the key is rotated back.
         let request = self.replay.consume(&op, signature, &self.owner.get());
 
-        // The submitter carries the token to the ERC20 in this same frame, so
+        // The submitter carries the token to the Token in this same frame, so
         // it need not outlive the current block.
         let expiry = thruput_sdk::block::get_block_height();
 
         // `consumer` comes from the signed body, so the owner picks which
         // token may consume this grant. Taking it from `get_caller()` instead
         // would let whoever submits the operation point it at a different
-        // ERC20 the owner also holds.
+        // Token the owner also holds.
         match request {
             WalletRequest::Permit(request) => thruput_sdk::signer::mint_auth_token::<PermitGrant>(
                 expiry,

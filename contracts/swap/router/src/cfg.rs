@@ -1,4 +1,4 @@
-use swap_if::{ERC20Client, SwapDriverClient, SwapFactoryClient, SwapRouterError};
+use swap_if::{SwapDriverClient, SwapFactoryClient, SwapRouterError, TokenClient};
 use thruput_sdk::*;
 
 #[contract_type]
@@ -26,8 +26,8 @@ impl Cfg {
     /// rather than as whatever a call to an empty address produces.
     pub fn get_existing_pair(
         &self,
-        token_a: &Address<ERC20Client>,
-        token_b: &Address<ERC20Client>,
+        token_a: &Address<TokenClient>,
+        token_b: &Address<TokenClient>,
     ) -> SwapDriverClient {
         let factory = self.factory();
         ensure(
@@ -42,8 +42,8 @@ impl Cfg {
     /// additionally returns the index (0 or 1) of `token_in` within the pair.
     pub fn get_pair_directed(
         &self,
-        token_in: &Address<ERC20Client>,
-        token_out: &Address<ERC20Client>,
+        token_in: &Address<TokenClient>,
+        token_out: &Address<TokenClient>,
     ) -> (SwapDriverClient, usize) {
         let driver = self.get_existing_pair(token_in, token_out);
 

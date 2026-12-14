@@ -26,8 +26,8 @@ import {
   standard_token_factory_if,
 } from "../../apps/token-launchpad/src/contracts/generated/standard-token-factory";
 import {
-  ERC20,
-  ERC20Metadata,
+  Token,
+  TokenMetadata,
 } from "../../apps/token-launchpad/src/contracts/generated/standard-token";
 import { OwnedProcessGroups } from "./helpers/process-groups.mjs";
 
@@ -121,7 +121,7 @@ async function checkTokenCreation(
   await wallet.executeAndWait(
     {
       gasLimit: gas,
-      invocation: ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+      invocation: Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
         receiver: address,
         amount: requiredFunding + 1234n,
       }),
@@ -157,17 +157,17 @@ async function checkTokenCreation(
   assert.deepEqual(created.topics.creator, account.address);
   assert.equal(created.fields.initial_supply, 1_000_000n);
   const view = { client, address, minStateBlockHeight: receipt.blockHeight };
-  assert.equal((await ERC20.v0_1.totalSupply.view(view)).value, 1_000_000n);
+  assert.equal((await Token.v0_1.totalSupply.view(view)).value, 1_000_000n);
   assert.equal(
     (
-      await ERC20.v0_1.getBalanceOf.view({
+      await Token.v0_1.getBalanceOf.view({
         ...view,
         args: { addr: account.address },
       })
     ).value,
     1_000_000n,
   );
-  assert.equal((await ERC20Metadata.v0_1.symbol.view(view)).value, "SET");
+  assert.equal((await TokenMetadata.v0_1.symbol.view(view)).value, "SET");
 }
 
 async function startNode(): Promise<string> {

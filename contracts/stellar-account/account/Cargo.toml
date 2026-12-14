@@ -18,7 +18,7 @@ remote = ["thruput-sdk/remote"]
 dev = [
     "thruput-sdk/dev",
     "dep:thiserror",
-    "thruput-erc20-if/dev",
+    "thruput-token-if/dev",
     "stellar-account-factory-if/dev",
 ]
 
@@ -37,14 +37,14 @@ bench = false
 [dependencies]
 # `alloc`: `invoke` returns the child's bytes as a `BytesM`.
 thruput-sdk = { workspace = true, features = ["alloc"] }
-thruput-erc20-if = { workspace = true }
-thruput-erc20-permit-if = { workspace = true }
+thruput-token-if = { workspace = true }
+thruput-token-permit-if = { workspace = true }
 stellar-account-factory-if = { path = "../interface", version = "=0.1.0" }
 thiserror = { workspace = true, optional = true }
 
 [dev-dependencies]
 stellar-account = { path = ".", features = ["dev", "remote"] }
-erc20 = { path = "../../erc20", features = ["dev"] }
+token = { path = "../../token", features = ["dev"] }
 stellar-account-factory = { path = "../factory", features = ["dev"] }
 thruput-xdr = { workspace = true }
 ed25519-dalek = { workspace = true }

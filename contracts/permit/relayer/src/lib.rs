@@ -1,7 +1,7 @@
 //! Carries an owner's signed operation to their token in one frame.
 //!
 //! The permit flow has two on-chain halves: the owner's wallet verifies the
-//! off-chain signature and mints a grant auth token, and the ERC20 consumes
+//! off-chain signature and mints a grant auth token, and the Token consumes
 //! that token. A token minted in one frame has to be consumed in the same
 //! frame, so *someone* makes both calls back to back. This contract is that
 //! someone. Anyone may call [`relay`](PermitRelayer::relay), exactly as anyone
@@ -23,11 +23,11 @@
 thruput_sdk::declare_mock_contract!();
 
 use permit_wallet::WalletRequest;
-use thruput_erc20_permit_if::{DeleteAllowanceGrant, ERC20PermitClient, PermitGrant};
 use thruput_sdk::signer::Signed;
 use thruput_sdk::types::Ed25519Signature;
 use thruput_sdk::*;
 use thruput_signed_op_if::{Operation, SignedOpClient};
+use thruput_token_permit_if::{DeleteAllowanceGrant, PermitGrant, TokenPermitClient};
 
 /// Why the relayer refused, before anything reached the wallet.
 #[contract_exception]
@@ -57,7 +57,7 @@ impl PermitRelayer {
     /// relayed operation either lands whole or leaves no trace.
     pub fn relay(
         wallet: &Address<SignedOpClient>,
-        token: &Address<ERC20PermitClient>,
+        token: &Address<TokenPermitClient>,
         op: Operation<WalletRequest>,
         signature: &Ed25519Signature,
     ) {

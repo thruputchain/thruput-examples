@@ -11,7 +11,7 @@
 //! `contracts/speedex/bench/run.sh` wires both up. Roughly:
 //!
 //! ```text
-//! thruput build -p erc20 -- -F metadata
+//! thruput build -p token -- -F metadata
 //! thruput build -p speedex
 //! THRUPUT_DEVNODE_BINARY="$(thruput toolchain which)" \
 //! THRUPUT_TESTKIT_ARTIFACT_ROOT="$(realpath target/thruput)" \
@@ -53,7 +53,7 @@ use thruput_testkit::{
     LocalNetworkConfig, NetworkConfig, Result, Scenario, TestkitError, entrypoint_id,
 };
 
-type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
+type TokenRemote = thruput_token_if::TokenRemote<Caller>;
 type SpeedexRemote = speedex::SpeedexRemote<Caller>;
 
 /// The exchange's interface identity, from which `Account::transact` derives the selectors of
@@ -176,13 +176,13 @@ impl Row {
 }
 
 /// The devnode's native token contract, at the genesis precompile address `0x00…01`, which speaks
-/// the ERC20 interface (vendored at `thruput-erc20-if` 0.1.3). Entrypoints derive from the
-/// interface's major version, which 0.1.3 shares with the `thruput-erc20-if` the proxy is
+/// the Token interface (vendored at `thruput-token-if` 0.1.3). Entrypoints derive from the
+/// interface's major version, which 0.1.3 shares with the `thruput-token-if` the proxy is
 /// generated from.
-fn native_token(ctx: &AgentContext) -> ERC20Remote {
+fn native_token(ctx: &AgentContext) -> TokenRemote {
     let mut bytes = [0u8; 32];
     bytes[31] = 1;
-    ERC20Remote::new(ctx.caller().clone(), &ContractAddress::from(bytes))
+    TokenRemote::new(ctx.caller().clone(), &ContractAddress::from(bytes))
 }
 
 fn status_of(receipt: &TransactionReceipt) -> String {
@@ -319,14 +319,14 @@ async fn deploy(ctx: &mut AgentContext, name: &str, amount: u128) -> Result<Cont
     Ok(submitted.await_receipt().await?.address)
 }
 
-/// `amount` as an ERC20 amount, which is signed.
-fn erc20_amount(amount: u128) -> i128 {
-    i128::try_from(amount).expect("bug: amount overflows an ERC20 amount")
+/// `amount` as a Token amount, which is signed.
+fn token_amount(amount: u128) -> i128 {
+    i128::try_from(amount).expect("bug: amount overflows a Token amount")
 }
 
 /// Grant `target` native tokens to pay for the storage it will create.
 async fn fund(ctx: &AgentContext, target: ContractAddress, amount: u128) -> Result<()> {
-    let transfer = native_token(ctx).transfer(&target, erc20_amount(amount));
+    let transfer = native_token(ctx).transfer(&target, token_amount(amount));
     call(ctx, transfer).await?;
     Ok(())
 }
@@ -346,12 +346,21 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
         // allowances.
         fund(&ctx, native_token(&ctx).address(), TOKEN_FUNDING).await?;
 
-        let mut tokens: Vec<ERC20Remote> = Vec::new();
+        let mut tokens: Vec<TokenRemote> = Vec::new();
         for _ in 0..n {
-            let address = deploy(&mut ctx, "erc20", TOKEN_FUNDING).await?;
-            let token = ERC20Remote::new(ctx.caller().clone(), &address);
-            call(&ctx, token.initialize(&me)).await?;
-            call(&ctx, token.mint(&me, erc20_amount(SUPPLY))).await?;
+            let address = deploy(&mut ctx, "token", TOKEN_FUNDING).await?;
+            let token = TokenRemote::new(ctx.caller().clone(), &address);
+            call(
+                &ctx,
+                token::ExampleInitRemote::new(ctx.caller().clone(), &address).initialize(&me),
+            )
+            .await?;
+            call(
+                &ctx,
+                thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &address)
+                    .mint(&me, token_amount(SUPPLY)),
+            )
+            .await?;
             tokens.push(token);
         }
 
@@ -383,7 +392,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                 );
                 call(&ctx, initialize).await?;
                 for token in tokens.iter().take(n) {
-                    let approve = token.adjust_allowance(&address, erc20_amount(SUPPLY));
+                    let approve = token.adjust_allowance(&address, token_amount(SUPPLY));
                     call(&ctx, approve).await?;
                 }
 
@@ -543,7 +552,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
 }
 
 #[tokio::test]
-#[ignore = "needs THRUPUT_DEVNODE_BINARY and built erc20 and speedex artifacts"]
+#[ignore = "needs THRUPUT_DEVNODE_BINARY and built token and speedex artifacts"]
 async fn clearing_gas() {
     let Ok(root) = std::env::var("THRUPUT_TESTKIT_ARTIFACT_ROOT") else {
         eprintln!("skipping: set THRUPUT_TESTKIT_ARTIFACT_ROOT (see module docs)");
@@ -567,7 +576,7 @@ async fn clearing_gas() {
     for &n in &ASSETS {
         let scenario = Scenario::builder("speedex-gas")
             .network(NetworkConfig::local(config.clone()))
-            .artifact("erc20", artifact("erc20.rv32a"))
+            .artifact("token", artifact("token.rv32a"))
             .artifact("speedex", artifact("speedex.rv32a"))
             .build()
             .await

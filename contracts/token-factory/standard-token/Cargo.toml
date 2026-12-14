@@ -15,8 +15,8 @@ edition.workspace = true
 entrypoints = []
 dev = [
     "thruput-sdk/dev",
-    "thruput-erc20-if/dev",
-    "thruput-erc20-controls-if/dev",
+    "thruput-token-if/dev",
+    "thruput-token-controls-if/dev",
     "standard-token-factory-if/dev",
 ]
 
@@ -33,10 +33,11 @@ test = false
 bench = false
 
 [dependencies]
+thruput-interface-discovery-if.workspace = true
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
-thruput-erc20-controls-if = { workspace = true }
-thruput-erc20-metadata-if = { workspace = true }
+thruput-token-if = { workspace = true }
+thruput-token-controls-if = { workspace = true }
+thruput-token-metadata-if = { workspace = true }
 standard-token-factory-if = { path = "../interface", version = "=0.1.0" }
 
 [dev-dependencies]

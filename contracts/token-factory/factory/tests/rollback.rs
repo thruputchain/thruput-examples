@@ -2,9 +2,9 @@ mod support;
 
 use standard_token_factory::{StandardTokenClients, TokenCreated};
 use support::*;
-use thruput_erc20_if::ERC20Error;
 use thruput_sdk::call::RawCallError;
 use thruput_sdk::*;
+use thruput_token_if::TokenError;
 
 fn register_failing_child(env: &TestEnvironmentHandle) -> ContractHash<StandardTokenClients> {
     ContractHash::of_mock(&token_factory_failing_child::register_mock_contract(env))
@@ -23,7 +23,7 @@ fn failing_initializer_rolls_back_creation_fee_funding_and_events() {
     failed.assert_no_events();
     match into_root_call_result::<ContractAddress>(&failed) {
         Err(RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as::<ERC20Error>(), Some(ERC20Error::Internal));
+            assert_eq!(error.try_as::<TokenError>(), Some(TokenError::Internal));
         }
         other => panic!("expected failing initializer error, got {other:?}"),
     }
@@ -39,7 +39,7 @@ fn failing_initializer_rolls_back_creation_fee_funding_and_events() {
     retried.assert_abort();
     match into_root_call_result::<ContractAddress>(&retried) {
         Err(RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as::<ERC20Error>(), Some(ERC20Error::Internal));
+            assert_eq!(error.try_as::<TokenError>(), Some(TokenError::Internal));
         }
         other => panic!("expected retry to reach the initializer, got {other:?}"),
     }

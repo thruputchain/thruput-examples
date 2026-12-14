@@ -11,7 +11,7 @@ publish = false
 entrypoints = []
 dev = [
     "thruput-sdk/dev",
-    "thruput-erc20-if/dev",
+    "thruput-token-if/dev",
     "standard-token-factory-if/dev",
 ]
 
@@ -21,7 +21,7 @@ test = false
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 standard-token-factory-if = { path = "../interface" }
 
 [dev-dependencies]

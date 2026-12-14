@@ -5,11 +5,11 @@
 
 #![cfg_attr(not(feature = "dev"), no_std)]
 
-pub use thruput_erc20_if::{
-    AllowanceChangeEvent, Amount, Difference, ERC20, ERC20Client, ERC20Error, TransferEvent,
-};
-pub use thruput_erc20_metadata_if::{ERC20Metadata, ERC20MetadataClient, Name, Symbol};
 pub use thruput_sdk::{ContractAddress, SHA256Hash};
+pub use thruput_token_if::{
+    AllowanceChangeEvent, Amount, Difference, Token, TokenClient, TokenError, TransferEvent,
+};
+pub use thruput_token_metadata_if::{Name, Symbol, TokenMetadata, TokenMetadataClient};
 
 mod events;
 pub use events::TokenCreated;
@@ -27,11 +27,11 @@ pub use token::{StandardTokenInitializer, StandardTokenInitializerClient};
 use thruput_sdk::{Address, ContractHash, DeployNonce};
 
 /// The interfaces of a factory-created token: the factory initializes it, and holders use it as
-/// an ERC20 token with metadata.
+/// an token with metadata.
 pub type StandardTokenClients = (
     StandardTokenInitializerClient,
-    ERC20Client,
-    ERC20MetadataClient,
+    TokenClient,
+    TokenMetadataClient,
 );
 
 const DEPLOYMENT_DOMAIN: &str = "thruput-standard-token-factory-v1";

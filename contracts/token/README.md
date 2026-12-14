@@ -1,7 +1,7 @@
-# ERC20: a larger token reference
+# Token: a larger token reference
 
-This contract combines balances, allowances, token supply, events, and optional
-metadata and signed permits. Start with [Counter](../counter/README.md) and
+This contract combines balances, allowances, token supply, events, and required
+metadata and optional signed permits. Start with [Counter](../counter/README.md) and
 [Events](../events/README.md) if the SDK is new to you.
 
 ## Run native tests
@@ -10,7 +10,7 @@ Complete the [setup](../../README.md#setup).
 From the repository root:
 
 ```sh
-cargo test -p erc20 --locked
+cargo test -p token --locked
 ```
 
 Expect the native token lifecycle and same-block tests to pass. The RV32 test
@@ -29,8 +29,8 @@ Add a transfer to the lifecycle test and assert both resulting balances. Keep
 the underflow and allowance checks intact. For a client-side native token
 transfer, see [the TypeScript examples](../../examples/typescript/README.md).
 
-After CLI/runtime setup, `thruput test -p erc20` exercises the guest binary and
-`thruput test --integration -p erc20 -- --test-threads=1` exercises RPC calls.
+After CLI/runtime setup, `thruput test -p token` exercises the guest binary and
+`thruput test --integration -p token -- --test-threads=1` exercises RPC calls.
 See [Development checks](../../scripts/README.md#checks) for the distinction.
 
 Next: [Token Launchpad](../../apps/token-launchpad/README.md) for a full app,

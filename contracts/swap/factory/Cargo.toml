@@ -24,7 +24,7 @@ bench = false
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 swap-if = { path = "../interface" }
 
 [features]
@@ -38,8 +38,8 @@ swap-pair = { path = "../pair", features = ["dev"] }
 swap-handler = { path = "../handler", features = ["dev"] }
 swap-driver = { path = "../driver", features = ["dev"] }
 swap-router = { path = "../router", features = ["dev"] }
-erc20 = { path = "../../erc20", features = ["dev"] }
-thruput-erc20-if = { workspace = true }
+token = { path = "../../token", features = ["dev"] }
+thruput-token-if = { workspace = true }
 
 [lints]
 clippy.result_large_err = "allow"

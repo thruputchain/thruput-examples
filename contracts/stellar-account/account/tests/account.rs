@@ -6,24 +6,24 @@ use stellar_account::{
 };
 use stellar_account_factory_if::StellarAccountInitializerClient;
 use support::*;
-use thruput_erc20_permit_if::{ERC20PermitClient, ERC20PermitError, PermitGrant, PermitRequest};
 use thruput_sdk::*;
+use thruput_token_permit_if::{PermitGrant, PermitRequest, TokenPermitClient, TokenPermitError};
 
 /// An entrypoint ID is the first eight bytes of the qualified method name hash.
 fn entrypoint_id(hash: [u8; 32]) -> ContractEntrypointID {
     ContractEntrypointID::from(*hash.first_chunk::<8>().unwrap())
 }
 
-/// The ERC20 `transfer` entrypoint ID.
+/// The Token `transfer` entrypoint ID.
 ///
-/// `ERC20Entrypoints` is not generated for a trait impl (only for inherent
+/// `TokenEntrypoints` is not generated for a trait impl (only for inherent
 /// impls). Computed here with the same formula as the `#[contract]` macro:
 /// sha256(INTERFACE_NAME ++ "::" ++ MAJOR_VERSION ++ "::" ++ METHOD_NAME)[0..8].
-/// For thruput-erc20-if 0.1.42: interface = "ERC20", major = "0.1",
+/// For thruput-token-if 0.1.42: interface = "Token", major = "0.1",
 /// method = "transfer".  The `thruput_sdk::hash_to_array!` proc-macro hashes
-/// "ERC20::0.1::transfer" with sha256 at compile time.
-fn erc20_transfer_entrypoint() -> ContractEntrypointID {
-    entrypoint_id(hash_to_array!("ERC20::0.1::transfer"))
+/// "Token::0.1::transfer" with sha256 at compile time.
+fn token_transfer_entrypoint() -> ContractEntrypointID {
+    entrypoint_id(hash_to_array!("Token::0.1::transfer"))
 }
 
 #[test]
@@ -31,7 +31,7 @@ fn invoke_forwards_opaque_calldata_and_returns_the_child_bytes() {
     let env = setup();
     let calldata = thruput_sdk::xdr::cxs::encode(&(RECEIVER, 100i128)).unwrap();
     let result = as_account(&env, claim(1), |a| {
-        a.invoke(&TOKEN, erc20_transfer_entrypoint(), u64::MAX, &calldata)
+        a.invoke(&TOKEN, token_transfer_entrypoint(), u64::MAX, &calldata)
     });
     result.assert_success();
     assert!(
@@ -47,13 +47,13 @@ fn invoke_re_raises_the_child_abort_verbatim() {
     let env = setup();
     let calldata = thruput_sdk::xdr::cxs::encode(&(RECEIVER, MINTED + 1)).unwrap();
     let result = as_account(&env, claim(1), |a| {
-        a.invoke(&TOKEN, erc20_transfer_entrypoint(), u64::MAX, &calldata)
+        a.invoke(&TOKEN, token_transfer_entrypoint(), u64::MAX, &calldata)
     });
     result.assert_abort();
     match into_root_call_result::<BytesM>(&result) {
         Err(thruput_sdk::call::RawCallError::Exception(error)) => {
             assert!(
-                error.try_as::<erc20::ERC20Error>().is_some(),
+                error.try_as::<token::TokenError>().is_some(),
                 "the token's own error, got {error:?}"
             );
         }
@@ -85,7 +85,7 @@ mod permit_application {
         pub fn spend(intent: Signed<PaymentIntent>) -> i128 {
             let (payment, minter) = intent.consume();
             assert_eq!(get_caller(), minter);
-            ERC20PermitClient::new(&TOKEN.into()).transfer_from_signed(
+            TokenPermitClient::new(&TOKEN.into()).transfer_from_signed(
                 payment.grant,
                 &payment.recipient,
                 payment.amount,
@@ -203,7 +203,7 @@ fn invoke_with_permit_checks_the_payload_bound_and_propagates_token_abort() {
     result.assert_abort();
     match into_root_call_result::<BytesM>(&result) {
         Err(thruput_sdk::call::RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as(), Some(ERC20PermitError::ExceedsGrant));
+            assert_eq!(error.try_as(), Some(TokenPermitError::ExceedsGrant));
         }
         other => panic!("expected the token's limit error, got {other:?}"),
     }
@@ -238,7 +238,7 @@ fn invoke_with_permit_rolls_back_the_transfer_when_the_application_aborts() {
 
 /// The `StellarAccount::master_key` entrypoint ID.
 ///
-/// Same formula as `erc20_transfer_entrypoint`:
+/// Same formula as `token_transfer_entrypoint`:
 /// sha256(INTERFACE_NAME ++ "::" ++ MAJOR_VERSION ++ "::" ++ METHOD_NAME)[0..8].
 /// For stellar-account 0.1.0 (inherent impl, interface name = "StellarAccount"):
 /// interface = "StellarAccount", major = "0.1", method = "master_key".
@@ -386,27 +386,27 @@ fn payment_beyond_the_balance_surfaces_the_token_error() {
     match into_root_call_result::<()>(&result) {
         Err(thruput_sdk::call::RawCallError::Exception(error)) => {
             assert!(
-                error.try_as::<erc20::ERC20Error>().is_some(),
-                "an ERC20 error, got {error:?}"
+                error.try_as::<token::TokenError>().is_some(),
+                "a Token error, got {error:?}"
             );
         }
-        other => panic!("expected an ERC20 exception, got {other:?}"),
+        other => panic!("expected a Token exception, got {other:?}"),
     }
 }
 
 #[test]
-fn payment_with_a_negative_amount_surfaces_the_erc20_error() {
+fn payment_with_a_negative_amount_surfaces_the_token_error() {
     let env = setup();
     let result = as_account(&env, claim(1), |a| a.payment(&TOKEN, &RECEIVER, -1));
     result.assert_abort();
     match into_root_call_result::<()>(&result) {
         Err(thruput_sdk::call::RawCallError::Exception(error)) => {
             assert!(
-                error.try_as::<erc20::ERC20Error>().is_some(),
-                "an ERC20 error, got {error:?}"
+                error.try_as::<token::TokenError>().is_some(),
+                "a Token error, got {error:?}"
             );
         }
-        other => panic!("expected an ERC20 exception, got {other:?}"),
+        other => panic!("expected a Token exception, got {other:?}"),
     }
 }
 

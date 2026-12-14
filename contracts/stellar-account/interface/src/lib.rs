@@ -6,10 +6,10 @@
 
 #![cfg_attr(not(feature = "dev"), no_std)]
 
-pub use thruput_erc20_if::Amount;
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
 pub use thruput_sdk::{ContractAddress, Ed25519PublicKey, SHA256Hash};
+pub use thruput_token_if::Amount;
+use thruput_token_if::TokenClient;
 
 /// Immutable configuration for one account factory deployment.
 #[contract_type]
@@ -21,7 +21,7 @@ pub struct FactoryConfig {
     /// one-shot initializer.
     pub account_code_hash: ContractHash<StellarAccountInitializerClient>,
     /// Native token contract used to check a new account's starting balance.
-    pub native_token: Address<ERC20Client>,
+    pub native_token: Address<TokenClient>,
     /// Native-token amount an account address must hold before it can be created:
     /// Stellar's starting balance, and where hogd's deployment storage charge
     /// lands.

@@ -1,3 +1,4 @@
+import { ExampleInit } from "./generated/token.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -13,9 +14,10 @@ import {
   type Invocation,
 } from "@thruputchain/client";
 import {
-  ERC20,
-  ERC20Permit,
-  thruput_erc20_if,
+  Token,
+  TokenMint,
+  TokenPermit,
+  thruput_token_if,
 } from "@thruputchain/client/contracts";
 import {
   gasAmount,
@@ -37,7 +39,7 @@ import { waitForView } from "./wait-for-view.ts";
 const artifact = (name: string) =>
   readFile(new URL(`../../target/thruput/${name}.rv32a`, import.meta.url));
 const [tokenCode, walletCode] = await Promise.all([
-  artifact("erc20"),
+  artifact("token"),
   artifact("permit_wallet"),
 ]);
 const callGas = gasAmount(2_000_000n);
@@ -83,7 +85,7 @@ async function deploy(
   return address;
 }
 const token = await deploy(tokenCode, (address) =>
-  ERC20.v0_1.initialize.invocation(address, callGas, {
+  ExampleInit.v0_1.initialize.invocation(address, callGas, {
     administrator: admin.account.address,
   }),
 );
@@ -95,7 +97,7 @@ const aliceWallet = await deploy(walletCode, (address) =>
 );
 await admin.executeAndWait(
   {
-    invocation: ERC20.v0_1.mint.invocation(token, callGas, {
+    invocation: TokenMint.v0_1.mint.invocation(token, callGas, {
       receiver: aliceWallet,
       amount: minted,
     }),
@@ -122,7 +124,7 @@ const signPermit = (amount: bigint) =>
   });
 const spenderBalance = async (minStateBlockHeight: bigint) => {
   const view = await waitForView(() =>
-    ERC20.v0_1.getBalanceOf.view({
+    Token.v0_1.getBalanceOf.view({
       client,
       address: token,
       args: { addr: spender.account.address },
@@ -133,7 +135,7 @@ const spenderBalance = async (minStateBlockHeight: bigint) => {
 };
 const allowance = async (minStateBlockHeight: bigint) => {
   const view = await waitForView(() =>
-    ERC20.v0_1.allowance.view({
+    Token.v0_1.allowance.view({
       client,
       address: token,
       args: { owner: aliceWallet, spender: spender.account.address },
@@ -145,7 +147,7 @@ const allowance = async (minStateBlockHeight: bigint) => {
 const draw = (amount: bigint) =>
   spender.executeAndWait(
     {
-      invocation: ERC20.v0_1.transferFrom.invocation(token, callGas, {
+      invocation: Token.v0_1.transferFrom.invocation(token, callGas, {
         owner: aliceWallet,
         receiver: spender.account.address,
         amount,
@@ -166,7 +168,7 @@ const issue = SignedOp.v0_2.executeSignedOp.call({
   gasLimit: callGas,
   args: permit,
 });
-const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
+const allow = TokenPermit.v0_1.increaseAllowanceSigned.call({
   address: token,
   gasLimit: callGas,
   args: { grant: returnedToken(issue).as("PermitGrant") },
@@ -213,7 +215,7 @@ const revoke = SignedOp.v0_2.executeSignedOp.call({
     value: [{ token, spender: spender.account.address }],
   }),
 });
-const remove = ERC20Permit.v0_1.deleteAllowanceSigned.call({
+const remove = TokenPermit.v0_1.deleteAllowanceSigned.call({
   address: token,
   gasLimit: callGas,
   args: { grant: returnedToken(revoke).as("DeleteAllowanceGrant") },
@@ -228,12 +230,12 @@ assert.equal(
   0n,
   "The signed revocation cleared the remaining allowance",
 );
-// ERC20 checks the allowance before moving funds. Even one token is now too much.
+// Token checks the allowance before moving funds. Even one token is now too much.
 const denied = await expectAbort(draw(1n));
-const reason = ERC20.v0_1.transferFrom.decodeException(denied.abortData);
+const reason = Token.v0_1.transferFrom.decodeException(denied.abortData);
 assert.ok(
   reason.kind === "declared" &&
-    reason.value === thruput_erc20_if.v0_1.error.ERC20Error.TooLarge,
+    reason.value === thruput_token_if.v0_1.error.TokenError.TooLarge,
   "The token refused a draw above the remaining allowance",
 );
 
@@ -244,7 +246,7 @@ const payment = SignedOp.v0_2.executeSignedOp.call({
   gasLimit: callGas,
   args: await signPermit(directAmount),
 });
-const transfer = ERC20Permit.v0_1.transferFromSigned.call({
+const transfer = TokenPermit.v0_1.transferFromSigned.call({
   address: token,
   gasLimit: callGas,
   args: {

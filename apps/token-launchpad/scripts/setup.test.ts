@@ -21,7 +21,7 @@ import {
   toBase58,
   toHex0x,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import {
   ContractType,
   gasAmount,
@@ -379,7 +379,7 @@ describe("infrastructure-only launchpad provisioning", () => {
     expect(
       calls.map((call: { invocation: unknown }) => call.invocation),
     ).toEqual([
-      ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+      Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
         receiver: NATIVE_TOKEN_ADDRESS,
         amount: 10_000_000n,
       }),

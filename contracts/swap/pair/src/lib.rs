@@ -19,12 +19,12 @@ extern crate alloc;
 
 mod pair;
 
-pub use pair::{Pair, PoolConfig, from_token, to_token};
+pub use pair::{ExampleInit, ExampleInitClient, Pair, PoolConfig, from_token, to_token};
 
 pub(crate) mod reserves;
 
 // The value types and errors the pair shares with the rest of the suite.
-pub use swap_if::{Addresses, Amount, Amounts, ERC20Error, SwapPairError};
+pub use swap_if::{Addresses, Amount, Amounts, SwapPairError, TokenError};
 
 pub mod events {
     // Re-export the pair events for the implementation and tests
@@ -36,6 +36,6 @@ pub mod u256 {
     pub use swap_if::{U256, mul_div_u128};
 }
 
-// Re-export the ERC20 trait for `dyn ERC20` in tests
+// Re-export the Token trait for `dyn Token` in tests
 #[cfg(feature = "dev")]
-pub use thruput_erc20_if::ERC20;
+pub use thruput_token_if::Token;

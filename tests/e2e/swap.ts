@@ -24,7 +24,7 @@ import {
   type Invocation,
 } from "@thruputchain/protocol";
 import { setup } from "../../apps/swap/scripts/index";
-import { ERC20 } from "../../apps/swap/src/contracts/generated/erc20";
+import { ExampleInit, Token, TokenMint } from "../../apps/swap/src/contracts/generated/token";
 import {
   SwapFactory,
   swap_if,
@@ -142,7 +142,7 @@ async function checkPool(
   // Create the first pool before deploying the test tokens, so LP code must be
   // loaded from the public artifact rather than an earlier token deployment.
   await execute(
-    ERC20.v0_1.adjustAllowance.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+    Token.v0_1.adjustAllowance.invocation(NATIVE_TOKEN_ADDRESS, gas, {
       spender: factory,
       difference: 30_000_000n,
     }),
@@ -195,7 +195,7 @@ async function checkPool(
       {
         gasLimit: gas,
         amount: 10_000_000n,
-        initializer: ERC20.v0_1.initialize.invocation(token.address, gas, {
+        initializer: ExampleInit.v0_1.initialize.invocation(token.address, gas, {
           administrator: account.address,
         }),
       },
@@ -203,13 +203,13 @@ async function checkPool(
     );
     height = deployed.receipt.blockHeight;
     await execute(
-      ERC20.v0_1.mint.invocation(token.address, gas, {
+      TokenMint.v0_1.mint.invocation(token.address, gas, {
         receiver: account.address,
         amount: supply,
       }),
     );
     await execute(
-      ERC20.v0_1.adjustAllowance.invocation(token.address, gas, {
+      Token.v0_1.adjustAllowance.invocation(token.address, gas, {
         spender: pool.handler,
         difference: liquidity + 1_000_000n,
       }),
@@ -217,7 +217,7 @@ async function checkPool(
   }
   const balance = async (address: typeof factory) =>
     (
-      await ERC20.v0_1.getBalanceOf.view({
+      await Token.v0_1.getBalanceOf.view({
         client,
         address,
         args: { addr: account.address },

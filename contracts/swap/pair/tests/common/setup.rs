@@ -32,8 +32,8 @@ pub fn setup_etx() -> Result<Etx> {
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
     // Register the token contract
-    let token_contract = erc20::register_mock_contract(&env);
-    let token_hash = ContractHash::<ERC20Client>::of_mock(&token_contract);
+    let token_contract = token::register_mock_contract(&env);
+    let token_hash = ContractHash::<TokenClient>::of_mock(&token_contract);
 
     // Pre-fund the test caller and each contract we deploy (at its
     // deterministic address), so their storage writes are solvent under the
@@ -108,19 +108,16 @@ pub fn setup_etx_primed() -> Result<Etx> {
 
 // Deploy and init A/B token contracts, given the hash of a registered token
 // contract.
-fn ab_tokens_deploy_init(token_hash: &ContractHash<ERC20Client>) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &ContractHash<TokenClient>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
     let token0_addr = token_hash.deploy(&TOKEN_0_NONCE);
     let token1_addr = token_hash.deploy(&TOKEN_1_NONCE);
 
-    let token0 = token0_addr.client();
-    let token1 = token1_addr.client();
-
     // Initialize the token contracts, putting them under control of the test
-    token0.initialize(TEST.addr);
-    token1.initialize(TEST.addr);
+    token::ExampleInitClient::new(&token0_addr).initialize(TEST.addr);
+    token::ExampleInitClient::new(&token1_addr).initialize(TEST.addr);
 
     [token0_addr, token1_addr]
 }
@@ -134,7 +131,7 @@ fn airdrop_tokens(token_addrs: &Addresses) {
 
     // Initial airdrops
     for u in USERS {
-        token0.mint(u.addr, to_token(u.init.0));
-        token1.mint(u.addr, to_token(u.init.1));
+        token::TokenMintClient::new(&token_addrs[0]).mint(u.addr, to_token(u.init.0));
+        token::TokenMintClient::new(&token_addrs[1]).mint(u.addr, to_token(u.init.1));
     }
 }

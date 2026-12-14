@@ -18,10 +18,11 @@ doctest = false
 calibration = ["batch-driver/calibration"]
 
 [dev-dependencies]
+token = { path = "../../token", features = ["dev", "remote"] }
 batch-driver = { path = "../batch-driver" }
 swap-factory = { path = "../factory" }
 swap-if = { path = "../interface" }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 thruput-event = { workspace = true }
 thruput-json-rpc-types = { workspace = true }
 # Generate `<Iface>Remote` proxies, used as the tests' typed clients

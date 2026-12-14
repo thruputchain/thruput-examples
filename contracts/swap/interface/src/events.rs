@@ -1,7 +1,7 @@
 //! Events emitted by the swap contracts.
 
 use crate::{
-    Amount, Amounts, ERC20Client, LiquidityToken, RequestId, SwapDriverClient, SwapHandlerClient,
+    Amount, Amounts, LiquidityToken, RequestId, SwapDriverClient, SwapHandlerClient, TokenClient,
 };
 use thruput_sdk::*;
 
@@ -133,10 +133,10 @@ impl SyncEvent {
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct PoolCreated<'a> {
     #[topic]
-    pub token0: &'a Address<ERC20Client>,
+    pub token0: &'a Address<TokenClient>,
 
     #[topic]
-    pub token1: &'a Address<ERC20Client>,
+    pub token1: &'a Address<TokenClient>,
 
     pub liquidity_token: Address<LiquidityToken>,
 

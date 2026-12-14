@@ -11,7 +11,7 @@ import {
   toBase58,
   toHex0x,
 } from "@thruputchain/client";
-import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
+import { Token, TokenMetadata } from "@thruputchain/client/contracts";
 import { gasAmount } from "@thruputchain/protocol";
 import { createLocalClient } from "./local-client.ts";
 import { waitForView } from "./wait-for-view.ts";
@@ -28,17 +28,17 @@ const account = createPubkeyAccount({
 });
 const wallet = createWalletClient({ client, account });
 const decimals = (
-  await ERC20Metadata.v0_1.decimals.view({ client, address: token })
+  await TokenMetadata.v0_1.decimals.view({ client, address: token })
 ).value;
 const amount = parseUnits(process.env.TOKEN_AMOUNT || "1", Number(decimals));
 assert(amount > 0n, "Amount must be positive");
-const before = await ERC20.v0_1.getBalanceOf.view({
+const before = await Token.v0_1.getBalanceOf.view({
   client,
   address: token,
   args: { addr: receiver },
 });
 const transaction = await wallet.prepareExecution({
-  invocation: ERC20.v0_1.transfer.invocation(token, gasAmount(5_000_000n), {
+  invocation: Token.v0_1.transfer.invocation(token, gasAmount(5_000_000n), {
     receiver,
     amount,
   }),
@@ -67,7 +67,7 @@ assert(
   "Transfer did not succeed",
 );
 const after = await waitForView(() =>
-  ERC20.v0_1.getBalanceOf.view({
+  Token.v0_1.getBalanceOf.view({
     client,
     address: token,
     args: { addr: receiver },

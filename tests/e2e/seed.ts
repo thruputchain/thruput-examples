@@ -16,7 +16,7 @@ import {
   toBase58,
 } from "@thruputchain/client";
 import { networkHash } from "@thruputchain/protocol";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import { SwapFactory } from "../../apps/swap/src/contracts/generated/swap-factory.ts";
 import { SwapHandler } from "../../apps/swap/src/contracts/generated/swap-handler.ts";
 import { TokenStore } from "../../apps/token-launchpad/server/store.ts";
@@ -257,7 +257,7 @@ try {
   for (const token of tokens.tokens) {
     assert.equal(
       (
-        await ERC20.v0_1.getBalanceOf.view({
+        await Token.v0_1.getBalanceOf.view({
           client,
           address: addressFromBase58(token),
           args: { addr: addressFromBase58(tokens.recipient) },
@@ -274,7 +274,7 @@ try {
   for (const token of manifest.tokens) {
     assert.equal(
       (
-        await ERC20.v0_1.getBalanceOf.view({
+        await Token.v0_1.getBalanceOf.view({
           client,
           address: addressFromBase58(token),
           args: { addr: addressFromBase58(manifest.recipient) },
@@ -292,7 +292,7 @@ try {
   assert.deepEqual(pool.reserves, [1_000_000_000n, 1_000_000_000n]);
   assert.ok(
     (
-      await ERC20.v0_1.getBalanceOf.view({
+      await Token.v0_1.getBalanceOf.view({
         client,
         address: addressFromBase58(manifest.pool.liquidityToken),
         args: { addr: addressFromBase58(manifest.recipient) },

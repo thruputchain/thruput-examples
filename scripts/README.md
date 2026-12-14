@@ -24,7 +24,7 @@ Run all commands below from the repository root. Install the toolchain with
 | --- | --- | --- |
 | `bash scripts/build-guest.sh` | Build all guest artifacts | Rust, CLI, `jq`; writes `target/thruput/` |
 | `bash scripts/check-contracts.sh` | Native tests, guest builds/tests, RPC tests, Clippy, rustfmt | Full Rust/CLI/runtime toolchain; starts temporary nodes; expensive compared with one contract test |
-| `bash scripts/integration-tests.sh` | Counter and ERC20 RPC tests | CLI and matching runtime; builds artifacts and uses ephemeral nodes |
+| `bash scripts/integration-tests.sh` | Counter and Token RPC tests | CLI and matching runtime; builds artifacts and uses ephemeral nodes |
 | `bash contracts/counter-live/run.sh` | Beginner Counter Testkit example: deploy, increment, and check | CLI 0.49.0 and its installed runtime; builds Counter and starts a temporary node |
 | `bash scripts/check-thruput-version.test.sh` | Check CLI minimum-version parsing | Bash only; no node |
 | `bash contracts/swap/test-guest.sh` | Build Swap artifacts and run guest tests | Rust and CLI; no external RPC required |
@@ -102,7 +102,7 @@ npm run build --workspaces
 ```
 
 Native Rust tests run without a node. `thruput test -p counter` runs the guest
-artifact; `thruput test --integration -p erc20` runs RPC tests on an ephemeral
+artifact; `thruput test --integration -p token` runs RPC tests on an ephemeral
 node. Use `cargo test --workspace --locked`, `cargo fmt --check`, and
 `cargo clippy --workspace --all-targets --no-deps --locked -- -D warnings` for
 workspace-wide Rust checks. Ignored live/guest tests need their own commands.

@@ -3,7 +3,7 @@
 //! `cargo test` runs the contract natively. This runs the artifact `thruput build` produced, in the
 //! guest's 64 KiB and under its gas meter, so it measures what opening and claiming cost at the
 //! sizes the contract allows. Run it with `thruput test -p canary`, after building `canary` and
-//! `erc20`.
+//! `token`.
 
 mod common;
 
@@ -12,8 +12,8 @@ use canary::*;
 use common::*;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 const BOUNTY: i128 = 1_000;
 
@@ -77,13 +77,13 @@ impl Fixture {
         let env = TestEnvironment::no_cost();
         env.advance_block_at(TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000));
         env.set_block_time_step(Some(TimeSpan::from_secs(1)));
-        let token_code = env.setup_create_contract(&load_rv32_contract(artifact("erc20.rv32a")));
+        let token_code = env.setup_create_contract(&load_rv32_contract(artifact("token.rv32a")));
         let code = env.setup_create_contract(&load_rv32_contract(artifact("canary.rv32a")));
         let funder = ContractAddress::named("funder");
         let (currency, _) = run(&env, "funder", || {
             let token = deploy_contract(&sha256_static!("currency"), &token_code);
-            ERC20Client::new(&token).initialize(&funder);
-            ERC20Client::new(&token).mint(&funder, 100 * BOUNTY);
+            token::ExampleInitClient::new(&token).initialize(&funder);
+            token::TokenMintClient::new(&token).mint(&funder, 100 * BOUNTY);
             token
         });
         let (canary, _) = run(&env, "founder", || {
@@ -96,7 +96,7 @@ impl Fixture {
             })
         });
         run(&env, "funder", || {
-            ERC20Client::new(&currency).adjust_allowance(&canary, 100 * BOUNTY)
+            TokenClient::new(&currency).adjust_allowance(&canary, 100 * BOUNTY)
         });
         Self {
             env,

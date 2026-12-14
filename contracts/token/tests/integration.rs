@@ -1,4 +1,4 @@
-//! RPC integration test for the `erc20` contract.
+//! RPC integration test for the `token` contract.
 //!
 //! The common machinery — signing and submitting transactions through the
 //! temporary integration wallet, polling for receipts, and failure diagnostics —
@@ -17,12 +17,12 @@ use std::time::Duration;
 use integration_test::{Harness, InvocationOptions, SubmissionOutcome, decode_return, encode};
 use thruput_xdr::types::ContractAddress;
 
-const INTERFACE: &str = "ERC20";
-const VERSION: &str = "0.1.70";
+const INTERFACE: &str = "Token";
+const VERSION: &str = "0.1.84";
 
 #[tokio::test]
-async fn erc20_lifecycle_over_rpc() {
-    let token = Erc20::from_env();
+async fn token_lifecycle_over_rpc() {
+    let mut token = Token::from_env();
 
     // The temporary integration wallet is the caller of every transaction below,
     // so it becomes the token administrator and the source of transfers.
@@ -67,19 +67,23 @@ async fn erc20_lifecycle_over_rpc() {
 }
 
 /// Contract-specific calls layered over the shared [`Harness`].
-struct Erc20(Harness);
+struct Token(Harness);
 
-impl Erc20 {
+impl Token {
     fn from_env() -> Self {
         Self(Harness::from_env(INTERFACE, VERSION))
     }
 
-    async fn initialize(&self, administrator: &ContractAddress) {
+    async fn initialize(&mut self, administrator: &ContractAddress) {
+        self.0.select_interface("ExampleInit", "0.1.0");
         self.0.invoke("initialize", encode(administrator)).await;
+        self.0.select_interface(INTERFACE, VERSION);
     }
 
-    async fn mint(&self, receiver: &ContractAddress, amount: i128) {
+    async fn mint(&mut self, receiver: &ContractAddress, amount: i128) {
+        self.0.select_interface("TokenMint", "0.1.84");
         self.0.invoke("mint", encode(&(*receiver, amount))).await;
+        self.0.select_interface(INTERFACE, VERSION);
     }
 
     async fn transfer(&self, receiver: &ContractAddress, amount: i128) {
@@ -97,7 +101,7 @@ impl Erc20 {
     }
 }
 
-const NATIVE_INTERFACE: (&str, &str) = ("ERC20", "0.1.3");
+const NATIVE_INTERFACE: (&str, &str) = ("Token", "0.1.3");
 const NATIVE_STORAGE_RESERVE: i128 = 10_000_000;
 
 fn native_token() -> ContractAddress {

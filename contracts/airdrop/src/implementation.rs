@@ -1,13 +1,13 @@
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::storage::{Map, Value};
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 #[contract_type]
 #[derive(Clone)]
 // `Address` implements `Debug` on hosts only, so a guest build does not format addresses.
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Reward {
-    pub token: Address<ERC20Client>,
+    pub token: Address<TokenClient>,
     pub amount: i128,
 }
 

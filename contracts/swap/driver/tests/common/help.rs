@@ -39,8 +39,8 @@ pub fn amounts_decimalized(amts: Amounts) -> (f64, f64) {
 pub fn show_exn(r: &TransactResult) {
     let exn = RawException::from_abort_buf(r.frame().abort_buffer()).unwrap();
 
-    if let Some(exn) = exn.try_as::<ERC20Error>() {
-        println!("\tERC20: {:?}", exn);
+    if let Some(exn) = exn.try_as::<TokenError>() {
+        println!("\tToken: {:?}", exn);
     } else if let Some(exn) = exn.try_as::<SwapPairError>() {
         println!("\tSwapPair: {:?}", exn);
     } else if let Some(exn) = exn.try_as::<LibraryExn>() {

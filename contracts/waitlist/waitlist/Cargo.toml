@@ -25,7 +25,7 @@ dev = ["thruput-sdk/dev", "fee-market/dev"]
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 fee-market = { path = "../fee-market" }
 
 [dev-dependencies]

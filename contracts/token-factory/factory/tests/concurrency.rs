@@ -4,18 +4,18 @@ use standard_token_factory::{
     FactoryConfig, StandardTokenFactoryClient, TokenCreated, TokenFactoryError,
 };
 use support::*;
-use thruput_erc20_if::{AllowanceChangeEvent, ERC20Error, MintEvent, TransferEvent};
 use thruput_sdk::call::RawCallError;
 use thruput_sdk::*;
+use thruput_token_if::{AllowanceChangeEvent, MintEvent, TokenError, TransferEvent};
 
-fn assert_erc20_error(result: &TransactResult, expected: ERC20Error) {
+fn assert_token_error(result: &TransactResult, expected: TokenError) {
     result.assert_abort();
     result.assert_no_events();
     match into_root_call_result::<ContractAddress>(result) {
         Err(RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as::<ERC20Error>(), Some(expected));
+            assert_eq!(error.try_as::<TokenError>(), Some(expected));
         }
-        other => panic!("expected ERC20 error {expected:?}, got {other:?}"),
+        other => panic!("expected Token error {expected:?}, got {other:?}"),
     }
 }
 
@@ -47,7 +47,7 @@ fn fee_configuration_rejects_missing_or_zero_treasury() {
         env.advance_block();
         let (fee, recipient) = match index {
             0 => (FEE, None),
-            1 => (FEE, Some(*thruput_erc20_if::CONTRACT_ADDR_ZERO)),
+            1 => (FEE, Some(*thruput_token_if::CONTRACT_ADDR_ZERO)),
             2 => (FEE, Some(factory.into())),
             3 => (-1, Some(TREASURY)),
             _ => unreachable!(),
@@ -137,7 +137,7 @@ fn optional_fee_matrix_preserves_balances_allowance_and_direct_payment() {
     let before = native_state(&fee_setup, &predicted);
 
     let rejected = create(&fee_setup, &creation);
-    assert_erc20_error(&rejected, ERC20Error::TooLarge);
+    assert_token_error(&rejected, TokenError::TooLarge);
     assert_eq!(native_state(&fee_setup, &predicted), before);
 
     adjust_allowance(&fee_setup, 1);

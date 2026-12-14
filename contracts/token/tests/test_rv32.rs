@@ -16,10 +16,10 @@ extern crate alloc;
 /// behaves correctly under real execution semantics.
 #[test]
 #[ignore = "requires RV32 build — run via `thruput test`"]
-fn erc20_test_rv32() {
-    let contract = thruput_sdk::load_rv32_contract("../../target/thruput/erc20.rv32a");
+fn token_test_rv32() {
+    let contract = thruput_sdk::load_rv32_contract("../../target/thruput/token.rv32a");
     let env = thruput_sdk::TestEnvironment::no_cost();
     let code = thruput_sdk::ContractHash::new(env.setup_create_contract(&contract));
 
-    env::test_erc20_contract(env, &code);
+    env::test_token_contract(env, &code);
 }

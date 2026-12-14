@@ -16,9 +16,9 @@ pub use stellar_account_factory_if::{
     StellarAccountFactoryClient, StellarAccountInitializerClient, account_address,
     deployment_nonce,
 };
-use thruput_erc20_if::CONTRACT_ADDR_ZERO;
 use thruput_sdk::storage::Value;
 use thruput_sdk::*;
+use thruput_token_if::CONTRACT_ADDR_ZERO;
 
 #[thruput_sdk::storage]
 pub struct StellarAccountFactoryContract {

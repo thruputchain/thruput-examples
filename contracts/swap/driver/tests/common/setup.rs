@@ -60,7 +60,7 @@ pub fn setup_etx_native() -> Result<Etx> {
     let env = thruput_sdk::TestEnvironment::new(None); // use default cost model
 
     // Register the token contract
-    let token_contract = erc20::register_mock_contract(&env);
+    let token_contract = token::register_mock_contract(&env);
     let token_hash = ContractHash::of_mock(&token_contract);
 
     // Register the request-handler contract
@@ -80,7 +80,7 @@ pub fn setup_etx_guest() -> Result<Etx> {
         |name: &str, arch: &str| -> String { format!("../../../target/thruput/{name}.{arch}") };
     let load = |name: &str| load_rv32_contract(guest_path(name, "rv32a"));
 
-    let token_contract = load("erc20");
+    let token_contract = load("token");
     let handler_contract = load("swap_handler");
     let driver_contract = load("swap_driver");
     let router_contract = load("swap_router");
@@ -98,7 +98,7 @@ pub fn setup_etx_guest() -> Result<Etx> {
 #[rustfmt::skip]
 pub fn setup_contracts(
     env: &TestEnvironmentHandle,
-    token_hash: ContractHash<ERC20Client>,
+    token_hash: ContractHash<TokenClient>,
     handler_hash: ContractHash<SwapHandlerClient>,
     driver_hash: ContractHash<SwapDriverClient>,
 ) -> Result<Etx> {
@@ -173,40 +173,37 @@ pub fn setup_etx_primed() -> Result<Etx> {
 // Contract code
 
 // Deploy and init A/B token contracts, given the hash of a registered token contract.
-fn ab_tokens_deploy_init(token_hash: &ContractHash<ERC20Client>) -> Addresses {
+fn ab_tokens_deploy_init(token_hash: &ContractHash<TokenClient>) -> Addresses {
     assert_eq!(&get_current_address(), &TEST_ADDR);
 
     // Deploy contracts for two tokens that we'd like to swap between
     let token0_addr = token_hash.deploy(&TOKEN_0_NONCE);
     let token1_addr = token_hash.deploy(&TOKEN_1_NONCE);
 
-    #[cfg(not(feature = "erc20_metadata"))]
+    #[cfg(not(feature = "token_metadata"))]
     {
-        let token0 = token0_addr.client();
-        let token1 = token1_addr.client();
-
         // Initialize the token contracts, putting them under control of the test
-        token0.initialize(TEST.addr);
-        token1.initialize(TEST.addr);
+        token::ExampleInitClient::new(&token0_addr).initialize(TEST.addr);
+        token::ExampleInitClient::new(&token1_addr).initialize(TEST.addr);
     }
 
-    #[cfg(feature = "erc20_metadata")]
+    #[cfg(feature = "token_metadata")]
     {
-        let token0 = ERC20MetadataClient::new(&token0_addr);
-        let token1 = ERC20MetadataClient::new(&token1_addr);
+        let token0 = token::MetadataInitClient::new(&token0_addr);
+        let token1 = token::MetadataInitClient::new(&token1_addr);
 
         // Initialize the token contracts, putting them under control of the test
         token0.initialize(
             TEST.addr,
-            None,
-            Some(Symbol::try_from("AAA").unwrap()),
-            None,
+            "AAA".try_into().unwrap(),
+            "AAA".try_into().unwrap(),
+            7,
         );
         token1.initialize(
             TEST.addr,
-            None,
-            Some(Symbol::try_from("BBB").unwrap()),
-            None,
+            "BBB".try_into().unwrap(),
+            "BBB".try_into().unwrap(),
+            7,
         );
     }
 
@@ -222,8 +219,8 @@ fn airdrop_tokens(token_addrs: &Addresses) {
 
     // Initial airdrops
     for u in USERS {
-        token0.mint(u.addr, to_token(u.init.0));
-        token1.mint(u.addr, to_token(u.init.1));
+        token::TokenMintClient::new(&token_addrs[0]).mint(u.addr, to_token(u.init.0));
+        token::TokenMintClient::new(&token_addrs[1]).mint(u.addr, to_token(u.init.1));
     }
 }
 
@@ -231,7 +228,7 @@ fn airdrop_tokens(token_addrs: &Addresses) {
 // operations in its own frame.
 fn handler_deploy_init(
     handler_hash: &ContractHash<SwapHandlerClient>,
-    token_hash: &ContractHash<ERC20Client>,
+    token_hash: &ContractHash<TokenClient>,
     token_addrs: Addresses,
     driver_addr: &Address<SwapDriverClient>,
 ) -> (Address<SwapHandlerClient>, Address<LiquidityToken>) {

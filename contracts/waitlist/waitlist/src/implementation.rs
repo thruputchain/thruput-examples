@@ -1,8 +1,8 @@
 use fee_market::{FeeMarket, InitError};
-use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::{Balance, Node};
 use thruput_sdk::*;
+use thruput_token_if::{TokenClient, TokenError};
 
 #[contract_exception]
 pub enum WaitlistError {
@@ -31,7 +31,7 @@ pub struct Waitlist {
     fee: Node<FeeMarket>,
 }
 
-#[contract(throws(WaitlistError, ERC20Error))]
+#[contract(throws(WaitlistError, TokenError))]
 impl Waitlist {
     /// Start the fee, steering toward a backlog of `target`, and never charging more than
     /// `max_fee`. Callable once.
@@ -59,7 +59,7 @@ impl Waitlist {
         let fee = self.fee.update(backlog);
 
         if fee > 0 {
-            ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer_from(
+            TokenClient::new(&ADDRESS_NATIVE_TOKEN).transfer_from(
                 &get_caller(),
                 &get_current_address(),
                 i128::from(fee),

@@ -24,12 +24,12 @@ dev = ["thruput-sdk/dev", "canary/dev"]
 
 [dependencies]
 thruput-sdk.workspace = true
-thruput-erc20-if.workspace = true
+thruput-token-if.workspace = true
 canary = { path = "../canary" }
 
 [dev-dependencies]
 canary-account = { path = ".", features = ["dev"] }
-erc20 = { path = "../../erc20", features = ["dev"] }
+token = { path = "../../token", features = ["dev"] }
 ed25519-dalek.workspace = true
 thruput-domain-separator = { workspace = true, features = ["std"] }
 thruput-signing.workspace = true

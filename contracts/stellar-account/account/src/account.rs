@@ -3,8 +3,6 @@
 use stellar_account_factory_if::{
     AccountInitError, StellarAccountFactoryClient, StellarAccountInitializer, account_address,
 };
-use thruput_erc20_if::{Amount, ERC20Client};
-use thruput_erc20_permit_if::{PermitGrant, PermitRequest};
 use thruput_sdk::call::{CallOutcome, ReturnBuf, contract_call};
 use thruput_sdk::mintable::{encode_auth_token_node, encode_payload};
 use thruput_sdk::signer::mint_opaque_auth_token;
@@ -12,6 +10,8 @@ use thruput_sdk::storage::Value;
 use thruput_sdk::sys::{SyscallErrorCode, SyscallNo};
 use thruput_sdk::types::{AuthTokenNode, AuthTokenPayload};
 use thruput_sdk::*;
+use thruput_token_if::{Amount, TokenClient};
+use thruput_token_permit_if::{PermitGrant, PermitRequest};
 
 // `AccountError` is imported because the `throws = AccountError` macro attribute references it by
 // name in generated code; `SignerChanged`/`ThresholdsChanged` are imported because the `log_event`
@@ -171,10 +171,10 @@ impl StellarAccount {
         self.config.get().weights
     }
 
-    /// Stellar's `payment`: an ERC20 transfer from this account. The native token
-    /// is the ERC20 at `thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN`.
+    /// Stellar's `payment`: a Token transfer from this account. The native token
+    /// is the Token at `thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN`.
     /// Medium threshold.
-    pub fn payment(&self, asset: &Address<ERC20Client>, to: &ContractAddress, amount: Amount) {
+    pub fn payment(&self, asset: &Address<TokenClient>, to: &ContractAddress, amount: Amount) {
         self.authorize(Category::Medium);
         asset.client().transfer(to, amount);
     }
@@ -293,7 +293,7 @@ impl StellarAccount {
         )
     }
 
-    /// Authorize one application call with an ERC20 permit under the
+    /// Authorize one application call with a Token permit under the
     /// transaction's medium-threshold signature. The application receives
     /// one auth token addressed to it. The token contains the supplied
     /// application payload (up to 256 bytes) and one nested grant for

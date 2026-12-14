@@ -12,10 +12,10 @@ const OUTSIDER: ContractAddress = ContractAddress::new([0x60; 32]);
 
 /// Every interface the standard token implements.
 type Token = (
-    ERC20Client,
-    ERC20MetadataClient,
-    ERC20BurnClient,
-    ERC20ClawbackClient,
+    TokenClient,
+    TokenMetadataClient,
+    TokenBurnClient,
+    TokenClawbackClient,
     StandardTokenInitializerClient,
 );
 
@@ -40,14 +40,14 @@ fn symbol(value: &str) -> Symbol {
     value.try_into().unwrap()
 }
 
-fn assert_erc20_error(result: &TransactResult, expected: ERC20Error) {
+fn assert_token_error(result: &TransactResult, expected: TokenError) {
     result.assert_abort();
     result.assert_no_events();
     match into_root_call_result::<()>(result) {
         Err(RawCallError::Exception(error)) => {
-            assert_eq!(error.try_as::<ERC20Error>(), Some(expected));
+            assert_eq!(error.try_as::<TokenError>(), Some(expected));
         }
-        other => panic!("expected ERC20 error {expected:?}, got {other:?}"),
+        other => panic!("expected Token error {expected:?}, got {other:?}"),
     }
 }
 
@@ -65,9 +65,9 @@ fn factory_initialize(
     token: &Address<Token>,
     caller: &ContractAddress,
     administrator: &ContractAddress,
-    token_name: Option<Name>,
-    token_symbol: Option<Symbol>,
-    decimals: Option<u32>,
+    token_name: Name,
+    token_symbol: Symbol,
+    decimals: u32,
     holder: &ContractAddress,
     supply: Amount,
 ) -> TransactResult {
@@ -86,55 +86,55 @@ fn factory_initialize(
 }
 
 #[test]
-fn regular_erc20_lifecycle_preserves_balances_supply_allowances_and_authority() {
+fn regular_token_lifecycle_preserves_balances_supply_allowances_and_authority() {
     let (env, token) = setup();
 
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).mint(&ADMIN, 1_000))
+                .run(|| TokenMintClient::new(&token).mint(&ADMIN, 1_000))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).transfer(&RECEIVER, 250))
+                .run(|| TokenClient::at(&token).transfer(&RECEIVER, 250))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).adjust_allowance(&SPENDER, 200))
+                .run(|| TokenClient::at(&token).adjust_allowance(&SPENDER, 200))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&SPENDER)
-                .run(|| ERC20Client::at(&token).transfer_from(&ADMIN, &HOLDER, 125))
+                .run(|| TokenClient::at(&token).transfer_from(&ADMIN, &HOLDER, 125))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20ClawbackClient::at(&token).clawback(&RECEIVER, 50))
+                .run(|| TokenClawbackClient::at(&token).clawback(&RECEIVER, 50))
         }),
     );
 
     let state = env.transact(|tx| {
         tx.call(&ADMIN).run(|| {
-            let client = ERC20Client::at(&token);
+            let client = TokenClient::at(&token);
             (
                 client.get_balance(),
                 client.get_balance_of(&RECEIVER),
@@ -152,14 +152,14 @@ fn regular_erc20_lifecycle_preserves_balances_supply_allowances_and_authority() 
 
     let unauthorized_mint = env.transact(|tx| {
         tx.call(&OUTSIDER)
-            .run(|| ERC20Client::at(&token).mint(&OUTSIDER, 1))
+            .run(|| TokenMintClient::new(&token).mint(&OUTSIDER, 1))
     });
-    assert_erc20_error(&unauthorized_mint, ERC20Error::MustBeContractOwner);
+    assert_token_error(&unauthorized_mint, TokenError::MustBeContractOwner);
     let unauthorized_clawback = env.transact(|tx| {
         tx.call(&OUTSIDER)
-            .run(|| ERC20ClawbackClient::at(&token).clawback(&ADMIN, 1))
+            .run(|| TokenClawbackClient::at(&token).clawback(&ADMIN, 1))
     });
-    assert_erc20_error(&unauthorized_clawback, ERC20Error::MustBeContractOwner);
+    assert_token_error(&unauthorized_clawback, TokenError::MustBeContractOwner);
 
     // Holders burn their own tokens without any authority; a holder with an
     // allowance burns the owner's through it.
@@ -167,19 +167,19 @@ fn regular_erc20_lifecycle_preserves_balances_supply_allowances_and_authority() 
         &env,
         env.transact(|tx| {
             tx.call(&RECEIVER)
-                .run(|| ERC20BurnClient::at(&token).burn(100))
+                .run(|| TokenBurnClient::at(&token).burn(100))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&SPENDER)
-                .run(|| ERC20BurnClient::at(&token).burn_from(&ADMIN, 25))
+                .run(|| TokenBurnClient::at(&token).burn_from(&ADMIN, 25))
         }),
     );
     let state = env.transact(|tx| {
         tx.call(&ADMIN).run(|| {
-            let client = ERC20Client::at(&token);
+            let client = TokenClient::at(&token);
             (
                 client.get_balance(),
                 client.get_balance_of(&RECEIVER),
@@ -202,26 +202,26 @@ fn mint_overflow_throws_too_large_before_state_or_events() {
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).mint(&ADMIN, i128::MAX))
+                .run(|| TokenMintClient::new(&token).mint(&ADMIN, i128::MAX))
         }),
     );
 
     let overflow = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).mint(&RECEIVER, 1))
+            .run(|| TokenMintClient::new(&token).mint(&RECEIVER, 1))
     });
-    assert_erc20_error(&overflow, ERC20Error::TooLarge);
+    assert_token_error(&overflow, TokenError::TooLarge);
 
     let state = env.transact(|tx| {
         tx.call(&OUTSIDER).run(|| {
-            let client = ERC20Client::at(&token);
+            let client = TokenClient::at(&token);
             (
                 client.get_balance_of(&ADMIN),
                 client.get_balance_of(&RECEIVER),
@@ -242,38 +242,38 @@ fn overdrafts_and_allowance_overflow_throw_without_events() {
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
 
     let transfer = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).transfer(&RECEIVER, 1))
+            .run(|| TokenClient::at(&token).transfer(&RECEIVER, 1))
     });
-    assert_erc20_error(&transfer, ERC20Error::TooLarge);
+    assert_token_error(&transfer, TokenError::TooLarge);
 
     let delegated = env.transact(|tx| {
         tx.call(&SPENDER)
-            .run(|| ERC20Client::at(&token).transfer_from(&ADMIN, &RECEIVER, 1))
+            .run(|| TokenClient::at(&token).transfer_from(&ADMIN, &RECEIVER, 1))
     });
-    assert_erc20_error(&delegated, ERC20Error::TooLarge);
+    assert_token_error(&delegated, TokenError::TooLarge);
 
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).adjust_allowance(&SPENDER, i128::MAX))
+                .run(|| TokenClient::at(&token).adjust_allowance(&SPENDER, i128::MAX))
         }),
     );
     let allowance_overflow = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).adjust_allowance(&SPENDER, 1))
+            .run(|| TokenClient::at(&token).adjust_allowance(&SPENDER, 1))
     });
-    assert_erc20_error(&allowance_overflow, ERC20Error::TooLarge);
+    assert_token_error(&allowance_overflow, TokenError::TooLarge);
 
     let allowance = env.transact(|tx| {
         tx.call(&OUTSIDER)
-            .run(|| ERC20Client::at(&token).allowance(&ADMIN, &SPENDER))
+            .run(|| TokenClient::at(&token).allowance(&ADMIN, &SPENDER))
     });
     assert_eq!(allowance.assert_return_as::<i128>(), i128::MAX);
 }
@@ -285,13 +285,13 @@ fn zero_operations_emit_canonical_transfer_and_approval_events() {
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
 
     let transfer = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).transfer(&RECEIVER, 0))
+            .run(|| TokenClient::at(&token).transfer(&RECEIVER, 0))
     });
     transfer.assert_success();
     transfer.assert_event_count(1);
@@ -303,7 +303,7 @@ fn zero_operations_emit_canonical_transfer_and_approval_events() {
 
     let approval = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).adjust_allowance(&SPENDER, 0))
+            .run(|| TokenClient::at(&token).adjust_allowance(&SPENDER, 0))
     });
     approval.assert_success();
     approval.assert_event_count(1);
@@ -319,11 +319,11 @@ fn metadata_initializer_sets_views() {
     let (env, token) = setup();
     let result = env.transact(|tx| {
         tx.call(&ADMIN).run(|| {
-            ERC20MetadataClient::at(&token).initialize(
+            MetadataInitClient::new(&token).initialize(
                 &ADMIN,
-                Some(name("Thruput Token")),
-                Some(symbol("THRU")),
-                Some(9),
+                name("Thruput Token"),
+                symbol("THRU"),
+                9,
             )
         })
     });
@@ -332,27 +332,23 @@ fn metadata_initializer_sets_views() {
 
     let views = env.transact(|tx| {
         tx.call(&OUTSIDER).run(|| {
-            let client = ERC20MetadataClient::at(&token);
+            let client = TokenMetadataClient::at(&token);
             (client.name(), client.symbol(), client.decimals())
         })
     });
     views.assert_success();
     assert_eq!(
-        views.assert_return_as::<(Option<Name>, Option<Symbol>, Option<u32>)>(),
-        (Some(name("Thruput Token")), Some(symbol("THRU")), Some(9))
+        views.assert_return_as::<(Name, Symbol, u32)>(),
+        (name("Thruput Token"), symbol("THRU"), 9)
     );
 }
 
 #[test]
-fn factory_initializer_accepts_none_short_and_maximum_metadata() {
+fn factory_initializer_accepts_short_and_maximum_metadata() {
     let cases = [
-        (None, None, None),
-        (Some(name("T")), Some(symbol("T")), Some(0)),
-        (
-            Some(name(&"N".repeat(100))),
-            Some(symbol(&"S".repeat(10))),
-            Some(u32::MAX),
-        ),
+        ("Test".try_into().unwrap(), "T".try_into().unwrap(), 7),
+        (name("T"), symbol("T"), 0),
+        (name(&"N".repeat(100)), symbol(&"S".repeat(10)), u32::MAX),
     ];
 
     for (token_name, token_symbol, decimals) in cases {
@@ -373,11 +369,11 @@ fn factory_initializer_accepts_none_short_and_maximum_metadata() {
 
         let views = env.transact(|tx| {
             tx.call(&OUTSIDER).run(|| {
-                let erc20 = ERC20Client::at(&token);
-                let metadata = ERC20MetadataClient::at(&token);
+                let metadata = TokenMetadataClient::at(&token);
+                let token = TokenClient::at(&token);
                 (
-                    erc20.get_balance_of(&HOLDER),
-                    erc20.total_supply(),
+                    token.get_balance_of(&HOLDER),
+                    token.total_supply(),
                     metadata.name(),
                     metadata.symbol(),
                     metadata.decimals(),
@@ -386,7 +382,7 @@ fn factory_initializer_accepts_none_short_and_maximum_metadata() {
         });
         views.assert_success();
         assert_eq!(
-            views.assert_return_as::<(i128, i128, Option<Name>, Option<Symbol>, Option<u32>)>(),
+            views.assert_return_as::<(i128, i128, Name, Symbol, u32)>(),
             (321, 321, token_name, token_symbol, decimals)
         );
     }
@@ -396,7 +392,15 @@ fn factory_initializer_accepts_none_short_and_maximum_metadata() {
 fn zero_factory_supply_materializes_a_zero_nnint_holder_row() {
     let (env, token) = setup();
     let result = factory_initialize(
-        &env, &token, &DEPLOYER, &ADMIN, None, None, None, &HOLDER, 0,
+        &env,
+        &token,
+        &DEPLOYER,
+        &ADMIN,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
+        &HOLDER,
+        0,
     );
     result.assert_success();
     result.assert_no_events();
@@ -418,14 +422,22 @@ fn factory_supply_bound_accepts_max_and_rejects_negative_before_writes() {
     let max = i128::MAX;
     let (env, token) = setup();
     let accepted = factory_initialize(
-        &env, &token, &DEPLOYER, &ADMIN, None, None, None, &HOLDER, max,
+        &env,
+        &token,
+        &DEPLOYER,
+        &ADMIN,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
+        &HOLDER,
+        max,
     );
     accepted.assert_success();
     accepted.assert_event_count(1);
     env.advance_block();
     let state = env.transact(|tx| {
         tx.call(&OUTSIDER).run(|| {
-            let client = ERC20Client::at(&token);
+            let client = TokenClient::at(&token);
             (client.get_balance_of(&HOLDER), client.total_supply())
         })
     });
@@ -437,18 +449,18 @@ fn factory_supply_bound_accepts_max_and_rejects_negative_before_writes() {
         &token,
         &DEPLOYER,
         &ADMIN,
-        Some(name("must rollback")),
-        None,
-        None,
+        name("must rollback"),
+        "T".try_into().unwrap(),
+        7,
         &HOLDER,
         -1,
     );
-    assert_erc20_error(&rejected, ERC20Error::NegativeAmount);
+    assert_token_error(&rejected, TokenError::NegativeAmount);
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
 }
@@ -462,18 +474,18 @@ fn factory_initializer_rejects_zero_administrator_and_holder_before_writes() {
             &token,
             &DEPLOYER,
             &administrator,
-            None,
-            None,
-            None,
+            "Test".try_into().unwrap(),
+            "T".try_into().unwrap(),
+            7,
             &holder,
             1,
         );
-        assert_erc20_error(&result, ERC20Error::TooLarge);
+        assert_token_error(&result, TokenError::TooLarge);
         commit(
             &env,
             env.transact(|tx| {
                 tx.call(&ADMIN)
-                    .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                    .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
             }),
         );
     }
@@ -486,25 +498,38 @@ fn all_initializer_entrypoints_share_the_already_initialized_guard() {
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
 
     let metadata = env.transact(|tx| {
         tx.call(&ADMIN).run(|| {
-            ERC20MetadataClient::at(&token).initialize(&ADMIN, Some(name("second")), None, None)
+            MetadataInitClient::new(&token).initialize(
+                &ADMIN,
+                name("second"),
+                "T".try_into().unwrap(),
+                7,
+            )
         })
     });
-    assert_erc20_error(&metadata, ERC20Error::AlreadyInitialized);
+    assert_token_error(&metadata, TokenError::AlreadyInitialized);
     let factory = factory_initialize(
-        &env, &token, &DEPLOYER, &ADMIN, None, None, None, &HOLDER, 1,
+        &env,
+        &token,
+        &DEPLOYER,
+        &ADMIN,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
+        &HOLDER,
+        1,
     );
-    assert_erc20_error(&factory, ERC20Error::AlreadyInitialized);
+    assert_token_error(&factory, TokenError::AlreadyInitialized);
     let regular = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+            .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
     });
-    assert_erc20_error(&regular, ERC20Error::AlreadyInitialized);
+    assert_token_error(&regular, TokenError::AlreadyInitialized);
 }
 
 #[test]
@@ -513,12 +538,24 @@ fn identical_same_block_factory_initializations_commit_exactly_once() {
     let mut tx_a = env.transaction().build();
     let mut tx_b = env.transaction().build();
     let frame_a = tx_a.call(&DEPLOYER).run(|| {
-        StandardTokenInitializerClient::at(&token)
-            .initialize_from_factory(&ADMIN, None, None, None, &HOLDER, 500)
+        StandardTokenInitializerClient::at(&token).initialize_from_factory(
+            &ADMIN,
+            "Test".try_into().unwrap(),
+            "T".try_into().unwrap(),
+            7,
+            &HOLDER,
+            500,
+        )
     });
     let frame_b = tx_b.call(&DEPLOYER).run(|| {
-        StandardTokenInitializerClient::at(&token)
-            .initialize_from_factory(&ADMIN, None, None, None, &HOLDER, 500)
+        StandardTokenInitializerClient::at(&token).initialize_from_factory(
+            &ADMIN,
+            "Test".try_into().unwrap(),
+            "T".try_into().unwrap(),
+            7,
+            &HOLDER,
+            500,
+        )
     });
     frame_a.assert_event_count(1);
     frame_b.assert_event_count(1);
@@ -534,7 +571,7 @@ fn identical_same_block_factory_initializations_commit_exactly_once() {
 
     let state = env.transact(|tx| {
         tx.call(&OUTSIDER).run(|| {
-            let client = ERC20Client::at(&token);
+            let client = TokenClient::at(&token);
             (client.get_balance_of(&HOLDER), client.total_supply())
         })
     });
@@ -546,7 +583,15 @@ fn identical_same_block_factory_initializations_commit_exactly_once() {
 fn factory_initial_mint_event_is_canonical_and_zero_supply_emits_none() {
     let (env, token) = setup();
     let minted = factory_initialize(
-        &env, &token, &DEPLOYER, &ADMIN, None, None, None, &HOLDER, 42,
+        &env,
+        &token,
+        &DEPLOYER,
+        &ADMIN,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
+        &HOLDER,
+        42,
     );
     minted.assert_success();
     minted.assert_event_count(1);
@@ -557,7 +602,15 @@ fn factory_initial_mint_event_is_canonical_and_zero_supply_emits_none() {
 
     let (env, token) = setup();
     factory_initialize(
-        &env, &token, &DEPLOYER, &ADMIN, None, None, None, &HOLDER, 0,
+        &env,
+        &token,
+        &DEPLOYER,
+        &ADMIN,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
+        &HOLDER,
+        0,
     )
     .assert_no_events();
 }
@@ -566,37 +619,45 @@ fn factory_initial_mint_event_is_canonical_and_zero_supply_emits_none() {
 fn factory_caller_has_no_implicit_mint_authority() {
     let (env, token) = setup();
     factory_initialize(
-        &env, &token, &DEPLOYER, &ADMIN, None, None, None, &HOLDER, 0,
+        &env,
+        &token,
+        &DEPLOYER,
+        &ADMIN,
+        "Test".try_into().unwrap(),
+        "T".try_into().unwrap(),
+        7,
+        &HOLDER,
+        0,
     )
     .assert_success();
     env.advance_block();
 
     let caller_mint = env.transact(|tx| {
         tx.call(&DEPLOYER)
-            .run(|| ERC20Client::at(&token).mint(&DEPLOYER, 1))
+            .run(|| TokenMintClient::new(&token).mint(&DEPLOYER, 1))
     });
-    assert_erc20_error(&caller_mint, ERC20Error::MustBeContractOwner);
+    assert_token_error(&caller_mint, TokenError::MustBeContractOwner);
     commit(
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).mint(&ADMIN, 1))
+                .run(|| TokenMintClient::new(&token).mint(&ADMIN, 1))
         }),
     );
 }
 
 #[test]
-fn erc20_identity_comes_from_the_pinned_interface_crates() {
-    assert_eq!(ERC20Client::INTERFACE_VERSION, "0.1.83");
-    assert_eq!(ERC20MetadataClient::INTERFACE_VERSION, "0.1.83");
+fn token_identity_comes_from_the_pinned_interface_crates() {
+    assert_eq!(TokenClient::INTERFACE_VERSION, "0.1.84");
+    assert_eq!(TokenMetadataClient::INTERFACE_VERSION, "0.1.84");
     assert_eq!(
         TransferEvent::SIGNATURE,
-        thruput_erc20_if::TransferEvent::SIGNATURE
+        thruput_token_if::TransferEvent::SIGNATURE
     );
     let amount: Amount = i128::MAX;
     let difference: Difference = amount;
     assert_eq!(difference, i128::MAX);
-    assert_eq!(ERC20Error::TooLarge, thruput_erc20_if::ERC20Error::TooLarge);
+    assert_eq!(TokenError::TooLarge, thruput_token_if::TokenError::TooLarge);
 }
 
 #[test]
@@ -606,7 +667,7 @@ fn zero_allowance_adjustment_emits_but_writes_no_storage_row() {
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).initialize(&ADMIN))
+                .run(|| ExampleInitClient::new(&token).initialize(&ADMIN))
         }),
     );
 
@@ -621,7 +682,7 @@ fn zero_allowance_adjustment_emits_but_writes_no_storage_row() {
     // for the pair afterwards, so the owner pays nothing for it.
     let zero = env.transact(|tx| {
         tx.call(&ADMIN)
-            .run(|| ERC20Client::at(&token).adjust_allowance(&SPENDER, 0))
+            .run(|| TokenClient::at(&token).adjust_allowance(&SPENDER, 0))
     });
     zero.assert_success();
     zero.assert_event_count(1);
@@ -633,7 +694,7 @@ fn zero_allowance_adjustment_emits_but_writes_no_storage_row() {
         &env,
         env.transact(|tx| {
             tx.call(&ADMIN)
-                .run(|| ERC20Client::at(&token).adjust_allowance(&SPENDER, 5))
+                .run(|| TokenClient::at(&token).adjust_allowance(&SPENDER, 5))
         }),
     );
     match env.get_snapshot_storage_item(&token, &key) {

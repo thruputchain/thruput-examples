@@ -10,7 +10,7 @@ what the app leaves out on purpose.
 | [Voting](voting/README.md) | Wallet transactions, reads, and recovery after a reload | [Voting](../contracts/voting/README.md) | http://127.0.0.1:5176 |
 | [Airdrop](airdrop/README.md) | A one-time claim per wallet | [Airdrop](../contracts/airdrop/README.md) | http://127.0.0.1:5177 |
 | [Token Launchpad](token-launchpad/README.md) | Factory-created tokens and a small event indexer | [Token factory](../contracts/token-factory/README.md) | http://127.0.0.1:5173 |
-| [Swap](swap/README.md) | Queued requests, cranking, and liquidity | [Swap](../contracts/swap/README.md), [ERC20](../contracts/erc20/README.md) | http://127.0.0.1:5174 |
+| [Swap](swap/README.md) | Queued requests, cranking, and liquidity | [Swap](../contracts/swap/README.md), [Token](../contracts/token/README.md) | http://127.0.0.1:5174 |
 
 Start with Voting. It is the smallest wallet app, and the other wallet apps use
 its transaction pattern.

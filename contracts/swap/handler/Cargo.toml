@@ -24,7 +24,7 @@ bench = false
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 swap-if = { path = "../interface" }
 swap-pair = { path = "../pair" }
 

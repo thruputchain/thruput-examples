@@ -16,7 +16,7 @@ doctest = false
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if = { workspace = true }
+thruput-token-if = { workspace = true }
 thiserror = { workspace = true, optional = true }
 # `dev`-only off-chain address derivation (`account_address_offchain`).
 thruput-signing = { workspace = true, optional = true }
@@ -26,4 +26,4 @@ sha2 = { workspace = true, optional = true }
 stellar-account-factory-if = { path = ".", features = ["dev"] }
 
 [features]
-dev = ["thruput-sdk/dev", "thruput-erc20-if/dev", "dep:thiserror", "dep:thruput-signing", "dep:sha2"]
+dev = ["thruput-sdk/dev", "thruput-token-if/dev", "dep:thiserror", "dep:thruput-signing", "dep:sha2"]

@@ -1,10 +1,10 @@
 use airdrop::*;
-use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::*;
+use token::{TokenClient, TokenMetadataClient};
 
 /// A reward token's clients: the test mints it and sets its metadata, and the airdrop transfers it.
-type Token = (ERC20Client, ERC20MetadataClient);
+type Token = (TokenClient, TokenMetadataClient);
 
 struct Fixture {
     env: TestEnvironmentHandle,
@@ -21,7 +21,7 @@ impl Fixture {
     fn new(restricted: bool, second_balance: i128) -> Self {
         let env = TestEnvironment::no_cost();
         let code = register_mock_contract(&env);
-        let token_code = erc20::register_mock_contract(&env);
+        let token_code = token::register_mock_contract(&env);
         let admin = ContractAddress::named("admin");
         let alice = ContractAddress::named("alice");
         let bob = ContractAddress::named("bob");
@@ -35,8 +35,13 @@ impl Fixture {
                 tokens[0] = token_hash.deploy(&DeployNonce::new(sha256_static!("first")));
                 tokens[1] = token_hash.deploy(&DeployNonce::new(sha256_static!("second")));
                 for (index, token) in tokens.iter().enumerate() {
-                    ERC20MetadataClient::at(token).initialize(&admin, None, None, Some(6));
-                    ERC20Client::at(token)
+                    token::MetadataInitClient::new(token).initialize(
+                        &admin,
+                        "Reward".try_into().unwrap(),
+                        "RWD".try_into().unwrap(),
+                        6,
+                    );
+                    token::TokenMintClient::new(token)
                         .mint(&address, if index == 0 { 1000 } else { second_balance });
                 }
                 address.client().initialize(
@@ -86,7 +91,7 @@ fn empty_allowlist_allows_each_wallet_once() {
             c.claim();
             assert!(c.has_claimed(&recipient));
             for token in f.tokens {
-                assert_eq!(ERC20Client::at(&token).get_balance_of(&recipient), 100);
+                assert_eq!(TokenClient::at(&token).get_balance_of(&recipient), 100);
             }
             assert_eq!(
                 c.try_claim().unwrap_err().try_as(),
@@ -116,10 +121,10 @@ fn failed_transfer_rolls_back_all_rewards_and_claim_marker() {
     f.call(f.alice, |c| {
         assert!(c.try_claim().is_err());
         assert!(!c.has_claimed(&f.alice));
-        assert_eq!(ERC20Client::at(&f.tokens[0]).get_balance_of(&f.alice), 0);
+        assert_eq!(TokenClient::at(&f.tokens[0]).get_balance_of(&f.alice), 0);
     });
     f.call(f.admin, |_| {
-        ERC20Client::at(&f.tokens[1]).mint(&f.address, 100)
+        token::TokenMintClient::new(&f.tokens[1]).mint(&f.address, 100)
     });
     f.call(f.alice, |c| c.claim());
 }

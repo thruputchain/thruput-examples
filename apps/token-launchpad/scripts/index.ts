@@ -16,7 +16,7 @@ import {
   toHex0x,
   type RpcStorageCosts,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import {
   ContractType,
   gasAmount,
@@ -220,7 +220,7 @@ export async function provisionLaunchpad(options: {
           await scenario.run.step("fund-native-reserve", () =>
             actor.call(
               [
-                ERC20.v0_1.transfer.call({
+                Token.v0_1.transfer.call({
                   address: NATIVE_TOKEN_ADDRESS,
                   gasLimit: GAS_LIMIT,
                   args: {

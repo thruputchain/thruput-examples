@@ -1,24 +1,24 @@
 use alloc::collections::BTreeMap as Map;
 use alloc::vec::Vec;
-use erc20::ClawbackEvent;
-use thruput_erc20_if::*;
 use thruput_sdk::types::event::TxEmittedEvent;
 use thruput_sdk::*;
+use thruput_token_if::*;
+use token::ClawbackEvent;
 
-/// A model of an ERC20 contract, for comparing state to ERC20 contracts under test
+/// A model of a Token contract, for comparing state to Token contracts under test
 #[derive(Default, Clone)]
 pub struct Model {
     pub contract_owner: Option<ContractAddress>,
     pub total_supply: Amount,
     pub balances: Map<ContractAddress, Amount>,
     pub allowances: Map<(ContractAddress, ContractAddress), Amount>,
-    /// The ERC20 events the contract is expected to emit, in order. A forced
-    /// burn's accompanying `ClawbackEvent` is not an ERC20 event and is not
+    /// The Token events the contract is expected to emit, in order. A forced
+    /// burn's accompanying `ClawbackEvent` is not a Token event and is not
     /// modelled; see [`check_events`].
-    pub events: Vec<StdERC20Event>,
+    pub events: Vec<StdTokenEvent>,
 }
 
-// Implement the same interface that ERC20 does, and keep track of
+// Implement the same interface that Token does, and keep track of
 // the expected state
 impl Model {
     pub fn initialize(&mut self, owner: &ContractAddress) {
@@ -43,7 +43,7 @@ impl Model {
         self.adjust_balance(receiver, amount);
 
         self.events
-            .push((&ERC20Event::Mint(MintEvent::new(receiver, amount))).into());
+            .push((&TokenEvent::Mint(MintEvent::new(receiver, amount))).into());
     }
 
     /// The administrator destroys `amount` of `owner`'s tokens: a burn, which
@@ -55,7 +55,7 @@ impl Model {
         self.adjust_balance(owner, -amount);
 
         self.events
-            .push((&ERC20Event::Burn(BurnEvent::new(owner, amount))).into());
+            .push((&TokenEvent::Burn(BurnEvent::new(owner, amount))).into());
     }
 
     pub fn adjust_allowance(&mut self, spender: &ContractAddress, difference: Difference) {
@@ -73,7 +73,7 @@ impl Model {
         let removed = self.allowances.insert((owner, *spender), 0).unwrap_or(0);
 
         let event =
-            ERC20Event::AllowanceDelete(AllowanceDeleteEvent::new(&owner, spender, removed));
+            TokenEvent::AllowanceDelete(AllowanceDeleteEvent::new(&owner, spender, removed));
         self.events.push((&event).into());
     }
 
@@ -95,7 +95,7 @@ impl Model {
     }
 
     fn log_transfer_event(&mut self, from: &ContractAddress, to: &ContractAddress, amount: Amount) {
-        let event = ERC20Event::Transfer(TransferEvent::new(from, to, amount));
+        let event = TokenEvent::Transfer(TransferEvent::new(from, to, amount));
 
         self.events.push((&event).into());
     }
@@ -107,19 +107,19 @@ impl Model {
         difference: i128,
     ) {
         let event =
-            ERC20Event::AllowanceChange(AllowanceChangeEvent::new(owner, spender, difference));
+            TokenEvent::AllowanceChange(AllowanceChangeEvent::new(owner, spender, difference));
 
         self.events.push((&event).into());
     }
 }
 
-// Check our state against that of a supplied ERC20 contract
+// Check our state against that of a supplied Token contract
 impl Model {
-    pub fn check_total_supply(&self, client: &ERC20Client) {
+    pub fn check_total_supply(&self, client: &TokenClient) {
         assert_eq!(client.total_supply(), self.total_supply);
     }
 
-    pub fn check_balances(&self, client: &ERC20Client) {
+    pub fn check_balances(&self, client: &TokenClient) {
         for (addr, model_bal) in &self.balances {
             let client_bal = client.get_balance_of(addr);
 
@@ -127,7 +127,7 @@ impl Model {
         }
     }
 
-    pub fn check_allowances(&self, client: &ERC20Client) {
+    pub fn check_allowances(&self, client: &TokenClient) {
         for ((owner, spender), model_allowance) in &self.allowances {
             let allowance = client.allowance(owner, spender);
 
@@ -135,7 +135,7 @@ impl Model {
         }
     }
 
-    pub fn check(&self, client: &ERC20Client) {
+    pub fn check(&self, client: &TokenClient) {
         self.check_total_supply(client);
         self.check_balances(client);
         self.check_allowances(client);
@@ -146,9 +146,9 @@ impl Model {
 /// transaction actually emitted.
 ///
 /// A `ClawbackEvent` is the context the contract logs beside a forced burn's
-/// `BurnEvent`. It is not an ERC20 event, so the model does not record it;
+/// `BurnEvent`. It is not a Token event, so the model does not record it;
 /// here it is checked for its signature and skipped.
-pub fn check_events(expected: &[StdERC20Event], events: &[TxEmittedEvent]) {
+pub fn check_events(expected: &[StdTokenEvent], events: &[TxEmittedEvent]) {
     let mut events = events.iter().filter(|event| {
         let event: EmittedEvent = (*event).into();
         event.topic(0) != Some(ClawbackEvent::SIGNATURE)
@@ -160,11 +160,11 @@ pub fn check_events(expected: &[StdERC20Event], events: &[TxEmittedEvent]) {
         let emitted_event: EmittedEvent =
             events.next().expect("Unexpected end of event log").into();
 
-        let event: ERC20Event = emitted_event
+        let event: TokenEvent = emitted_event
             .try_into()
-            .unwrap_or_else(|e| panic!("Couldn't parse emitted event as an ERC20 event: {}", e));
+            .unwrap_or_else(|e| panic!("Couldn't parse emitted event as a Token event: {}", e));
 
-        let event: StdERC20Event = (&event).into();
+        let event: StdTokenEvent = (&event).into();
 
         assert_eq!(&event, model_event, "Event {} doesn't match", i);
     }

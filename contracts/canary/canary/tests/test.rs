@@ -3,11 +3,11 @@ mod common;
 use canary::curve::{Curve, Point};
 use canary::*;
 use common::*;
-use erc20::{ERC20Client, ERC20MetadataClient};
 use sha2::{Digest, Sha256};
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
+use token::{TokenClient, TokenMetadataClient};
 
 const BOUNTY: i128 = 1_000;
 
@@ -102,8 +102,8 @@ impl Fixture {
         };
 
         let code = register_mock_contract(&env);
-        let token_code = erc20::register_mock_contract(&env);
-        let native = ERC20Client::new(&ADDRESS_NATIVE_TOKEN);
+        let token_code = token::register_mock_contract(&env);
+        let native = TokenClient::new(&ADDRESS_NATIVE_TOKEN);
 
         // The currency, a block before the canary starts.
         env.advance_block_at(start() - TimeSpan::from_secs(1));
@@ -115,9 +115,14 @@ impl Fixture {
                 if storage == Storage::Priced {
                     native.transfer(&currency, NATIVE / 10);
                 }
-                ERC20MetadataClient::new(&currency).initialize(&founder, None, None, Some(0));
+                token::MetadataInitClient::new(&currency).initialize(
+                    &founder,
+                    "Bounty".try_into().unwrap(),
+                    "BNT".try_into().unwrap(),
+                    0,
+                );
                 for holder in &holders {
-                    ERC20Client::new(&currency).mint(holder, 100 * BOUNTY);
+                    token::TokenMintClient::new(&currency).mint(holder, 100 * BOUNTY);
                 }
             }))
         })
@@ -149,9 +154,9 @@ impl Fixture {
             let (who, canary) = (*who, canary);
             env.transact(|tx| {
                 tx.call(&who).run(move || {
-                    ERC20Client::new(&currency).adjust_allowance(&canary, 100 * BOUNTY);
+                    TokenClient::new(&currency).adjust_allowance(&canary, 100 * BOUNTY);
                     if item_fee > 0 {
-                        ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
+                        TokenClient::new(&ADDRESS_NATIVE_TOKEN)
                             .adjust_allowance(&canary, NATIVE / 2);
                     }
                 })
@@ -308,7 +313,7 @@ impl Fixture {
     fn balance(&self, token: &ContractAddress, holder: &ContractAddress) -> i128 {
         let (token, holder) = (*token, *holder);
         self.call("viewer", move |_| {
-            ERC20Client::new(&token).get_balance_of(&holder)
+            TokenClient::new(&token).get_balance_of(&holder)
         })
         .assert_return_as::<i128>()
     }

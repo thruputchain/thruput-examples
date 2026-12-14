@@ -16,7 +16,7 @@ import {
   toBase58,
   toHex0x,
 } from "@thruputchain/client";
-import { ERC20 } from "@thruputchain/client/contracts";
+import { Token } from "@thruputchain/client/contracts";
 import {
   ContractType,
   gasAmount,
@@ -142,9 +142,9 @@ export async function provisionSwap(options: {
     factory: join(artifactRoot, "swap_factory.rv32a"),
     router: join(artifactRoot, "swap_router.rv32a"),
   });
-  // Setup never deploys this ERC20 code. It needs the raw bytes for the code
+  // Setup never deploys this Token code. It needs the raw bytes for the code
   // hash and the published artifact.
-  const erc20 = await readFile(join(artifactRoot, "erc20.rv32a"));
+  const token = await readFile(join(artifactRoot, "token.rv32a"));
   const codeHash = (data: Uint8Array) =>
     fixedBytes(
       hashContract({
@@ -167,7 +167,7 @@ export async function provisionSwap(options: {
   const factory = artifacts.factory.prepare(deployer.account.address);
   const router = artifacts.router.prepare(deployer.account.address);
   const hashes: SwapHashes = {
-    token: codeHash(erc20),
+    token: codeHash(token),
     handler: fixedBytes(handler.contractHash, 32),
     driver: fixedBytes(driver.contractHash, 32),
   };
@@ -182,7 +182,7 @@ export async function provisionSwap(options: {
   try {
     await writeFile(
       temporaryArtifact,
-      `${JSON.stringify({ contractType: "rv32", data: toHex0x(erc20), hash: toBase58(tokenHash) })}\n`,
+      `${JSON.stringify({ contractType: "rv32", data: toHex0x(token), hash: toBase58(tokenHash) })}\n`,
       { mode: 0o644, flag: "wx" },
     );
     await writeFile(temporary, "", { mode: 0o600, flag: "wx" });
@@ -216,7 +216,7 @@ export async function provisionSwap(options: {
           await scenario.run.step("fund-native-reserve", () =>
             actor.call(
               [
-                ERC20.v0_1.transfer.call({
+                Token.v0_1.transfer.call({
                   address: NATIVE_TOKEN_ADDRESS,
                   gasLimit: GAS_LIMIT,
                   args: {

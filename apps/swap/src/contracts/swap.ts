@@ -23,7 +23,7 @@ import {
 } from "@thruputchain/client";
 import { gasAmount, type ContractAddress } from "@thruputchain/protocol";
 
-import { ERC20, ERC20Metadata } from "@/contracts/generated/erc20";
+import { Token, TokenMetadata } from "@/contracts/generated/token";
 import { SwapFactory } from "@/contracts/generated/swap-factory";
 import { SwapHandler, swap_if } from "@/contracts/generated/swap-handler";
 import { SwapRouter } from "@/contracts/generated/swap-router";
@@ -88,9 +88,9 @@ export async function readToken(
 ): Promise<Token> {
   const views = { client, address, caller };
   const [name, symbol, decimals] = await Promise.all([
-    ERC20Metadata.v0_1.name.view(views),
-    ERC20Metadata.v0_1.symbol.view(views),
-    ERC20Metadata.v0_1.decimals.view(views),
+    TokenMetadata.v0_1.name.view(views),
+    TokenMetadata.v0_1.symbol.view(views),
+    TokenMetadata.v0_1.decimals.view(views),
   ]);
   const unnamed = tokenByAddress(address);
   const symbolText = symbol.value ?? unnamed.symbol;
@@ -211,7 +211,7 @@ export async function readPoolState(
   pool: Pool,
 ): Promise<PoolState> {
   const balance = (token: ContractAddress) =>
-    ERC20.v0_1.getBalanceOf.viewRequest({
+    Token.v0_1.getBalanceOf.viewRequest({
       address: token,
       caller,
       args: { addr: caller },
@@ -246,7 +246,7 @@ export async function readAllowance(
   token: ContractAddress,
   spender: ContractAddress,
 ): Promise<bigint> {
-  const { value } = await ERC20.v0_1.allowance.view({
+  const { value } = await Token.v0_1.allowance.view({
     client,
     address: token,
     caller,
@@ -259,7 +259,7 @@ export async function readBalance(
   { client, caller }: Reader,
   token: ContractAddress,
 ): Promise<bigint> {
-  const { value } = await ERC20.v0_1.getBalanceOf.view({
+  const { value } = await Token.v0_1.getBalanceOf.view({
     client,
     address: token,
     caller,
@@ -285,7 +285,7 @@ export function approve(
   spender: ContractAddress,
   amount: bigint,
 ): ContractCall {
-  return ERC20.v0_1.adjustAllowance.call({
+  return Token.v0_1.adjustAllowance.call({
     address: token,
     gasLimit: CALL_GAS,
     args: { spender, difference: amount },

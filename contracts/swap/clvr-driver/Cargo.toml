@@ -28,8 +28,8 @@ unique-ids = { path = "../unique-ids" }
 swap-if = { path = "../interface" }
 
 # Optional, for native tests
-erc20 = { path = "../../erc20", features = ["dev"], optional = true }
-thruput-erc20-if = { workspace = true, optional = true }
+token = { path = "../../token", features = ["dev"], optional = true }
+thruput-token-if = { workspace = true, optional = true }
 swap-handler = { path = "../handler", optional = true }
 swap-pair = { path = "../pair", optional = true }
 
@@ -37,8 +37,8 @@ swap-pair = { path = "../pair", optional = true }
 entrypoints = ["thruput-sdk/alloc"]
 dev = [
     "thruput-sdk/dev",
-    "dep:erc20",
-    "dep:thruput-erc20-if",
+    "dep:token",
+    "dep:thruput-token-if",
     "dep:swap-handler",
     "swap-handler/dev",
     "dep:swap-pair",
@@ -51,7 +51,7 @@ calibration = ["batch-driver/calibration"]
 guest_test = [] # Test the contracts compiled to guest binaries (instead of compiling natively)
 
 [dev-dependencies]
-thruput-erc20-metadata-if = { workspace = true, features = ["dev"] }
+thruput-token-metadata-if = { workspace = true, features = ["dev"] }
 swap-clvr-driver = { path = ".", features = ["dev"] }
 
 [lints]

@@ -122,7 +122,7 @@ For separate demo fixtures, use `LAUNCHPAD_APP_ENV`, `LAUNCHPAD_APP_PUBLIC_DIR`,
   save it before broadcast, and observe it after a reload. It follows the
   [Voting app's transaction pattern](../voting/README.md#the-transaction-pattern).
 - [`src/app.tsx`](src/app.tsx): contract views (`config`, `eligible`,
-  `hasClaimed`) and ERC20 balance reads.
+  `hasClaimed`) and Token balance reads.
 
 **Check again** looks the hash up, and clears the record when the chain passes
 the claim's expiry height without committing it; then the wallet can claim

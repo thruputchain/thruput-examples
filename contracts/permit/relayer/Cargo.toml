@@ -1,6 +1,6 @@
 [package]
 name = "permit-relayer"
-description = "Carries an owner's signed ERC20 permit to their token in one frame"
+description = "Carries an owner's signed Token permit to their token in one frame"
 version = "0.1.0"
 authors.workspace = true
 license.workspace = true
@@ -30,7 +30,7 @@ bench = false
 [dependencies]
 thruput-sdk = { workspace = true }
 thruput-signed-op-if = { workspace = true }
-thruput-erc20-permit-if = { workspace = true }
+thruput-token-permit-if = { workspace = true }
 # The wallet's signed body type, so the relayer can tell which grant the wallet
 # minted and hand it to the matching token method.
 permit-wallet = { path = "../wallet" }

@@ -247,6 +247,12 @@ impl Harness {
         self
     }
 
+    /// Select another interface on this deployment, preserving the nonce.
+    pub fn select_interface(&mut self, interface: &'static str, version: &'static str) {
+        self.interface = interface;
+        self.version = version;
+    }
+
     fn client(&self) -> Result<&NativeClient<HttpClient>, SubmissionError> {
         self.client
             .as_ref()

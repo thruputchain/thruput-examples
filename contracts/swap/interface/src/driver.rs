@@ -2,7 +2,7 @@
 
 use crate::SwapHandlerClient;
 use crate::{
-    ERC20Error, RequestId, SwapLibraryError, SwapPairError, SwapRequest, SwapRequestError,
+    RequestId, SwapLibraryError, SwapPairError, SwapRequest, SwapRequestError, TokenError,
 };
 use thruput_sdk::*;
 
@@ -34,7 +34,7 @@ pub enum SwapDriverError {
 /// A driver that batches [`SwapRequest`]s and forwards each to the handler, all in one block.
 #[contract(
     client = SwapDriverClient,
-    throws(ERC20Error, SwapPairError, SwapRequestError, SwapLibraryError, SwapDriverError),
+    throws(TokenError, SwapPairError, SwapRequestError, SwapLibraryError, SwapDriverError),
     emits(
         batch_driver::RequestAccepted,
         batch_driver::RequestFailed,

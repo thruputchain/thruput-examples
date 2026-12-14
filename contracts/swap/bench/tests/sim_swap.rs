@@ -26,7 +26,7 @@
 //! CLI and built artifacts:
 //!
 //! ```shell
-//! for c in erc20 swap-handler swap-driver swap-router swap-factory; do thruput build -p "$c"; done
+//! for c in token swap-handler swap-driver swap-router swap-factory; do thruput build -p "$c"; done
 //! THRUPUT_TESTKIT_ARTIFACT_ROOT=/path/to/target/thruput \
 //!     cargo test -p swap-bench --test sim_swap -- --ignored --no-capture --test-threads 1
 //! ```
@@ -38,7 +38,6 @@ use std::time::Duration;
 
 use batch_driver::{RequestAccepted, RequestFailed};
 use swap_if::SwapEvent;
-use thruput_erc20_if::Amount;
 use thruput_event::Event;
 use thruput_json_rpc_types::responses::{
     ExecutorErrorName, ReceiptExecution, SchedulerError, TransactionReceipt, TransactionStatus,
@@ -49,6 +48,7 @@ use thruput_testkit::{
     Agent, AgentContext, BlockDriverConfig, LocalNetworkConfig, NetworkConfig, Result, Scenario,
     xdrs,
 };
+use thruput_token_if::Amount;
 
 // An alias to match the contracts' `Address` type.
 pub type Address = ContractAddress;
@@ -236,8 +236,12 @@ fn admin(participants: Vec<&'static str>) -> Agent {
                 .recv_from_any::<Address>(&participants)
                 .await
                 .expect("bug: a participant closed before greeting")?;
-            s.token0.mint(&hello.body, TRADER_FUNDS).await?;
-            s.token1.mint(&hello.body, TRADER_FUNDS).await?;
+            thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token0.address())
+                .mint(&hello.body, TRADER_FUNDS)
+                .await?;
+            thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token1.address())
+                .mint(&hello.body, TRADER_FUNDS)
+                .await?;
             ctx.send(&hello.from, &config)?;
         }
 
@@ -428,8 +432,8 @@ fn trader(name: &'static str, cranking: Cranking, ledger: SharedLedger) -> Agent
         let me = ctx.address();
         let cfg = join(&mut ctx).await?;
         let tokens = [
-            ERC20Remote::new(ctx.caller().clone(), &cfg.token0),
-            ERC20Remote::new(ctx.caller().clone(), &cfg.token1),
+            TokenRemote::new(ctx.caller().clone(), &cfg.token0),
+            TokenRemote::new(ctx.caller().clone(), &cfg.token1),
         ];
         let router = SwapRouterRemote::new(ctx.caller().clone(), &cfg.router);
         let driver = SwapDriverRemote::new(ctx.caller().clone(), &cfg.driver);
@@ -631,7 +635,7 @@ async fn run(seed: &str, cranking: Cranking) {
 
     let scenario = Scenario::builder(seed)
         .network(NetworkConfig::local(config))
-        .artifact("erc20", artifact("erc20.rv32a"))
+        .artifact("token", artifact("token.rv32a"))
         .artifact("swap_handler", artifact("swap_handler.rv32a"))
         .artifact("swap_driver", artifact("swap_driver.rv32a"))
         .artifact("swap_router", artifact("swap_router.rv32a"))

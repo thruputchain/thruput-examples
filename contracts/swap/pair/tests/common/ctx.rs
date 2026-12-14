@@ -11,14 +11,14 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    pub fn token0(&self) -> ERC20Client {
+    pub fn token0(&self) -> TokenClient {
         self.token_addrs[0].client()
     }
-    pub fn token1(&self) -> ERC20Client {
+    pub fn token1(&self) -> TokenClient {
         self.token_addrs[1].client()
     }
-    pub fn lp(&self) -> ERC20Client {
-        ERC20Client::at(&self.liquidity_token)
+    pub fn lp(&self) -> TokenClient {
+        TokenClient::at(&self.liquidity_token)
     }
 }
 

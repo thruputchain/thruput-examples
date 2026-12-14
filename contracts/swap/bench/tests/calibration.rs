@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use thruput_erc20_if::Amount;
 use thruput_testkit::xdr::types::ContractAddress;
 use thruput_testkit::{
     Agent, AgentContext, LocalNetworkConfig, NetworkConfig, Result, Scenario, xdrs,
 };
+use thruput_token_if::Amount;
 
 // An alias to match the contracts' `Address` type.
 pub type Address = ContractAddress;
@@ -68,8 +68,12 @@ fn calibrator(fee_enabled: bool) -> Agent {
 
         // Priming deposited everything the admin held, so mint a fresh supply to
         // trade and deposit with.
-        s.token0.mint(&me, SUPPLY).await?;
-        s.token1.mint(&me, SUPPLY).await?;
+        thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token0.address())
+            .mint(&me, SUPPLY)
+            .await?;
+        thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token1.address())
+            .mint(&me, SUPPLY)
+            .await?;
 
         let mut measured: Vec<(&str, GasReport)> = Vec::new();
 
@@ -217,7 +221,9 @@ fn batch_calibrator() -> Agent {
         let me = ctx.address();
         let s = deploy_and_init(&mut ctx, &native, None).await?;
         prime_pool(&ctx, &s).await?;
-        s.token0.mint(&me, SUPPLY).await?;
+        thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token0.address())
+            .mint(&me, SUPPLY)
+            .await?;
 
         let config = SwapperConfig {
             token0: s.token0.address(),
@@ -230,7 +236,9 @@ fn batch_calibrator() -> Agent {
                 .recv_from_any::<Address>(&SWAPPERS)
                 .await
                 .expect("bug: a swapper closed before greeting")?;
-            s.token0.mint(&hello.body, SUPPLY / 100).await?;
+            thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token0.address())
+                .mint(&hello.body, SUPPLY / 100)
+                .await?;
             ctx.send(&hello.from, &config)?;
         }
 
@@ -274,7 +282,7 @@ fn swapper(name: &'static str) -> Agent {
     Agent::new(name, move |mut ctx| async move {
         let me = ctx.address();
         let cfg = join_calibrator(&mut ctx).await?;
-        let token0 = ERC20Remote::new(ctx.caller().clone(), &cfg.token0);
+        let token0 = TokenRemote::new(ctx.caller().clone(), &cfg.token0);
         let router = SwapRouterRemote::new(ctx.caller().clone(), &cfg.router);
 
         let amount_in: Amount = SUPPLY / 1_000;
@@ -348,7 +356,7 @@ async fn run_agents(name: &str, driver: &str, agents: impl IntoIterator<Item = A
 
     let scenario = Scenario::builder(name)
         .network(NetworkConfig::local(config))
-        .artifact("erc20", artifact("erc20.rv32a"))
+        .artifact("token", artifact("token.rv32a"))
         .artifact("swap_handler", artifact("swap_handler.rv32a"))
         .artifact("swap_driver", artifact(&format!("{driver}.rv32a")))
         .artifact("swap_router", artifact("swap_router.rv32a"))
@@ -380,8 +388,12 @@ fn ordered_calibrator(driver: &'static str) -> Agent {
         let s = deploy_and_init(&mut ctx, &native, None).await?;
         prime_pool(&ctx, &s).await?;
 
-        s.token0.mint(&me, SUPPLY).await?;
-        s.token1.mint(&me, SUPPLY).await?;
+        thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token0.address())
+            .mint(&me, SUPPLY)
+            .await?;
+        thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &s.token1.address())
+            .mint(&me, SUPPLY)
+            .await?;
         s.token0.adjust_allowance(&s.handler, SUPPLY).await?;
         s.token1.adjust_allowance(&s.handler, SUPPLY).await?;
 

@@ -2,7 +2,7 @@
 
 The [permit wallet](../wallet/README.md) mints a grant auth token from an
 owner's signature. The grant is valid only in the transaction that mints it, so
-one frame must call the wallet and then the ERC20. This contract makes both
+one frame must call the wallet and then the Token. This contract makes both
 calls. Anyone can call `relay`, as anyone can submit an ERC-2612 `permit`. It
 has no storage.
 
@@ -23,7 +23,7 @@ bash contracts/permit/live.sh
 ## Read
 
 - [Relayer](src/lib.rs): reads the signed request, calls the wallet, then calls
-  the ERC20 with the grant.
+  the Token with the grant.
 
 Next: [Stellar account](../../stellar-account/README.md) for accounts with several
 signers.

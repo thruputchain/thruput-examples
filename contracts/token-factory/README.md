@@ -1,6 +1,6 @@
 # Token factory
 
-A factory contract that creates ERC20 tokens at addresses the creator can
+A factory contract that creates tokens at addresses the creator can
 compute in advance. The [Launchpad app](../../apps/token-launchpad/README.md)
 creates its tokens with it.
 
@@ -12,7 +12,7 @@ be created in the same block.
 | Folder | Crate | What it does |
 | --- | --- | --- |
 | [`interface/`](interface/src/lib.rs) | `standard-token-factory-if` | The token and factory interfaces, and the address derivation. The token and the factory depend on this crate, not on each other. |
-| [`standard-token/`](standard-token/README.md) | `standard-token` | The token that the factory deploys: an ERC20 with metadata, holder burns, and administrator clawback. |
+| [`standard-token/`](standard-token/README.md) | `standard-token` | The token that the factory deploys: a Token with metadata, holder burns, and administrator clawback. |
 | [`factory/`](factory/README.md) | `standard-token-factory` | Predicts a token's address, then deploys and initializes the token in one call. |
 | [`failing-child/`](failing-child/src/lib.rs) | `token-factory-failing-child` | A test-only token that writes state and then fails, to show that a failed creation leaves nothing behind. |
 

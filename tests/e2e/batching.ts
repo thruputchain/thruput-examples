@@ -34,7 +34,7 @@ import {
 } from "@thruputchain/protocol";
 import { StandardTokenFactory } from "../../apps/token-launchpad/src/contracts/generated/standard-token-factory.ts";
 import { StandardTokenInitializer } from "../../apps/token-launchpad/src/contracts/generated/standard-token.ts";
-import { ERC20 } from "../../apps/swap/src/contracts/generated/erc20.ts";
+import { Token } from "../../apps/swap/src/contracts/generated/token.ts";
 import { SwapFactory } from "../../apps/swap/src/contracts/generated/swap-factory.ts";
 import { SwapRouter } from "../../apps/swap/src/contracts/generated/swap-router.ts";
 import {
@@ -185,7 +185,7 @@ try {
     };
   }
   const tokenCode = await code("standard_token");
-  const lpCode = await code("erc20");
+  const lpCode = await code("token");
   assert.equal(
     toBase58(hashContract(tokenCode)),
     configs["token-launchpad"]!.VITE_STANDARD_TOKEN_HASH,
@@ -235,7 +235,7 @@ try {
   const rejected = await batch(
     "Rollback funding when token creation fails",
     [
-      ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+      Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
         receiver: rollbackAddress,
         amount: tokenFunding,
       }),
@@ -260,7 +260,7 @@ try {
   const retry = await batch(
     "Retry the same token nonce after rollback",
     [
-      ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+      Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
         receiver: rollbackAddress,
         amount: tokenFunding,
       }),
@@ -279,7 +279,7 @@ try {
   assert.equal(retry.execution.result, "return");
   assert.equal(
     (
-      await ERC20.v0_1.getBalanceOf.view({
+      await Token.v0_1.getBalanceOf.view({
         client,
         address: rollbackAddress,
         args: { addr: account.address },
@@ -297,7 +297,7 @@ try {
         args: { creator: account.address, nonce },
       })
     ).value;
-    const funding = ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+    const funding = Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
       receiver: predicted,
       amount: tokenFunding,
     });
@@ -322,7 +322,7 @@ try {
     assert.equal(receipt.execution.result, "return");
     assert.equal(
       (
-        await ERC20.v0_1.getBalanceOf.view({
+        await Token.v0_1.getBalanceOf.view({
           client,
           address: predicted,
           args: { addr: account.address },
@@ -343,7 +343,7 @@ try {
     minHeight: bigint,
   ) =>
     waitForView(() =>
-      ERC20.v0_1.getBalanceOf.view({
+      Token.v0_1.getBalanceOf.view({
         client,
         address: token,
         args: { addr: owner },
@@ -413,7 +413,7 @@ try {
     ).value,
     10n,
   );
-  const transfer = ERC20.v0_1.transfer.invocation(reserveToken, gas, {
+  const transfer = Token.v0_1.transfer.invocation(reserveToken, gas, {
     receiver,
     amount: 1n,
   });
@@ -458,7 +458,7 @@ try {
     assert.equal(
       (
         await batch("Advance beyond the unfunded control's expiry", [
-          ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+          Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
             receiver: account.address,
             amount: 0n,
           }),
@@ -482,7 +482,7 @@ try {
   );
 
   const topupAmount = 100_000n;
-  const topup = ERC20.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+  const topup = Token.v0_1.transfer.invocation(NATIVE_TOKEN_ADDRESS, gas, {
     receiver: reserveToken,
     amount: topupAmount,
   });
@@ -490,7 +490,7 @@ try {
     "Roll back reserve top-up when transfer fails",
     [
       topup,
-      ERC20.v0_1.transfer.invocation(reserveToken, gas, {
+      Token.v0_1.transfer.invocation(reserveToken, gas, {
         receiver,
         amount: 11n,
       }),
@@ -555,7 +555,7 @@ try {
   ).value.recommended;
   const amount = 1_000_000_000n;
   const calls = [
-    ERC20.v0_1.adjustAllowance.invocation(NATIVE_TOKEN_ADDRESS, gas, {
+    Token.v0_1.adjustAllowance.invocation(NATIVE_TOKEN_ADDRESS, gas, {
       spender: swapFactory,
       difference: funding * 3n,
     }),
@@ -564,11 +564,11 @@ try {
       tokenB: token1!,
       funding,
     }),
-    ERC20.v0_1.adjustAllowance.invocation(token0!, gas, {
+    Token.v0_1.adjustAllowance.invocation(token0!, gas, {
       spender: pool.handler,
       difference: amount,
     }),
-    ERC20.v0_1.adjustAllowance.invocation(token1!, gas, {
+    Token.v0_1.adjustAllowance.invocation(token1!, gas, {
       spender: pool.handler,
       difference: amount,
     }),
@@ -598,7 +598,7 @@ try {
     "return",
   );
   const lpBalance = (
-    await ERC20.v0_1.getBalanceOf.view({
+    await Token.v0_1.getBalanceOf.view({
       client,
       address: pool.liquidity_token,
       args: { addr: account.address },
@@ -609,7 +609,7 @@ try {
   assert.equal(
     (
       await batch("Approve eight queued swaps", [
-        ERC20.v0_1.adjustAllowance.invocation(token0!, gas, {
+        Token.v0_1.adjustAllowance.invocation(token0!, gas, {
           spender: pool.handler,
           difference: 8_000n,
         }),

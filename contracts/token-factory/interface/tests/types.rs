@@ -37,7 +37,7 @@ fn token_created_topics_and_payload_roundtrip_through_host_event() {
         initial_supply: 99,
         name: None,
         symbol: None,
-        decimals: Some(9),
+        decimals: 9,
         token_code_hash: ContractHash::new(SHA256Hash::from([0x55; 32])),
     };
 
@@ -63,7 +63,7 @@ fn token_created_topics_and_payload_roundtrip_through_host_event() {
         assert_eq!(emitted.payload().initial_supply, 99);
         assert_eq!(emitted.payload().name, None);
         assert_eq!(emitted.payload().symbol, None);
-        assert_eq!(emitted.payload().decimals, Some(9));
+        assert_eq!(emitted.payload().decimals, 9);
         assert_eq!(
             emitted.payload().token_code_hash,
             SHA256Hash::from([0x55; 32])

@@ -20,7 +20,7 @@ import {
   sha256Hash,
 } from "@thruputchain/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ERC20 } from "@/contracts/generated/standard-token";
+import { Token } from "@/contracts/generated/standard-token";
 import { useWalletTransaction } from "./use-wallet-transaction";
 
 const mocks = vi.hoisted(() => ({
@@ -46,7 +46,7 @@ vi.mock("@thruputchain/react", () => ({
 
 const key = "launchpad:pending:test";
 const networkId = toBase58(new Uint8Array(32));
-const call = ERC20.v0_1.transfer.call({
+const call = Token.v0_1.transfer.call({
   address: contractAddress(new Uint8Array(32).fill(2)),
   gasLimit: gasAmount(1_000_000n),
   args: { receiver: contractAddress(new Uint8Array(32).fill(3)), amount: 1n },

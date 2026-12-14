@@ -26,7 +26,7 @@ cargo test -p speedex --release --test quality -- --ignored --nocapture
 
 if [ ! -v NO_GAS ]; then
     if [ ! -v NO_BUILD ]; then
-        thruput build -p erc20 -- -F metadata
+        thruput build -p token -- -F metadata
         # The guest memory an artifact declares lives in its manifest and bounds the batches it
         # can clear (`max_clear_cells`); the committed manifest keeps the protocol's 64 KiB, which
         # the mock RV32 tests need, so the benchmark's artifact is built from a copy that

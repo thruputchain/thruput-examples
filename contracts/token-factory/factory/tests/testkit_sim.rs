@@ -8,7 +8,6 @@ use standard_token::Config;
 use standard_token_factory::{
     FactoryConfig, StandardTokenClients, TokenCreated, TokenFactoryError,
 };
-use thruput_erc20_if::{AllowanceChangeEvent, BurnEvent, MintEvent, TransferEvent};
 use thruput_json_rpc_types::base58::Base58;
 use thruput_json_rpc_types::hex::Topic;
 use thruput_json_rpc_types::requests::{
@@ -25,14 +24,15 @@ use thruput_testkit::{
     Agent, AgentContext, Caller, DeployOptions, LocalNetworkConfig, NetworkConfig, Result,
     Scenario, xdrs,
 };
+use thruput_token_if::{AllowanceChangeEvent, BurnEvent, MintEvent, TransferEvent};
 
-type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
-type ERC20MetadataRemote = thruput_erc20_metadata_if::ERC20MetadataRemote<Caller>;
-type ERC20ClawbackRemote = thruput_erc20_controls_if::ERC20ClawbackRemote<Caller>;
+type TokenRemote = thruput_token_if::TokenRemote<Caller>;
+type TokenMetadataRemote = thruput_token_metadata_if::TokenMetadataRemote<Caller>;
+type TokenClawbackRemote = thruput_token_controls_if::TokenClawbackRemote<Caller>;
 type StandardTokenFactoryRemote = standard_token_factory_if::StandardTokenFactoryRemote<Caller>;
 
-const ERC20: (&str, &str) = ("ERC20", "0.1.70");
-const METADATA: (&str, &str) = ("ERC20Metadata", "0.1.70");
+const TOKEN: (&str, &str) = ("Token", "0.1.84");
+const METADATA: (&str, &str) = ("TokenMetadata", "0.1.84");
 const FACTORY: (&str, &str) = ("StandardTokenFactory", "0.1.0");
 const REQUIRED_FACTORY_FUNDING: i128 = 1_000_000;
 // Exactly what creating a token through the factory costs its new address
@@ -55,26 +55,26 @@ struct SpendRequest {
     amount: i128,
 }
 
-fn native_token(ctx: &AgentContext) -> ERC20Remote {
+fn native_token(ctx: &AgentContext) -> TokenRemote {
     let mut bytes = [0u8; 32];
     bytes[31] = 1;
-    ERC20Remote::new(ctx.caller().clone(), &ContractAddress::from(bytes))
+    TokenRemote::new(ctx.caller().clone(), &ContractAddress::from(bytes))
 }
 
-fn token(ctx: &AgentContext, address: ContractAddress) -> ERC20Remote {
-    ERC20Remote::new(ctx.caller().clone(), &address)
+fn token(ctx: &AgentContext, address: ContractAddress) -> TokenRemote {
+    TokenRemote::new(ctx.caller().clone(), &address)
 }
 
-fn metadata(ctx: &AgentContext, address: ContractAddress) -> ERC20MetadataRemote {
-    ERC20MetadataRemote::new(ctx.caller().clone(), &address)
+fn metadata(ctx: &AgentContext, address: ContractAddress) -> TokenMetadataRemote {
+    TokenMetadataRemote::new(ctx.caller().clone(), &address)
 }
 
 fn maximum_config(administrator: ContractAddress) -> Config {
     Config {
         administrator,
-        name: Some("N".repeat(100).as_str().try_into().unwrap()),
-        symbol: Some("S".repeat(10).as_str().try_into().unwrap()),
-        decimals: Some(u32::MAX),
+        name: "N".repeat(100).as_str().try_into().unwrap(),
+        symbol: "S".repeat(10).as_str().try_into().unwrap(),
+        decimals: u32::MAX,
     }
 }
 
@@ -128,11 +128,11 @@ async fn create(
         .await
 }
 
-async fn balance(contract: &ERC20Remote, owner: ContractAddress) -> Result<i128> {
+async fn balance(contract: &TokenRemote, owner: ContractAddress) -> Result<i128> {
     contract.get_balance_of(&owner).await
 }
 
-async fn reserve(native: &ERC20Remote, address: ContractAddress) -> Result<i128> {
+async fn reserve(native: &TokenRemote, address: ContractAddress) -> Result<i128> {
     balance(native, address).await
 }
 
@@ -336,6 +336,14 @@ fn named<'a>(items: &'a serde_json::Value, name: &str) -> &'a serde_json::Value 
         .unwrap_or_else(|| panic!("missing spec item {name}"))
 }
 
+#[test]
+#[ignore = "requires the built standard token and factory artifacts"]
+fn generated_specs() {
+    let root =
+        PathBuf::from(std::env::var("THRUPUT_TESTKIT_ARTIFACT_ROOT").expect("artifact directory"));
+    assert_generated_specs(&root);
+}
+
 fn assert_generated_specs(root: &Path) {
     let factory: serde_json::Value = serde_json::from_slice(
         &std::fs::read(root.join("standard_token_factory.spec.json")).expect("read factory spec"),
@@ -346,8 +354,8 @@ fn assert_generated_specs(root: &Path) {
     )
     .expect("parse token spec");
 
-    assert_eq!(factory["format"], "gh_contract_spec_v1");
-    assert_eq!(token["format"], "gh_contract_spec_v1");
+    assert_eq!(factory["format"], "thruput_contract_spec_v1");
+    assert_eq!(token["format"], "thruput_contract_spec_v1");
     assert_eq!(factory["interfaces"][0]["version"], FACTORY.1);
     assert_eq!(declared_names(&factory, "events"), ["TokenCreated"]);
     assert_eq!(
@@ -431,28 +439,26 @@ fn assert_generated_specs(root: &Path) {
         ]
     );
     assert_eq!(create_token["return_type"]["kind"], "address");
-    let interfaces = spec_names(&token, "interfaces");
+    let core = named(&token["interfaces"], "Token");
+    assert_eq!(core["version"], TOKEN.1);
     assert_eq!(
-        interfaces,
-        [
-            "ERC20",
-            "ERC20Burn",
-            "ERC20Clawback",
-            "ERC20Metadata",
-            "StandardTokenInitializer"
-        ]
+        named(&token["interfaces"], "TokenMetadata")["version"],
+        METADATA.1
     );
-    assert_eq!(token["interfaces"][0]["version"], ERC20.1);
-    assert_eq!(token["interfaces"][3]["version"], METADATA.1);
-    let erc20_methods = spec_names(&token["interfaces"][0], "methods");
+    let token_methods = spec_names(core, "methods");
+    assert!(!token_methods.contains(&"mint"));
+    assert!(!token_methods.contains(&"initialize"));
+    assert_eq!(
+        spec_names(named(&token["interfaces"], "TokenMint"), "methods"),
+        ["mint"]
+    );
     for method in [
-        "mint",
         "transfer",
         "adjust_allowance",
         "transfer_from",
         "total_supply",
     ] {
-        assert!(erc20_methods.contains(&method));
+        assert!(token_methods.contains(&method));
     }
     assert_eq!(
         spec_names(named(&token["events"], "AllowanceChangeEvent"), "fields"),
@@ -646,7 +652,10 @@ fn creator_agent() -> Agent {
         assert_eq!(token.total_supply().await?, 1_000);
         assert_eq!(reserve(&native, created).await?, 0);
 
-        let mint = token.mint(&creator, 100_i128).receipt().await?;
+        let mint = thruput_token_if::TokenMintRemote::new(ctx.caller().clone(), &created)
+            .mint(&creator, 100_i128)
+            .receipt()
+            .await?;
         assert_eq!(mint.events.len(), 1);
         assert_mint(&mint, 0, created, creator, 100);
         assert_eq!(balance(&token, creator).await?, 1_100);
@@ -686,7 +695,7 @@ fn creator_agent() -> Agent {
         assert_eq!(token.allowance(&creator, &spender).await?, 75);
         assert_eq!(reserve(&native, created).await?, 0);
 
-        let clawback = ERC20ClawbackRemote::new(ctx.caller().clone(), &created);
+        let clawback = TokenClawbackRemote::new(ctx.caller().clone(), &created);
         let burn = clawback.clawback(&spender, 25_i128).receipt().await?;
         assert_eq!(burn.events.len(), 2);
         assert_clawback(&burn, 0, created, spender, 25);

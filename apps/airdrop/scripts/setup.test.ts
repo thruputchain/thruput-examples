@@ -9,7 +9,7 @@ import {
   ThruputError,
   type SubmissionEvidence,
 } from "@thruputchain/client";
-import { ERC20, ERC20Metadata } from "@thruputchain/client/contracts";
+import { Token, TokenMetadata } from "@thruputchain/client/contracts";
 import { withScenario } from "@thruputchain/testkit";
 import { Airdrop } from "../src/contracts/generated/airdrop";
 import { setup, storageFunding } from "./index";
@@ -201,9 +201,9 @@ beforeEach(async () => {
       )
     ).link,
   );
-  stubView(ERC20Metadata.v0_1.symbol, "symbol");
-  stubView(ERC20Metadata.v0_1.decimals, "decimals");
-  stubView(ERC20.v0_1.getBalanceOf, "balance");
+  stubView(TokenMetadata.v0_1.symbol, "symbol");
+  stubView(TokenMetadata.v0_1.decimals, "decimals");
+  stubView(Token.v0_1.getBalanceOf, "balance");
   stubView(Airdrop.v0_1.config, "config");
   stubView(Airdrop.v0_1.eligible, "eligible");
   mocks.views.symbol.mockReturnValue("TEST");

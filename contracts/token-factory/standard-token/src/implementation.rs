@@ -1,10 +1,10 @@
 use standard_token_factory_if::StandardTokenInitializer;
-use thruput_erc20_controls_if::{ClawbackEvent, ERC20Burn, ERC20Clawback};
-use thruput_erc20_if::*;
-use thruput_erc20_metadata_if::*;
 use thruput_sdk::storage::deletable::Deletable;
 use thruput_sdk::storage::{Balance, Map, NNInt, Value};
 use thruput_sdk::*;
+use thruput_token_controls_if::{ClawbackEvent, TokenBurn, TokenClawback};
+use thruput_token_if::*;
+use thruput_token_metadata_if::*;
 
 /// An allowance is a non-negative amount like a balance: a missing entry
 /// reads as zero, a zero change touches no storage, and the checked
@@ -25,9 +25,9 @@ pub struct TokenContract {
 #[cfg_attr(feature = "dev", derive(Debug, PartialEq, Eq))]
 pub struct Config {
     pub administrator: ContractAddress,
-    pub name: Option<Name>,
-    pub symbol: Option<Symbol>,
-    pub decimals: Option<u32>,
+    pub name: Name,
+    pub symbol: Symbol,
+    pub decimals: u32,
 }
 
 struct InitialMint<'a> {
@@ -38,14 +38,14 @@ struct InitialMint<'a> {
 impl TokenContract {
     fn initialize_once(&mut self, config: &Config, initial_mint: Option<InitialMint<'_>>) {
         if self.config.try_get().none_if_missing().is_some() {
-            throw(ERC20Error::AlreadyInitialized);
+            throw(TokenError::AlreadyInitialized);
         }
 
         if let Some(mint) = &initial_mint {
             check_amount(mint.supply);
             ensure(
                 config.administrator != *CONTRACT_ADDR_ZERO && *mint.holder != *CONTRACT_ADDR_ZERO,
-                ERC20Error::TooLarge,
+                TokenError::TooLarge,
             );
         }
 
@@ -58,7 +58,7 @@ impl TokenContract {
             if mint.supply != 0 {
                 self.total_supply
                     .try_increase(mint.supply)
-                    .or_throw(ERC20Error::TooLarge);
+                    .or_throw(TokenError::TooLarge);
                 MintEvent::new(mint.holder, mint.supply).log();
             }
         }
@@ -71,7 +71,7 @@ impl TokenContract {
     fn require_administrator(&self) {
         ensure(
             get_caller() == self.administrator(),
-            ERC20Error::MustBeContractOwner,
+            TokenError::MustBeContractOwner,
         );
     }
 
@@ -82,17 +82,17 @@ impl TokenContract {
     fn lazy_increase(value: &mut Balance, amount: Amount) {
         value
             .try_lazy_increase(amount)
-            .or_throw(ERC20Error::TooLarge);
+            .or_throw(TokenError::TooLarge);
     }
 
     fn decrease(value: &mut Balance, amount: Amount) {
-        value.try_decrease(amount).or_throw(ERC20Error::TooLarge);
+        value.try_decrease(amount).or_throw(TokenError::TooLarge);
     }
 
     fn increase_supply(&mut self, amount: Amount) {
         self.total_supply
             .try_increase(amount)
-            .or_throw(ERC20Error::TooLarge);
+            .or_throw(TokenError::TooLarge);
     }
 
     fn balance_of(&self, owner: &ContractAddress) -> Amount {
@@ -111,10 +111,10 @@ impl TokenContract {
             allowance.try_increase(difference)
         } else {
             // `i128::MIN` has no negation; no allowance could cover it either.
-            let decrement = difference.checked_neg().or_throw(ERC20Error::TooLarge);
+            let decrement = difference.checked_neg().or_throw(TokenError::TooLarge);
             allowance.try_decrease(decrement)
         };
-        result.or_throw(ERC20Error::TooLarge);
+        result.or_throw(TokenError::TooLarge);
     }
 
     // Adjust `spender`'s allowance from `owner` by `difference`.
@@ -161,19 +161,7 @@ impl TokenContract {
 }
 
 #[contract]
-impl ERC20 for TokenContract {
-    fn initialize(&mut self, administrator: &ContractAddress) {
-        self.initialize_once(
-            &Config {
-                administrator: *administrator,
-                name: None,
-                symbol: None,
-                decimals: None,
-            },
-            None,
-        );
-    }
-
+impl Token for TokenContract {
     fn transfer(&mut self, receiver: &ContractAddress, amount: Amount) {
         check_amount(amount);
         let owner = get_caller();
@@ -213,7 +201,7 @@ impl ERC20 for TokenContract {
     fn delete_balance(&mut self) {
         let owner = get_caller();
         let mut balance = self.balances.at_mut(&owner);
-        ensure(balance.get() == 0, ERC20Error::BalanceNotZero);
+        ensure(balance.get() == 0, TokenError::BalanceNotZero);
         balance.delete_exclusive();
     }
 
@@ -229,14 +217,6 @@ impl ERC20 for TokenContract {
         self.balance_of(&get_caller())
     }
 
-    fn mint(&mut self, receiver: &ContractAddress, amount: Amount) {
-        check_amount(amount);
-        self.require_administrator();
-        self.increase_supply(amount);
-        Self::lazy_increase(&mut self.balances.at_mut(receiver), amount);
-        MintEvent::new(receiver, amount).log();
-    }
-
     fn total_supply(&self) -> Amount {
         Self::amount(&self.total_supply)
     }
@@ -244,7 +224,7 @@ impl ERC20 for TokenContract {
 
 // Holders destroy their own tokens, or tokens they hold an allowance for.
 #[contract]
-impl ERC20Burn for TokenContract {
+impl TokenBurn for TokenContract {
     fn burn(&mut self, amount: Amount) {
         check_amount(amount);
         let owner = get_caller();
@@ -263,7 +243,7 @@ impl ERC20Burn for TokenContract {
 // burn is reported as such; the [`ClawbackEvent`] beside it records that it
 // was forced.
 #[contract]
-impl ERC20Clawback for TokenContract {
+impl TokenClawback for TokenContract {
     fn clawback(&mut self, from: &ContractAddress, amount: Amount) {
         check_amount(amount);
         self.require_administrator();
@@ -273,34 +253,16 @@ impl ERC20Clawback for TokenContract {
 }
 
 #[contract]
-impl ERC20Metadata for TokenContract {
-    fn initialize(
-        &mut self,
-        administrator: &ContractAddress,
-        name: Option<Name>,
-        symbol: Option<Symbol>,
-        decimals: Option<u32>,
-    ) {
-        self.initialize_once(
-            &Config {
-                administrator: *administrator,
-                name,
-                symbol,
-                decimals,
-            },
-            None,
-        );
-    }
-
-    fn name(&self) -> Option<Name> {
+impl TokenMetadata for TokenContract {
+    fn name(&self) -> Name {
         self.config.get().name
     }
 
-    fn symbol(&self) -> Option<Symbol> {
+    fn symbol(&self) -> Symbol {
         self.config.get().symbol
     }
 
-    fn decimals(&self) -> Option<u32> {
+    fn decimals(&self) -> u32 {
         self.config.get().decimals
     }
 }
@@ -310,9 +272,9 @@ impl StandardTokenInitializer for TokenContract {
     fn initialize_from_factory(
         &mut self,
         administrator: &ContractAddress,
-        name: Option<Name>,
-        symbol: Option<Symbol>,
-        decimals: Option<u32>,
+        name: Name,
+        symbol: Symbol,
+        decimals: u32,
         initial_holder: &ContractAddress,
         initial_supply: Amount,
     ) {
@@ -347,3 +309,66 @@ pub fn allowance_storage_key(owner: &ContractAddress, spender: &ContractAddress)
         .child(spender)
         .generate_key()
 }
+
+#[contract]
+impl TokenMint for TokenContract {
+    fn mint(&mut self, receiver: &ContractAddress, amount: Amount) {
+        check_amount(amount);
+        self.require_administrator();
+        self.increase_supply(amount);
+        Self::lazy_increase(&mut self.balances.at_mut(receiver), amount);
+        MintEvent::new(receiver, amount).log();
+    }
+}
+
+#[contract]
+pub trait ExampleInit {
+    fn initialize(&mut self, administrator: &ContractAddress);
+}
+#[contract]
+impl ExampleInit for TokenContract {
+    fn initialize(&mut self, administrator: &ContractAddress) {
+        self.initialize_once(
+            &Config {
+                administrator: *administrator,
+                name: "Example token".try_into().unwrap(),
+                symbol: "TEST".try_into().unwrap(),
+                decimals: 7,
+            },
+            None,
+        );
+    }
+}
+
+#[contract]
+pub trait MetadataInit {
+    fn initialize(
+        &mut self,
+        administrator: &ContractAddress,
+        name: Name,
+        symbol: Symbol,
+        decimals: u32,
+    );
+}
+#[contract]
+impl MetadataInit for TokenContract {
+    fn initialize(
+        &mut self,
+        administrator: &ContractAddress,
+        name: Name,
+        symbol: Symbol,
+        decimals: u32,
+    ) {
+        self.initialize_once(
+            &Config {
+                administrator: *administrator,
+                name,
+                symbol,
+                decimals,
+            },
+            None,
+        );
+    }
+}
+
+thruput_interface_discovery_if::impl_interface_discovery!();

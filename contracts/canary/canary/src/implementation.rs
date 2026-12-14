@@ -1,10 +1,10 @@
 use crate::curve::{Curve, Point, Weakness};
 use crate::ristretto;
-use thruput_erc20_if::ERC20Client;
 use thruput_sdk::crypto::sha256;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::storage::{Balance, Map, Value};
 use thruput_sdk::*;
+use thruput_token_if::TokenClient;
 
 /// A rung's id. For a curve, its [`Curve::id`]; for Ristretto255, [`ristretto255_rung`].
 pub type RungId = SHA256Hash;
@@ -40,7 +40,7 @@ pub fn item_fee_needed(base: u64, per_byte: u32) -> i128 {
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Terms {
     /// The token bounties are paid in. Not the native token, which pays for the canary's storage.
-    pub currency: Address<ERC20Client>,
+    pub currency: Address<TokenClient>,
 
     /// Native tokens a call pays for each item it stores, and does not get back. See
     /// [`item_fee_needed`].
@@ -344,7 +344,7 @@ impl Canary {
         // `initialize` checked that this fits, for the most items a call stores.
         let fee = terms.item_fee * items;
         if fee > 0 {
-            ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer_from(
+            TokenClient::new(&ADDRESS_NATIVE_TOKEN).transfer_from(
                 payer,
                 &get_current_address(),
                 fee,
@@ -354,7 +354,7 @@ impl Canary {
 }
 
 #[contract(
-    throws(CanaryError, thruput_erc20_if::ERC20Error),
+    throws(CanaryError, thruput_token_if::TokenError),
     emits(Opened, Funded, Fell, Collected)
 )]
 impl Canary {

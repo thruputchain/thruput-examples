@@ -72,8 +72,8 @@ pub fn show_result(r: &TransactResult) {
 fn show_exn0(r: &TransactResult) {
     let exn = RawException::from_abort_buf(r.frame().abort_buffer()).unwrap();
 
-    if let Some(exn) = exn.try_as::<ERC20Error>() {
-        println!("ERC20: {:?}", exn);
+    if let Some(exn) = exn.try_as::<TokenError>() {
+        println!("Token: {:?}", exn);
     } else if let Some(exn) = exn.try_as::<SwapPairError>() {
         println!("SwapPair: {:?}", exn);
     } else if let Some(exn) = exn.try_as::<SwapRequestError>() {
@@ -105,7 +105,7 @@ pub fn show_exn(r: &TransactResult) {
     let raw = RawException::from_abort_buf(r.frame().abort_buffer()).unwrap();
 
     match_exn!(raw, {
-        ERC20Error => |exn| { println!("ERC20: {:?}", exn) }
+        TokenError => |exn| { println!("Token: {:?}", exn) }
         SwapPairError => |exn| { println!("SwapPair: {:?}", exn) }
         SwapRequestError => |exn| { println!("SwapRequestError: {:?}", exn) }
         SwapLibraryError => |exn| { println!("SwapLibraryError: {:?}", exn) }

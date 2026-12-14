@@ -45,7 +45,7 @@ use thruput_testkit::{
 
 type Address = ContractAddress;
 
-type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
+type TokenRemote = thruput_token_if::TokenRemote<Caller>;
 type StellarAccountFactoryRemote = stellar_account_factory_if::StellarAccountFactoryRemote<Caller>;
 type StellarAccountRemote = stellar_account::StellarAccountRemote<Caller>;
 
@@ -67,10 +67,10 @@ const REQUIRED_FUNDING: i128 = 1_000_000_000;
 const GAS_LIMIT: u64 = 10_000_000;
 const HORIZON: i64 = 1_000;
 
-fn native_token(ctx: &AgentContext) -> ERC20Remote {
+fn native_token(ctx: &AgentContext) -> TokenRemote {
     let mut bytes = [0u8; 32];
     bytes[31] = 1;
-    ERC20Remote::new(ctx.caller().clone(), &ContractAddress::from(bytes))
+    TokenRemote::new(ctx.caller().clone(), &ContractAddress::from(bytes))
 }
 
 fn public_key(seed: &[u8; 32]) -> Ed25519PublicKey {

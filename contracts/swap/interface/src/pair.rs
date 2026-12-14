@@ -4,7 +4,7 @@
 //! the handler's invocation. Their errors stay here because the handler's interface names them, and
 //! this crate cannot depend on the implementation.
 
-use crate::ERC20Error;
+use crate::TokenError;
 use core::fmt;
 use thruput_sdk::*;
 
@@ -23,7 +23,7 @@ pub enum SwapPairError {
     InvalidSwapProduct = 10,
     Overflow = 11,
     TransferFailed = 12,
-    LPTokenFailure(ERC20Error) = 13,
+    LPTokenFailure(TokenError) = 13,
 }
 
 impl fmt::Display for SwapPairError {

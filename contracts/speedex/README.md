@@ -8,7 +8,7 @@ one set of valuation prices per batch, and every offer in the batch trading at t
   settles one offer. Plain functions over plain numbers, with no storage behind them, tested on their
   own in [`tests/engine.rs`](tests/engine.rs).
 - [`contract`](src/contract.rs): the exchange -- escrow, the per-batch histogram, the clearing
-  record, and settlement -- tested end to end against the `erc20` example in
+  record, and settlement -- tested end to end against the `token` example in
   [`tests/batch.rs`](tests/batch.rs), and on the RV32 artifact in
   [`tests/test_rv32.rs`](tests/test_rv32.rs) (`thruput test -p speedex`).
 
@@ -210,7 +210,7 @@ since an account may have 8,000 transactions at one expiry height. What the run 
 
 ```sh
 cargo test -p speedex                    # engine and contract tests, natively
-thruput build -p erc20 -- -F metadata    # the RV32 artifacts the next line loads
+thruput build -p token -- -F metadata    # the RV32 artifacts the next line loads
 thruput build -p speedex
 thruput test -p speedex                  # the ring trade, and the largest clearing, on RV32
 bash contracts/speedex/bench/run.sh      # the benchmarks above (devnode: thruput toolchain install)

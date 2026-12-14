@@ -46,15 +46,19 @@
 
 #![cfg_attr(not(feature = "dev"), no_std)]
 
-pub use thruput_erc20_if::ERC20Error;
+pub use thruput_token_if::TokenError;
 
-pub use thruput_erc20_controls_if::ERC20BurnClient;
-pub use thruput_erc20_if::ERC20Client;
+pub use thruput_token_controls_if::TokenBurnClient;
+pub use thruput_token_if::TokenClient;
 
-/// A pool's LP token: an ERC20 token that its pair also burns.
-pub type LiquidityToken = (ERC20Client, ERC20BurnClient);
+/// A pool's LP token: a token that its pair mints and burns.
+pub type LiquidityToken = (
+    TokenClient,
+    thruput_token_if::TokenMintClient,
+    TokenBurnClient,
+);
 /// The two tokens of a swap pair.
-pub type Addresses = [thruput_sdk::Address<ERC20Client>; 2];
+pub type Addresses = [thruput_sdk::Address<TokenClient>; 2];
 /// A token amount.
 pub type Amount = u128;
 /// A pair of amounts, one per token.
