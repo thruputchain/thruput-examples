@@ -832,6 +832,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "divvy"
+version = "0.1.0"
+dependencies = [
+ "divvy",
+ "erc20",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "document-features"
 version = "0.2.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
