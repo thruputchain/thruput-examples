@@ -12,13 +12,6 @@ version = "0.4.5"
 crate = "tokio"
 version = "1.53.3"
 
-# Security fix for RUSTSEC-2026-0620 (scalar multiplication bug in the
-# AVX-512 backend, fixed in curve25519-dalek 5.1.0). Remove once it is past
-# the cooldown (2026-12-07).
-[[allow.exact]]
-crate = "curve25519-dalek"
-version = "5.1.0"
-
 # Security fix for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (serde_json RawValue
 # validation and stack depth, fixed in 1.0.157). Remove once it is past the
 # cooldown (2026-12-15).
@@ -26,48 +19,7 @@ version = "5.1.0"
 crate = "serde_json"
 version = "1.0.157"
 
-# Security fix for RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on
-# nested `blob:` URLs, fixed in url 2.5.9, which requires form_urlencoded
-# 1.2.3). Remove once both are past the cooldown (2026-11-29).
-[[allow.exact]]
-crate = "url"
-version = "2.5.9"
-
-[[allow.exact]]
-crate = "form_urlencoded"
-version = "1.2.3"
-
-# Grandfathered versions ... (can remove after 2026 Nov 9)
-
-[[allow.exact]]
-crate = "indoc"
-version = "2.0.8"
-
-[[allow.exact]]
-crate = "rustls"
-version = "0.23.46"
-
-[[allow.exact]]
-crate = "rustls-webpki"
-version = "0.103.16"
-
-[[allow.exact]]
-crate = "toml"
-version = "1.1.8+spec-1.1.0"
-
-[[allow.exact]]
-crate = "toml_parser"
-version = "1.1.5+spec-1.1.0"
-
-[[allow.exact]]
-crate = "webpki-root-certs"
-version = "1.0.10"
-
-[[allow.exact]]
-crate = "zstd-sys"
-version = "2.1.1+zstd.1.5.7"
-
-# Exemptions for first-party crates (`thruput` and `thruput-*`).
+ Exemptions for first-party crates (`thruput` and `thruput-*`).
 
 [[allow.package]]
 crate = "thruput"
