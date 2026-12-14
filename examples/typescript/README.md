@@ -9,8 +9,9 @@ the packages installed by this repository.
 
 ## Setup
 
-Follow [Setup](../../README.md#setup) for the CLI. Use CLI 0.49.1 or newer
-for `npm run examples:generate`: the permit wallet has a generic request type.
+Follow [Setup](../../README.md#setup) for the CLI. Counter needs CLI 0.49.0
+or newer. Permit needs 0.49.1 or newer for its generic request type.
+Run `npm run examples:generate` without arguments to build both examples.
 Run everything here from the repository root.
 For the [hosted firehose consumer](#8-consume-the-hosted-firehose), only the
 repo npm install is needed; skip the CLI and local-node setup below.
@@ -141,12 +142,12 @@ change either: only the signer that creates the account differs.
 Source: [deploy-counter.ts](deploy-counter.ts).
 
 ```sh
-npm run examples:generate
+npm run examples:generate -- counter
 npm run example:deploy-counter
 ```
 
 The generator uses `thruput` on `PATH`; set `THRUPUT_CLI` to a full executable
-path if needed. `examples:generate` builds the repo's Counter and generates
+path if needed. The `counter` target builds Counter and generates
 `generated/counter.ts` from its spec. The artifact is
 `target/thruput/counter.rv32a`. Rebuild both together after contract changes;
 do not edit the generated file by hand.
@@ -297,14 +298,15 @@ from a contract.
 With a local node running:
 
 ```sh
-npm run examples:generate
+npm run examples:generate -- permit
 npm run example:permit
 ```
 
 The spender draws 100 of the 250 tokens Alice approved. Replaying the permit
 fails with `AlreadyConsumed` and leaves 150 available. Alice then signs a
 revocation; after the spender submits it, another draw fails. Look for
-`"drawn":"100"` and `"revoked":true` in the output.
+`"drawn":"100"` and `"revoked":true` in the output. Use `permitHash` and
+`revocationHash` to inspect the two wallet transactions.
 
 ## Supporting code
 

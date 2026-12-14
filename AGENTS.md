@@ -38,7 +38,8 @@ production services: do not add hardening that hides the Thruput calls.
 
 Follow the root README's Setup section. Use npm and the root `package-lock.json`.
 Node must be at least 22.13. Rust is pinned in `rust-toolchain.toml`.
-Use CLI 0.49.1 or newer for the TypeScript examples. Counter's Rust Testkit
+Use CLI 0.49.1 or newer for Permit. Counter's TypeScript example works with
+CLI 0.49.0 or newer. Counter's Rust Testkit
 requires CLI 0.49.0. Let the CLI select its compatible managed runtime.
 
 Rust crates come from crates.io and `@thruputchain/*` packages from the public
@@ -62,7 +63,7 @@ separate terminal, then:
 ```sh
 export THRUPUT_RPC_URL=http://127.0.0.1:9545
 npm run example:chain-tip
-npm run examples:generate
+npm run examples:generate -- counter
 npm run example:deploy-counter
 ```
 

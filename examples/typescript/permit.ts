@@ -33,7 +33,7 @@ import {
 import { createLocalClient } from "./local-client.ts";
 import { waitForView } from "./wait-for-view.ts";
 
-// Build these artifacts and the binding together with npm run examples:generate.
+// Build the artifacts and binding with npm run examples:generate -- permit.
 const artifact = (name: string) =>
   readFile(new URL(`../../target/thruput/${name}.rv32a`, import.meta.url));
 const [tokenCode, walletCode] = await Promise.all([
@@ -157,11 +157,13 @@ const allow = ERC20Permit.v0_1.increaseAllowanceSigned.call({
   gasLimit: callGas,
   args: { grant: returnedToken(issue).as("PermitGrant") },
 });
-const { transactionHash } = await spender.executeCallsAndWait(
-  { calls: [issue, allow], gasLimit: walletGas },
-  wait,
-);
-console.error(`Permit transaction: ${toBase58(transactionHash)}`);
+const submitPermit = () =>
+  spender.executeCallsAndWait(
+    { calls: [issue, allow], gasLimit: walletGas },
+    wait,
+  );
+const { transactionHash: permitHash } = await submitPermit();
+console.error(`Permit transaction: ${toBase58(permitHash)}`);
 
 // Draw part of the allowance, as any spender would.
 const { receipt } = await draw(drawn);
@@ -180,22 +182,8 @@ assert.equal(remaining, granted - drawn, "The draw reduced the allowance");
 // The wallet consumed the permit's nonce, so the same permit fails with
 // AlreadyConsumed, and the whole transaction rolls back: the allowance is
 // unchanged.
-let replay: typeof receipt | undefined;
-try {
-  await spender.executeCallsAndWait(
-    { calls: [issue, allow], gasLimit: walletGas },
-    wait,
-  );
-} catch (error) {
-  if (!isThruputError(error, "transactionFailed")) throw error;
-  replay = error.transaction?.receipt;
-}
-assert.ok(replay, "The replayed permit failed");
-const { execution } = replay;
-assert.ok("abortData" in execution, "The wallet refused the permit");
-const refusal = SignedOp.v0_2.executeSignedOp.decodeException(
-  execution.abortData,
-);
+const replay = await expectAbort(submitPermit());
+const refusal = SignedOp.v0_2.executeSignedOp.decodeException(replay.abortData);
 assert.ok(
   refusal.kind === "declared" &&
     refusal.value ===
@@ -227,29 +215,44 @@ const revoked = await spender.executeCallsAndWait(
   { calls: [revoke, remove], gasLimit: walletGas },
   wait,
 );
+console.error(`Revocation transaction: ${toBase58(revoked.transactionHash)}`);
 assert.equal(
   await allowance(revoked.receipt.blockHeight),
   0n,
   "The signed revocation cleared the remaining allowance",
 );
 // ERC20 checks the allowance before moving funds. Even one token is now too much.
-await assert.rejects(draw(1n), (error) => {
-  if (!isThruputError(error, "transactionFailed")) throw error;
-  const execution = error.transaction?.receipt?.execution;
-  if (!execution || !("abortData" in execution)) throw error;
-  const reason = ERC20.v0_1.transferFrom.decodeException(execution.abortData);
-  return (
-    reason.kind === "declared" &&
-    reason.value === thruput_erc20_if.v0_1.error.ERC20Error.TooLarge
-  );
-});
+const denied = await expectAbort(draw(1n));
+const reason = ERC20.v0_1.transferFrom.decodeException(denied.abortData);
+assert.ok(
+  reason.kind === "declared" &&
+    reason.value === thruput_erc20_if.v0_1.error.ERC20Error.TooLarge,
+  "The token refused a draw above the remaining allowance",
+);
 
 console.log(
   JSON.stringify({
     token: toBase58(token),
     aliceWallet: toBase58(aliceWallet),
     spender: toBase58(spender.account.address),
+    permitHash: toBase58(permitHash),
+    revocationHash: toBase58(revoked.transactionHash),
     drawn: balance.value.toString(),
     revoked: true,
   }),
 );
+
+async function expectAbort(transaction: Promise<unknown>) {
+  try {
+    await transaction;
+  } catch (error) {
+    if (!isThruputError(error, "transactionFailed")) throw error;
+    const receipt = error.transaction?.receipt;
+    if (!receipt || !("abortData" in receipt.execution)) throw error;
+    return {
+      blockHeight: receipt.blockHeight,
+      abortData: receipt.execution.abortData,
+    };
+  }
+  assert.fail("Expected the transaction to abort");
+}

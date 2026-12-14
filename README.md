@@ -84,7 +84,8 @@ thruput toolchain install
 npm ci
 ```
 
-Use CLI **0.49.1 or newer** to generate the TypeScript examples.
+Use CLI **0.49.1 or newer** to generate the Permit binding. You can generate
+Counter alone with CLI **0.49.0** (`npm run examples:generate -- counter`).
 Let the CLI select its managed runtime. The
 [Counter Testkit example](contracts/counter-live/README.md) requires CLI
 **0.49.0**. Native contract tests need only Rust.

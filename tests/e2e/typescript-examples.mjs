@@ -5,9 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { hashFromBase58 } from "@thruputchain/client";
 import { OwnedProcessGroups } from "./helpers/process-groups.mjs";
 
-assert.ok(process.env.THRUPUT_CLI, "Set THRUPUT_CLI to CLI 0.49.0 or newer");
+assert.ok(
+  process.env.THRUPUT_CLI,
+  "Set THRUPUT_CLI as shown in scripts/README.md",
+);
 assert.ok(
   process.env.THRUPUT_DEVNODE_BINARY,
   "Set THRUPUT_DEVNODE_BINARY to the matching runtime",
@@ -124,6 +128,10 @@ try {
   const permit = await run("permit");
   assert.equal(permit.drawn, "100");
   assert.equal(permit.revoked, true);
+  assert.notDeepEqual(
+    hashFromBase58(permit.permitHash),
+    hashFromBase58(permit.revocationHash),
+  );
   assert.match(
     await run("view-native-token-balance", { THRUPUT_ADDRESS: "" }, 1),
     /Set THRUPUT_ADDRESS/,
