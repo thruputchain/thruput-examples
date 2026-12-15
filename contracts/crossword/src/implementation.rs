@@ -68,7 +68,9 @@ pub struct Quote {
 
 #[contract_exception]
 pub enum CrosswordError {
+    /// The crossword has not been started: see [`Crossword::initialize`].
     NotInitialized = 1,
+    /// The crossword has been started already.
     AlreadyInitialized = 2,
     /// The terms are not ones a crossword can run on: see [`Terms`].
     InvalidTerms = 3,
@@ -76,12 +78,17 @@ pub enum CrosswordError {
     BadWord = 4,
     /// The proof does not lead to the dictionary's root.
     NotInDictionary = 5,
+    /// See [`Fault::OffTheGrid`].
     OffTheGrid = 6,
     /// The word is on the grid already: each word goes on once.
     AlreadyPlaced = 7,
+    /// See [`Fault::Blocked`].
     Blocked = 8,
+    /// See [`Fault::Mismatch`].
     Mismatch = 9,
+    /// See [`Fault::Touches`].
     Touches = 10,
+    /// See [`Fault::Overlaps`].
     Overlaps = 11,
     /// The word crosses no letter on the grid. Every word after the first must cross one.
     Unconnected = 12,
@@ -188,7 +195,7 @@ impl Crossword {
         let mut stored = 1;
         for write in &plan.writes {
             self.squares.at_mut(&write.index).set(&write.square);
-            if write.new {
+            if write.is_new {
                 stored += 1;
             }
         }
@@ -278,7 +285,7 @@ impl Crossword {
         let (_, plan) = self.plan(&terms, &placement, &proof);
         ensure(plan.crossed > 0, CrosswordError::Unconnected);
 
-        let squares = plan.writes.iter().filter(|write| write.new).count() as u32;
+        let squares = plan.writes.iter().filter(|write| write.is_new).count() as u32;
         let items = squares + 1 + u32::from(self.unscored(&get_caller()));
         Quote {
             points: placement.word.len() as u32,

@@ -87,6 +87,7 @@ pub enum Direction {
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Edge {
+    /// No word has joined or cut the edge yet.
     Open = 0,
     /// One word runs across the edge: both squares hold its letters.
     Join = 1,
@@ -106,17 +107,17 @@ pub struct Square {
 }
 
 impl Square {
-    /// The letter on the square, if one is.
-    pub fn letter(&self) -> Option<char> {
-        char::from_u32(self.content).filter(char::is_ascii_lowercase)
-    }
-
     /// A square nothing has been written to.
     pub const EMPTY: Square = Square {
         content: EMPTY,
         east: Edge::Open,
         south: Edge::Open,
     };
+
+    /// The letter on the square, if one is.
+    pub fn letter(&self) -> Option<char> {
+        char::from_u32(self.content).filter(char::is_ascii_lowercase)
+    }
 
     /// The edge to the next square of a word read `direction`.
     fn along(&mut self, direction: Direction) -> &mut Edge {
@@ -179,7 +180,7 @@ pub enum Fault {
 pub struct Write {
     pub index: u32,
     pub square: Square,
-    pub new: bool,
+    pub is_new: bool,
 }
 
 /// What placing a word writes.
@@ -191,7 +192,7 @@ pub struct Plan {
 }
 
 impl Direction {
-    // One square along the word: `(dx, dy)`.
+    /// One square along the word: `(dx, dy)`.
     fn step(self) -> (u32, u32) {
         match self {
             Direction::Across => (1, 0),
@@ -267,7 +268,7 @@ impl Grid {
                         content: BLOCK,
                         ..square
                     },
-                    new: stored.is_none(),
+                    is_new: stored.is_none(),
                 }),
                 BLOCK => {}
                 _ => return Err(Fault::Touches),
@@ -305,7 +306,7 @@ impl Grid {
                             writes.push(Write {
                                 index,
                                 square: beside,
-                                new: stored.is_none(),
+                                is_new: stored.is_none(),
                             });
                         }
                     }
@@ -329,7 +330,7 @@ impl Grid {
                 writes.push(Write {
                     index,
                     square,
-                    new: stored.is_none(),
+                    is_new: stored.is_none(),
                 });
             }
         }
