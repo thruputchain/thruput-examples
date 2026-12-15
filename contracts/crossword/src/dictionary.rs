@@ -41,9 +41,9 @@ pub fn node(a: &SHA256Hash, b: &SHA256Hash) -> SHA256Hash {
     sha256(&bytes)
 }
 
-/// The root that `leaf` and `proof` lead to.
-pub fn root(leaf: SHA256Hash, proof: &[SHA256Hash]) -> SHA256Hash {
+/// The root that a word's leaf, `word_leaf`, and its `proof` lead to.
+pub fn root(word_leaf: SHA256Hash, proof: &[SHA256Hash]) -> SHA256Hash {
     proof
         .iter()
-        .fold(leaf, |hash, sibling| node(&hash, sibling))
+        .fold(word_leaf, |hash, sibling| node(&hash, sibling))
 }

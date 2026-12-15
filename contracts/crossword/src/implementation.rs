@@ -138,14 +138,14 @@ pub struct Crossword {
 }
 
 impl Crossword {
-    fn load(&self) -> Terms {
+    fn load_terms(&self) -> Terms {
         self.terms
             .try_get()
             .none_if_missing()
             .or_throw(CrosswordError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         terms.grid.check()
             && terms.item_fee >= 0
             && terms.item_fee.checked_mul(MAX_ITEMS.into()).is_some()
@@ -221,7 +221,7 @@ impl Crossword {
             self.terms.try_get().none_if_missing().is_none(),
             CrosswordError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), CrosswordError::InvalidTerms);
+        ensure(Self::is_valid(&terms), CrosswordError::InvalidTerms);
         self.terms.set_exclusive(&terms);
 
         let player = get_caller();
@@ -247,7 +247,7 @@ impl Crossword {
     /// The caller pays the item fee for each item it stores, in native tokens, on an allowance.
     /// Give it [`PLACE_GAS`].
     pub fn place(&mut self, placement: Placement, proof: Proof) -> u32 {
-        let terms = self.load();
+        let terms = self.load_terms();
         let (leaf, plan) = self.plan(&terms, &placement, &proof);
         ensure(plan.crossed > 0, CrosswordError::Unconnected);
 
@@ -281,7 +281,7 @@ impl Crossword {
 
     /// What placing a word would score and pay, as of this block's start. Throws as `place` would.
     pub fn quote(&self, placement: Placement, proof: Proof) -> Quote {
-        let terms = self.load();
+        let terms = self.load_terms();
         let (_, plan) = self.plan(&terms, &placement, &proof);
         ensure(plan.crossed > 0, CrosswordError::Unconnected);
 
@@ -295,12 +295,12 @@ impl Crossword {
     }
 
     pub fn terms(&self) -> Terms {
-        self.load()
+        self.load_terms()
     }
 
     /// Square `(x, y)`, as of this block's start: [`Square::EMPTY`] where nothing is stored.
     pub fn square(&self, x: u32, y: u32) -> Square {
-        let grid = self.load().grid;
+        let grid = self.load_terms().grid;
         ensure(grid.inside(x, y), CrosswordError::OffTheGrid);
         self.squares
             .at(&grid.index(x, y))

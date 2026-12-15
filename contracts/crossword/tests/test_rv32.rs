@@ -37,8 +37,7 @@ fn what_placing_costs() {
     let f = Fixture::with(
         Storage::Priced,
         Code::Rv32,
-        32,
-        32,
+        grid(32, 32),
         dictionary,
         across(4, 10, "characterization"),
         &["alice", "bob"],

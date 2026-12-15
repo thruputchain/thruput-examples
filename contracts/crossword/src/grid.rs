@@ -207,6 +207,7 @@ impl Grid {
         (1..=MAX_SIDE).contains(&self.width) && (1..=MAX_SIDE).contains(&self.height)
     }
 
+    /// Whether square `(x, y)` is on the grid.
     pub fn inside(&self, x: u32, y: u32) -> bool {
         x < self.width && y < self.height
     }
@@ -252,8 +253,8 @@ impl Grid {
 
         // The ends: a block on each, so nothing extends the word. Off the grid, nothing can.
         let before = (x.checked_sub(dx), y.checked_sub(dy));
-        let after = (last_x + dx, last_y + dy);
-        for (x, y) in [before, (Some(after.0), Some(after.1))] {
+        let after = (Some(last_x + dx), Some(last_y + dy));
+        for (x, y) in [before, after] {
             let (Some(x), Some(y)) = (x, y) else {
                 continue;
             };

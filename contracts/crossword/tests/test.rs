@@ -8,7 +8,7 @@ use thruput_sdk::*;
 // A 12 by 9 grid seeded with "thruput" across row 5, from column 2. Its letters' columns:
 // t 2, h 3, r 4, u 5, p 6, u 7, t 8.
 fn seeded() -> Fixture {
-    Fixture::new(12, 9, across(2, 5, "thruput"))
+    Fixture::new(grid(12, 9), across(2, 5, "thruput"))
 }
 
 fn rows(picture: &str) -> String {
@@ -896,8 +896,7 @@ fn a_crowd_keeps_the_grid_a_crossword() {
     let f = Fixture::with(
         Storage::Free,
         Code::Native,
-        grid.width,
-        grid.height,
+        grid,
         Dictionary::new(CROWD_WORDS),
         across(7, 11, "crossword"),
         &[],
@@ -1007,8 +1006,7 @@ fn placements_pay_for_what_they_store() {
     let f = Fixture::with(
         Storage::Priced,
         Code::Native,
-        12,
-        9,
+        grid(12, 9),
         Dictionary::new(WORDS),
         across(2, 5, "thruput"),
         &["alice", "bob"],
@@ -1045,8 +1043,7 @@ fn a_block_of_placements_brings_its_own_fees() {
     let f = Fixture::with(
         Storage::Priced,
         Code::Native,
-        40,
-        40,
+        grid(40, 40),
         Dictionary::new(CROWD_WORDS),
         across(2, 20, "crossword"),
         &people,

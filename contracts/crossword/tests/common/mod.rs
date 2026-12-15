@@ -25,6 +25,10 @@ pub fn names(prefix: &str, n: usize) -> Vec<String> {
     (0..n).map(|i| format!("{prefix}{i}")).collect()
 }
 
+pub fn grid(width: u32, height: u32) -> Grid {
+    Grid { width, height }
+}
+
 pub fn word(letters: &str) -> Word {
     Word::try_from(letters).unwrap()
 }
@@ -191,14 +195,16 @@ pub const WORDS: &[&str] = &[
 
 /////////////////////// The fixture ///////////////////////////////////////////////////////////////
 
-// Whether storage is free, as in most of the tests, or priced as the network prices it, with
-// every placement paying the item fee for what it stores.
+/// Whether storage is free, as in most of the tests, or priced as the network prices it, with
+/// every placement paying the item fee for what it stores.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Storage {
     Free,
     Priced,
 }
 
+/// Whether the crossword runs as the native mock, as in most of the tests, or as the RV32
+/// artifact `thruput build` produced.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Code {
     Native,
@@ -222,14 +228,13 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// A `width` by `height` crossword on [`WORDS`], natively and with storage free, seeded with
-    /// `seed` by "founder".
-    pub fn new(width: u32, height: u32, seed: Placement) -> Self {
+    /// A crossword on `grid` and [`WORDS`], natively and with storage free, seeded with `seed` by
+    /// "founder".
+    pub fn new(grid: Grid, seed: Placement) -> Self {
         Self::with(
             Storage::Free,
             Code::Native,
-            width,
-            height,
+            grid,
             Dictionary::new(WORDS),
             seed,
             &[],
@@ -241,8 +246,7 @@ impl Fixture {
     pub fn with(
         storage: Storage,
         code: Code,
-        width: u32,
-        height: u32,
+        grid: Grid,
         dictionary: Dictionary,
         seed: Placement,
         players: &[&str],
@@ -252,7 +256,7 @@ impl Fixture {
             Storage::Priced => TestEnvironment::default(),
         };
         let mut terms = Terms {
-            grid: Grid { width, height },
+            grid,
             dictionary: dictionary.root(),
             item_fee: 0,
         };
