@@ -101,22 +101,22 @@ opt-level = "s"
 
 # Pin the coordinated token ABI until the crates are released.
 [patch.crates-io]
-thruput-sdk = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-contract-util = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-u256 = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-domain-separator = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-event = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-token-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-interface-discovery-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-token-metadata-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-token-controls-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-token-permit-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-signed-op-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-signed-op = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-sdk = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-contract-util = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-u256 = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-domain-separator = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-event = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-token-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-interface-discovery-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-token-metadata-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-token-controls-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-token-permit-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-signed-op-if = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-signed-op = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
 thruput-json-rpc-client = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
 thruput-json-rpc-types = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
 thruput = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
 thruput-signing = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
 thruput-testkit = { git = "https://github.com/thruputchain/thruput-tools.git", rev = "8658e82b453618cd738c5a1525163c362b05d202" }
-thruput-spec-tool = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
-thruput-contract-spec = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "666d90f131ceab1d57f2784a05d6b39cce2760d2" }
+thruput-spec-tool = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }
+thruput-contract-spec = { git = "https://github.com/thruputchain/thruput-sdk-rs.git", rev = "a8606c5d66ca3304e92962621613afefcb019006" }

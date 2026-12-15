@@ -3603,7 +3603,7 @@ dependencies = [
 [[package]]
 name = "thruput-access-control-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-sdk",
 ]
@@ -3659,7 +3659,7 @@ dependencies = [
 [[package]]
 name = "thruput-contract-spec"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "heapless",
  "thruput-spec",
@@ -3671,7 +3671,7 @@ dependencies = [
 [[package]]
 name = "thruput-contract-util"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "sha2",
  "syn 3.0.5",
@@ -3696,7 +3696,7 @@ dependencies = [
 [[package]]
 name = "thruput-domain-separator"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "sha2",
  "thruput-contract-spec",
@@ -3718,7 +3718,7 @@ dependencies = [
 [[package]]
 name = "thruput-event"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-xdr",
  "thruput-xdrs",
@@ -3727,7 +3727,7 @@ dependencies = [
 [[package]]
 name = "thruput-exn"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-xdrs",
 ]
@@ -3770,7 +3770,7 @@ dependencies = [
 [[package]]
 name = "thruput-interface-discovery-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "heapless",
  "thruput-sdk",
@@ -3850,7 +3850,7 @@ dependencies = [
 [[package]]
 name = "thruput-macros"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -3864,7 +3864,7 @@ dependencies = [
 [[package]]
 name = "thruput-native-exec"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "sha2",
  "thruput-event",
@@ -4016,7 +4016,7 @@ dependencies = [
 [[package]]
 name = "thruput-rv32-runtime"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-xdr",
 ]
@@ -4037,7 +4037,7 @@ dependencies = [
 [[package]]
 name = "thruput-sdk"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "heapless",
  "linkme",
@@ -4060,7 +4060,7 @@ dependencies = [
 [[package]]
 name = "thruput-signed-op"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-contract-spec",
  "thruput-domain-separator",
@@ -4071,7 +4071,7 @@ dependencies = [
 [[package]]
 name = "thruput-signed-op-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thiserror 2.0.20",
  "thruput-sdk",
@@ -4109,7 +4109,7 @@ dependencies = [
 [[package]]
 name = "thruput-spec-tool"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "serde_json",
  "thiserror 2.0.20",
@@ -4127,7 +4127,7 @@ dependencies = [
 [[package]]
 name = "thruput-storage-cost"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-xdr",
  "thruput-xdrs",
@@ -4136,7 +4136,7 @@ dependencies = [
 [[package]]
 name = "thruput-sys"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "fslock",
  "sha2",
@@ -4174,7 +4174,7 @@ dependencies = [
 [[package]]
 name = "thruput-token-controls-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "heapless",
  "thiserror 2.0.20",
@@ -4186,19 +4186,17 @@ dependencies = [
 [[package]]
 name = "thruput-token-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thiserror 2.0.20",
- "thruput-interface-discovery-if",
  "thruput-sdk",
- "thruput-token-metadata-if",
  "thruput-xdr",
 ]
 
 [[package]]
 name = "thruput-token-metadata-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "heapless",
  "thiserror 2.0.20",
@@ -4209,7 +4207,7 @@ dependencies = [
 [[package]]
 name = "thruput-token-pausable-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-sdk",
 ]
@@ -4217,7 +4215,7 @@ dependencies = [
 [[package]]
 name = "thruput-token-permit-if"
 version = "0.1.84"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thiserror 2.0.20",
  "thruput-sdk",
@@ -4269,7 +4267,7 @@ dependencies = [
 [[package]]
 name = "thruput-u256"
 version = "0.67.1"
-source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=666d90f131ceab1d57f2784a05d6b39cce2760d2#666d90f131ceab1d57f2784a05d6b39cce2760d2"
+source = "git+https://github.com/thruputchain/thruput-sdk-rs.git?rev=a8606c5d66ca3304e92962621613afefcb019006#a8606c5d66ca3304e92962621613afefcb019006"
 dependencies = [
  "thruput-contract-spec",
  "thruput-xdr",
