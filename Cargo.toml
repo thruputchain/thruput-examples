@@ -27,6 +27,7 @@ members = [
     "contracts/voting",
     "contracts/erc20/integration-test",
     "contracts/commitments/*",
+    "contracts/ferry/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",

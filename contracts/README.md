@@ -54,6 +54,7 @@ README gives its crates in reading order.
 | [Stellar account](stellar-account/README.md) | Weighted Ed25519 and ML-DSA-65 signers and thresholds | |
 | [Waitlist](waitlist/README.md) | A fee steered by a backlog, shared by concurrent callers | |
 | [Canary](canary/README.md) | Bounties on discrete logarithms, on curves the contract checks, and an account that drops its Ed25519 key for an ML-DSA-65 one when a curve falls | |
+| [Ferry](ferry/README.md) | A Bitcoin light client the chain runs, and a market that sells tokens for bitcoin with no bridge: the buyer pays on Bitcoin, and a proof of the payment releases the tokens | |
 | [Speedex](speedex/README.md) | Multi-asset batch exchange and clearing (research) | Benchmarks |
 
 Swap and Speedex include benchmarks. They are in each project's `bench/` folder,
