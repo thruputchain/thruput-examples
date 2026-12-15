@@ -13,6 +13,7 @@ members = [
     "contracts/counter-live",
     "contracts/cross-call",
     "contracts/cross-trait-throws",
+    "contracts/dilemma",
     "contracts/erc20",
     "contracts/error-handling-callee",
     "contracts/error-handling-caller",
