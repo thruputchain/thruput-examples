@@ -11,6 +11,7 @@ members = [
     "contracts/canary/*",
     "contracts/counter",
     "contracts/counter-live",
+    "contracts/crossword",
     "contracts/cross-call",
     "contracts/cross-trait-throws",
     "contracts/erc20",

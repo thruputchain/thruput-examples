@@ -658,6 +658,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossword"
+version = "0.1.0"
+dependencies = [
+ "crossword",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

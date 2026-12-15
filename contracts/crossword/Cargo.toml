@@ -1,0 +1,31 @@
+[package]
+name = "crossword"
+version = "0.1.0"
+description = "A crossword a crowd fills at once: words that clash write one square differently, so the runtime keeps the grid a crossword across a block"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "crossword"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+
+[dev-dependencies]
+crossword = { path = ".", features = ["dev"] }
+sha2.workspace = true
