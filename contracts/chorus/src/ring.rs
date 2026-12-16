@@ -60,6 +60,10 @@ pub const IDENTITY: Point = [0; 32];
 /// What an approval's challenges are bound to, before the motion's own fields.
 pub const DOMAIN: &[u8] = b"thruput-examples/chorus/approval";
 
+/// The bytes of [`prefix_preimage`]: the domain, three hashes or addresses, the ring's size and the
+/// tag.
+pub const PREFIX_PREIMAGE_BYTES: usize = DOMAIN.len() + 3 * 32 + 4 + 32;
+
 /// The bytes the challenges' prefix hashes: [`DOMAIN`], the network's hash, the contract's
 /// address, the motion's id, the ring's size (4 bytes, big-endian) and the tag.
 ///
@@ -72,8 +76,8 @@ pub fn prefix_preimage(
     motion: &SHA256Hash,
     ring: u32,
     tag: &Point,
-) -> [u8; DOMAIN.len() + 3 * 32 + 4 + 32] {
-    let mut bytes = [0u8; DOMAIN.len() + 3 * 32 + 4 + 32];
+) -> [u8; PREFIX_PREIMAGE_BYTES] {
+    let mut bytes = [0u8; PREFIX_PREIMAGE_BYTES];
     let (domain, rest) = bytes.split_at_mut(DOMAIN.len());
     domain.copy_from_slice(DOMAIN);
     rest[..32].copy_from_slice(&**network);

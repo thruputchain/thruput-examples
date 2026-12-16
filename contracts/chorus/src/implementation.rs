@@ -16,6 +16,9 @@ pub const MAX_MEMBERS: u32 = 256;
 /// so a ring of 256 is read in 8 reads instead of 256.
 pub const PAGE_KEYS: u32 = 32;
 
+/// The bytes a page of the roll holds.
+pub const PAGE_BYTES: u32 = size_of::<Point>() as u32 * PAGE_KEYS;
+
 /// Gas to give `approve`: about twice what an approval with a ring of [`MAX_MEMBERS`] takes in
 /// the RV32 guest, 30 million. Nearly all of it is the 512 host calls. See `tests/test_rv32.rs`.
 pub const APPROVE_GAS: u64 = 60_000_000;
@@ -23,9 +26,6 @@ pub const APPROVE_GAS: u64 = 60_000_000;
 /// Gas to give `enroll`: about twice what enrolling [`MAX_MEMBERS`] keys in one call takes in the
 /// RV32 guest, 12 million: nearly all of it checking that each is a point.
 pub const ENROLL_GAS: u64 = 25_000_000;
-
-/// The bytes a page of the roll holds.
-pub const PAGE_BYTES: u32 = 32 * PAGE_KEYS;
 
 /// The most bytes a motion's record holds: its proposal, proposer, ring size, base point and
 /// whether it has paid. Its integers are stored in as few bytes as they need, so this is the
@@ -37,6 +37,10 @@ pub const TAG_BYTES: u32 = 1;
 
 /// What a motion's id is bound to, before its fields.
 pub const MOTION_DOMAIN: &[u8] = b"thruput-examples/chorus/motion";
+
+/// The bytes of [`motion_preimage`]: the domain, three addresses, two amounts, a time and a
+/// memo.
+pub const MOTION_PREIMAGE_BYTES: usize = MOTION_DOMAIN.len() + 3 * 32 + 2 * 16 + 8 + 32;
 
 /// What a motion's base point is hashed from, before its id.
 pub const BASE_DOMAIN: &[u8] = b"thruput-examples/chorus/base";
@@ -273,8 +277,8 @@ pub fn motion_preimage(
     chorus: &ContractAddress,
     proposer: &ContractAddress,
     proposal: &Proposal,
-) -> [u8; MOTION_DOMAIN.len() + 3 * 32 + 2 * 16 + 8 + 32] {
-    let mut bytes = [0u8; MOTION_DOMAIN.len() + 3 * 32 + 2 * 16 + 8 + 32];
+) -> [u8; MOTION_PREIMAGE_BYTES] {
+    let mut bytes = [0u8; MOTION_PREIMAGE_BYTES];
     let fields: [&[u8]; 8] = [
         MOTION_DOMAIN,
         chorus.as_ref(),
@@ -455,21 +459,21 @@ impl Chorus {
         }
 
         // Fill the last page, then start new ones, writing each page once.
-        let started = roll.size.div_ceil(PAGE_KEYS);
-        let mut keys = keys.iter();
+        let pages_before = roll.size.div_ceil(PAGE_KEYS);
+        let mut next_key = keys.iter();
         for index in roll.size / PAGE_KEYS..size.div_ceil(PAGE_KEYS) {
             let mut page = self.page_of(index);
             let from = roll.size.max(index * PAGE_KEYS) % PAGE_KEYS;
             let to = size.min((index + 1) * PAGE_KEYS) - index * PAGE_KEYS;
             for (slot, key) in page.keys[from as usize..to as usize]
                 .iter_mut()
-                .zip(&mut keys)
+                .zip(&mut next_key)
             {
                 *slot = *key;
             }
             self.pages.at_mut(&index).set(&page);
         }
-        let pages = size.div_ceil(PAGE_KEYS) - started;
+        let pages = size.div_ceil(PAGE_KEYS) - pages_before;
         Self::charge(
             &terms.organizer,
             i128::from(pages) * terms.item_fee.of(PAGE_BYTES),
@@ -710,6 +714,10 @@ impl Chorus {
 
     /// Whether an approval with tag `tag` has been counted.
     pub fn approved(&self, tag: Point) -> bool {
-        self.tags.at(&tag).try_get().none_if_missing().is_some()
+        self.tags
+            .at(&tag)
+            .try_get()
+            .none_if_missing()
+            .unwrap_or(false)
     }
 }

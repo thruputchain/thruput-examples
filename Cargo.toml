@@ -81,6 +81,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 serde_json = "1"
 hex = "0.4"
 ed25519-dalek = "3"
+# Pinned exactly, as `payment-change` pins it: 5.1.0 is the update for RUSTSEC-2026-0620.
 curve25519-dalek = "=5.1.0"
 
 [profile.release]

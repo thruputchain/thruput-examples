@@ -227,35 +227,23 @@ fn forged_approvals_are_refused() {
         b"x",
     )];
 
-    let mut changed = good.clone();
-    changed.responses[4][0] ^= 1;
-    forgeries.push(changed);
-
-    let mut changed = good.clone();
-    changed.challenge[0] ^= 1;
-    forgeries.push(changed);
-
-    // Another member's tag: the ring was closed under this one.
-    let mut changed = good.clone();
-    changed.tag = f.members[2].tag(&base);
-    forgeries.push(changed);
-
-    // The same scalar, written as itself plus ℓ: the host call takes only the canonical form.
-    let mut changed = good.clone();
-    changed.responses[0] = add(&changed.responses[0], &ORDER);
-    forgeries.push(changed);
-
-    let mut changed = good.clone();
-    changed.challenge[31] |= 0x10;
-    forgeries.push(changed);
-
-    let mut changed = good.clone();
-    changed.tag = [0xff; 32];
-    forgeries.push(changed);
-
-    let mut changed = good.clone();
-    changed.tag = ring::IDENTITY;
-    forgeries.push(changed);
+    let other_tag = f.members[2].tag(&base);
+    let breaks: [&dyn Fn(&mut Approval); 7] = [
+        &|a| a.responses[4][0] ^= 1,
+        &|a| a.challenge[0] ^= 1,
+        // Another member's tag: the ring was closed under this one.
+        &|a| a.tag = other_tag,
+        // The same scalar, written as itself plus ℓ: the host call takes only the canonical form.
+        &|a| a.responses[0] = add(&a.responses[0], &ORDER),
+        &|a| a.challenge[31] |= 0x10,
+        &|a| a.tag = [0xff; 32],
+        &|a| a.tag = ring::IDENTITY,
+    ];
+    for broken in breaks {
+        let mut approval = good.clone();
+        broken(&mut approval);
+        forgeries.push(approval);
+    }
 
     for forgery in forgeries {
         f.refused("relayer", ChorusError::BadSignature, move |c| {

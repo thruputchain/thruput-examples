@@ -45,7 +45,7 @@ pub fn sha256(bytes: &[u8]) -> SHA256Hash {
     SHA256Hash::new(Sha256::digest(bytes).into())
 }
 
-fn point(bytes: &Point) -> RistrettoPoint {
+fn decompress(bytes: &Point) -> RistrettoPoint {
     CompressedRistretto(*bytes).decompress().expect("a point")
 }
 
@@ -68,7 +68,7 @@ impl Member {
 
     /// This member's tag on a motion whose base is `base`: `x·H`.
     pub fn tag(&self, base: &Point) -> Point {
-        (self.secret * point(base)).compress().to_bytes()
+        (self.secret * decompress(base)).compress().to_bytes()
     }
 }
 
@@ -110,8 +110,8 @@ pub fn sign(
 ) -> Approval {
     let n = keys.len();
     let g = RISTRETTO_BASEPOINT_POINT;
-    let h = point(base);
-    let ring: Vec<RistrettoPoint> = keys.iter().map(point).collect();
+    let h = decompress(base);
+    let ring: Vec<RistrettoPoint> = keys.iter().map(decompress).collect();
     let tag = secret * h;
     let tag_bytes = tag.compress().to_bytes();
     let prefix = sha256(&ring::prefix_preimage(
