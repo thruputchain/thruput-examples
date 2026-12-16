@@ -96,17 +96,15 @@ fn what_approving_with_a_full_ring_costs() {
     // A forgery costs what an approval does: the whole ring is walked before it fails to close.
     let mut forgery = f.sign(id, 5);
     forgery.responses[MAX_MEMBERS as usize - 1][0] ^= 1;
-    let (gas, _) = measure(&f, "relayer", move |c| {
-        let before = stats::gas_remaining();
+    let ((), cost) = measure(&f, "relayer", move |c| {
         let thrown = c.try_approve(id, forgery).unwrap_err();
         assert_eq!(
             thrown.try_as::<ChorusError>(),
             Some(ChorusError::BadSignature)
         );
-        before - stats::gas_remaining()
     });
-    println!("refused forgery: {gas}");
-    assert!(gas * 3 / 2 < APPROVE_GAS);
+    println!("refused forgery: {cost:?}");
+    assert!(cost.gas * 3 / 2 < APPROVE_GAS);
 
     let ((), cost) = measure(&f, "anyone", move |c| c.execute(id));
     println!("execute: {cost:?}");

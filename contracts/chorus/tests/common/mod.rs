@@ -158,7 +158,7 @@ pub fn sign(
 
     Approval {
         tag: tag_bytes,
-        challenge: c[0].to_bytes(),
+        first_challenge: c[0].to_bytes(),
         responses: s.iter().map(Scalar::to_bytes).collect(),
     }
 }
@@ -245,7 +245,7 @@ impl Fixture {
 
         let token_code = erc20::register_mock_contract(&env);
         // The chorus's code, and what an instance of it pays for its code: nothing for the mock.
-        let prices = env.get_current_cost_model();
+        let cost_model = env.get_current_cost_model();
         let (codes, code_hash, code_cost) = match code {
             Code::Native => {
                 let mock = register_mock_contract(&env);
@@ -258,7 +258,7 @@ impl Fixture {
                 (
                     vec![token_code],
                     env.setup_create_contract(&load_rv32_contract(&path)),
-                    prices.contract_deployment_cost(bytes),
+                    cost_model.contract_deployment_cost(bytes),
                 )
             }
         };

@@ -158,7 +158,7 @@ pub struct Approval {
     pub tag: Point,
 
     /// `c[0]`.
-    pub challenge: Scalar,
+    pub first_challenge: Scalar,
 
     /// `s[i]`, one for each key in the ring.
     pub responses: Vec<Scalar>,
@@ -465,14 +465,14 @@ impl Chorus {
         let first_page = roll.size / PAGE_KEYS;
         let pages_before = roll.size.div_ceil(PAGE_KEYS);
         let pages_after = size.div_ceil(PAGE_KEYS);
-        let mut next_key = keys.iter();
+        let mut remaining_keys = keys.iter();
         for index in first_page..pages_after {
             let mut page = self.page_of(index);
             let from = roll.size.max(index * PAGE_KEYS) % PAGE_KEYS;
             let to = size.min((index + 1) * PAGE_KEYS) - index * PAGE_KEYS;
             for (slot, key) in page.keys[from as usize..to as usize]
                 .iter_mut()
-                .zip(&mut next_key)
+                .zip(&mut remaining_keys)
             {
                 *slot = *key;
             }
@@ -612,7 +612,7 @@ impl Chorus {
                 &prefix,
                 &motion.base,
                 &approval.tag,
-                &approval.challenge,
+                &approval.first_challenge,
                 &approval.responses,
                 self.members(motion.ring),
             ),

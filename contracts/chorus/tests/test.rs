@@ -4,6 +4,7 @@ use chorus::ring::{self, Point};
 use chorus::*;
 use common::*;
 use curve25519_dalek::ristretto::CompressedRistretto;
+use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 use xdrs::cxs;
 
@@ -17,7 +18,7 @@ const ORDER: [u8; 32] = [
 ];
 
 // `a + b`, as 256-bit little-endian numbers.
-fn add(a: &[u8; 32], b: &[u8; 32]) -> [u8; 32] {
+fn add_256(a: &[u8; 32], b: &[u8; 32]) -> [u8; 32] {
     let mut sum = [0u8; 32];
     let mut carry = 0u16;
     for i in 0..32 {
@@ -230,12 +231,12 @@ fn forged_approvals_are_refused() {
     let other_tag = f.members[2].tag(&base);
     let breaks: [&dyn Fn(&mut Approval); 7] = [
         &|a| a.responses[4][0] ^= 1,
-        &|a| a.challenge[0] ^= 1,
+        &|a| a.first_challenge[0] ^= 1,
         // Another member's tag: the ring was closed under this one.
         &|a| a.tag = other_tag,
         // The same scalar, written as itself plus ℓ: the host call takes only the canonical form.
-        &|a| a.responses[0] = add(&a.responses[0], &ORDER),
-        &|a| a.challenge[31] |= 0x10,
+        &|a| a.responses[0] = add_256(&a.responses[0], &ORDER),
+        &|a| a.first_challenge[31] |= 0x10,
         &|a| a.tag = [0xff; 32],
         &|a| a.tag = ring::IDENTITY,
     ];
@@ -663,7 +664,7 @@ fn a_chorus_starts_once_on_terms_it_can_run() {
     let hash = *code.as_hash();
     let breaks: Vec<fn(&mut Terms)> = vec![
         |t| t.organizer = ContractAddress::default(),
-        |t| t.currency = Address::new(thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN),
+        |t| t.currency = Address::new(ADDRESS_NATIVE_TOKEN),
         |t| t.quorum = 0,
         |t| t.quorum = MAX_MEMBERS + 1,
         |t| t.item_fee.base = -1,
