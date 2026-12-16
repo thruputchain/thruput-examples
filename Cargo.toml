@@ -9,6 +9,7 @@ resolver = "3"
 members = [
     "contracts/airdrop",
     "contracts/canary/*",
+    "contracts/chorus",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
@@ -96,4 +97,9 @@ opt-level = "z"
 # The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
+opt-level = "s"
+
+# The Chorus example is 55 KB at opt-level 3, near the 64 KiB cap, and 41 KB optimized for size.
+# Its gas is nearly all host calls, which the optimization level does not change.
+[profile.release.package.chorus]
 opt-level = "s"
