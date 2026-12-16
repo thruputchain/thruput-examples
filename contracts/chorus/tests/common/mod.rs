@@ -192,6 +192,8 @@ pub const PAYEE: &str = "payee";
 
 pub struct Fixture {
     pub env: TestEnvironmentHandle,
+    // The mock contracts' registrations, held so the codes stay registered while the fixture
+    // lives.
     _codes: Vec<MockContract>,
     pub chorus: ContractAddress,
     pub currency: ContractAddress,

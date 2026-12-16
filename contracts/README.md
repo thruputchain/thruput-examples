@@ -36,7 +36,7 @@ These combine several concepts. Read a basic example first.
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
-| [Chorus](chorus/README.md) | A treasury that pays on a quorum of approvals, without revealing who approved |
+| [Chorus](chorus/README.md) | Linkable ring signatures: count each approval once without revealing who approved |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
 apps run on these contracts.

@@ -348,7 +348,7 @@ pub struct Chorus {
     treasury: Balance,
     motions: Map<MotionId, Value<Motion>>,
     // Each motion's approvals: a count every approval adds 1 to.
-    approvals: Map<MotionId, Balance>,
+    approval_counts: Map<MotionId, Balance>,
     // What each motion's escrow has left to tip with.
     escrows: Map<MotionId, Balance>,
     // The tags of every approval counted, of every motion. A tag is a point hashed from a
@@ -473,9 +473,11 @@ impl Chorus {
         let mut remaining_keys = keys.iter();
         for index in first_page..pages_after {
             let mut page = self.page_of(index);
-            let from = roll.size.max(index * PAGE_KEYS) % PAGE_KEYS;
-            let to = size.min((index + 1) * PAGE_KEYS) - index * PAGE_KEYS;
-            for (slot, key) in page.keys[from as usize..to as usize]
+            // The slots on this page the new keys fill: from the roll's old end, or the page's
+            // start, to the roll's new end, or the page's end.
+            let first_slot = roll.size.max(index * PAGE_KEYS) - index * PAGE_KEYS;
+            let end_slot = size.min((index + 1) * PAGE_KEYS) - index * PAGE_KEYS;
+            for (slot, key) in page.keys[first_slot as usize..end_slot as usize]
                 .iter_mut()
                 .zip(&mut remaining_keys)
             {
@@ -628,7 +630,7 @@ impl Chorus {
         // free, one lands.
         self.tags.at_mut(&approval.tag).set_exclusive(&true);
         // The count and the escrow only add and take away, so approvals merge.
-        self.approvals.at_mut(&id).lazy_increase(1);
+        self.approval_counts.at_mut(&id).lazy_increase(1);
         let sender = get_caller();
         let tip = motion.proposal.tip;
         if tip > 0 {
@@ -710,7 +712,7 @@ impl Chorus {
 
     /// How many approvals motion `id` has, as of this block's start.
     pub fn approvals(&self, id: MotionId) -> u32 {
-        self.approvals.at(&id).get() as u32
+        self.approval_counts.at(&id).get() as u32
     }
 
     /// What motion `id`'s escrow has left to tip with.
