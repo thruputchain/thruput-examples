@@ -70,7 +70,7 @@ pub struct ItemFee {
 impl ItemFee {
     /// What storing an item of `bytes` bytes costs. A counter, which holds [`COUNTER_BYTES`], costs
     /// `base`.
-    pub fn of(&self, bytes: u32) -> i128 {
+    pub fn cost(&self, bytes: u32) -> i128 {
         self.base + self.per_byte * i128::from(bytes)
     }
 }
@@ -475,9 +475,9 @@ impl Chorus {
             let mut page = self.page_of(index);
             // The slots on this page the new keys fill: from the roll's old end, or the page's
             // start, to the roll's new end, or the page's end.
-            let first_slot = roll.size.max(index * PAGE_KEYS) - index * PAGE_KEYS;
+            let start_slot = roll.size.max(index * PAGE_KEYS) - index * PAGE_KEYS;
             let end_slot = size.min((index + 1) * PAGE_KEYS) - index * PAGE_KEYS;
-            for (slot, key) in page.keys[first_slot as usize..end_slot as usize]
+            for (slot, key) in page.keys[start_slot as usize..end_slot as usize]
                 .iter_mut()
                 .zip(&mut remaining_keys)
             {
@@ -488,7 +488,7 @@ impl Chorus {
         let pages = pages_after - pages_before;
         Self::charge(
             &terms.organizer,
-            i128::from(pages) * terms.item_fee.of(PAGE_BYTES),
+            i128::from(pages) * terms.item_fee.cost(PAGE_BYTES),
         );
 
         self.size.set(i128::from(size));
@@ -563,14 +563,14 @@ impl Chorus {
         // Exclusive, so that of one proposal sent twice in one block, one lands.
         entry.set_exclusive(&motion);
 
-        let mut fee = terms.item_fee.of(MOTION_BYTES) + terms.item_fee.of(COUNTER_BYTES);
+        let mut fee = terms.item_fee.cost(MOTION_BYTES) + terms.item_fee.cost(COUNTER_BYTES);
         if escrow > 0 {
             terms
                 .currency
                 .client()
                 .transfer_from(&proposer, &get_current_address(), escrow);
             self.escrows.at_mut(&id).increase(escrow);
-            fee += terms.item_fee.of(COUNTER_BYTES);
+            fee += terms.item_fee.cost(COUNTER_BYTES);
         }
         Self::charge(&proposer, fee);
 
@@ -637,7 +637,7 @@ impl Chorus {
             self.escrows.at_mut(&id).decrease(tip);
             terms.currency.client().transfer(&sender, tip);
         }
-        Self::charge(&sender, terms.item_fee.of(TAG_BYTES));
+        Self::charge(&sender, terms.item_fee.cost(TAG_BYTES));
 
         log_event(&Approved {
             motion: id,

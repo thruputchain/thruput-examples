@@ -119,7 +119,7 @@ pub fn challenge(digest: &[u8; 32]) -> Scalar {
     c
 }
 
-/// Whether `c` is a challenge [`challenge`] could have made.
+/// Whether `c` has the shape [`challenge`] produces: its top four bits are clear.
 fn is_challenge(c: &Scalar) -> bool {
     c[31] & 0xf0 == 0
 }

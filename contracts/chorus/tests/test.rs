@@ -14,7 +14,7 @@ const TIP: i128 = 10;
 /// The group's order, ℓ, little-endian: a response this large is not a scalar the host call takes.
 const ORDER: [u8; 32] = [
     0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
 ];
 
 // `a + b`, as 256-bit little-endian numbers.
@@ -626,20 +626,26 @@ fn everyone_pays_for_what_they_store() {
         .collect();
     f.call("organizer", move |c| c.enroll(keys));
     f.next();
-    assert_eq!(organizer - f.native(&addr("organizer")), fee.of(PAGE_BYTES));
+    assert_eq!(
+        organizer - f.native(&addr("organizer")),
+        fee.cost(PAGE_BYTES)
+    );
     assert!(f.native(&f.chorus) >= float);
 
     let proposer = f.native(&addr("proposer"));
     let id = f.propose(f.proposal(AMOUNT, TIP));
     assert_eq!(
         proposer - f.native(&addr("proposer")),
-        fee.of(MOTION_BYTES) + 2 * fee.of(COUNTER_BYTES)
+        fee.cost(MOTION_BYTES) + 2 * fee.cost(COUNTER_BYTES)
     );
     assert!(f.native(&f.chorus) >= float);
 
     let relayer = f.native(&addr("relayer"));
     f.approve_all(id, [5, 6]);
-    assert_eq!(relayer - f.native(&addr("relayer")), 2 * fee.of(TAG_BYTES));
+    assert_eq!(
+        relayer - f.native(&addr("relayer")),
+        2 * fee.cost(TAG_BYTES)
+    );
     assert!(f.native(&f.chorus) >= float);
 
     f.call("anyone", move |c| c.execute(id));
