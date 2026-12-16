@@ -44,7 +44,7 @@ first. [Voting](../voting/README.md) shows a poll whose voters are public.
 | --- | --- |
 | [`src/ring.rs`](src/ring.rs) | The ring signature: how a member signs, how the chain checks it, and what a challenge is bound to. |
 | [`src/implementation.rs`](src/implementation.rs) | The contract: the roll, the treasury, motions, approvals, tips, and fees. |
-| [`tests/common/mod.rs`](tests/common/mod.rs) | A signer written apart from the contract, on `curve25519-dalek`, as a wallet would sign, and a chorus to sign for. |
+| [`tests/common/mod.rs`](tests/common/mod.rs) | A signer written apart from the contract, on `curve25519-dalek`, as a wallet would sign, and a chorus to sign for. Its members' keys are hashed from their names, for the tests only. |
 | [`tests/test.rs`](tests/test.rs) | Native tests: approving and paying, one approval a member, forgeries, the roll, tips, and fees. |
 | [`tests/test_rv32.rs`](tests/test_rv32.rs) | Gas for a full roll, in the RV32 guest. |
 

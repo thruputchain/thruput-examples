@@ -36,7 +36,7 @@ pub fn start() -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
 }
 
-/// A scalar hashed from `seed`, as a wallet would draw one at random.
+/// A scalar hashed from `seed`.
 pub fn scalar(seed: &[u8]) -> Scalar {
     Scalar::from_bytes_mod_order_wide(&Sha512::digest(seed).into())
 }
@@ -50,6 +50,9 @@ fn point(bytes: &Point) -> RistrettoPoint {
 }
 
 /// A member's secret key, and the public key the organizer enrolls.
+///
+/// Test-only: the secret key is hashed from the member's name, so anyone can work it out. A wallet
+/// draws it at random, and keeps it.
 #[derive(Clone)]
 pub struct Member {
     pub secret: Scalar,
@@ -73,6 +76,9 @@ pub fn members(n: usize) -> Vec<Member> {
     names("member", n).iter().map(|n| Member::new(n)).collect()
 }
 
+/// What the signer's secret scalars are hashed under, before the secret key.
+const NONCE_DOMAIN: &[u8] = b"thruput-examples/chorus/nonce";
+
 /// What an approval's ring is hashed under: everything `ring::prefix_preimage` binds it to.
 #[derive(Clone, Copy)]
 pub struct Context {
@@ -82,7 +88,12 @@ pub struct Context {
 }
 
 /// Sign an approval of `context.motion`, as the member at `index` of `keys`, with `secret`.
-/// `nonce` seeds the random scalars, as a wallet's randomness would.
+///
+/// The scalars a signature draws, `a` and every `s[i]` but the signer's, must stay secret: anyone
+/// who learned `a` could solve `s[p] = a - c[p]·x` for the key. So each is hashed from the secret
+/// key, everything the approval is bound to, and `fresh`, randomness the wallet adds: Ed25519's way
+/// of drawing a nonce, hedged. They stay secret however predictable `fresh` is, and the tests fix
+/// it, to sign the same approval twice or two different ones.
 ///
 /// Written from the description in `ring`'s docs, on `curve25519-dalek`, and not from the
 /// contract's code: every approval in these tests is a check that the two agree.
@@ -92,7 +103,7 @@ pub fn sign(
     keys: &[Point],
     index: usize,
     secret: &Scalar,
-    nonce: &[u8],
+    fresh: &[u8],
 ) -> Approval {
     let n = keys.len();
     let g = RISTRETTO_BASEPOINT_POINT;
@@ -115,15 +126,28 @@ pub fn sign(
         ));
         Scalar::from_canonical_bytes(ring::challenge(&digest.into())).unwrap()
     };
-    let random = |i: usize| scalar(&[nonce, b"/", &i.to_be_bytes()].concat());
+    let ring_bytes = keys.concat();
+    let draw = |i: usize| {
+        scalar(
+            &[
+                NONCE_DOMAIN,
+                secret.as_bytes(),
+                &*prefix,
+                &ring_bytes,
+                fresh,
+                &i.to_be_bytes(),
+            ]
+            .concat(),
+        )
+    };
 
     let mut c = vec![Scalar::ZERO; n];
     let mut s = vec![Scalar::ZERO; n];
-    let a = random(n);
+    let a = draw(n);
     c[(index + 1) % n] = step(a * g, a * h);
     let mut i = (index + 1) % n;
     while i != index {
-        s[i] = random(i);
+        s[i] = draw(i);
         c[(i + 1) % n] = step(s[i] * g + c[i] * ring[i], s[i] * h + c[i] * tag);
         i = (i + 1) % n;
     }

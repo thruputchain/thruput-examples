@@ -147,7 +147,7 @@ fn a_member_approves_a_motion_once() {
         &f.ring(id),
         2,
         &f.members[2].secret,
-        b"another nonce",
+        b"fresh randomness",
     );
     assert_ne!(first.responses, again.responses);
     assert_eq!(first.tag, again.tag);
