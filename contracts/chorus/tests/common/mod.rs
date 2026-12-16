@@ -217,7 +217,7 @@ impl Fixture {
         };
         let organizer = addr("organizer");
         let funder = addr("funder");
-        let people: Vec<_> = ["proposer", "relayer"]
+        let accounts: Vec<_> = ["proposer", "relayer"]
             .iter()
             .chain(people)
             .map(|p| addr(p))
@@ -229,7 +229,7 @@ impl Fixture {
             },
             Storage::Priced => {
                 // The native token pays for its own balance and allowance rows, like any token.
-                for who in people
+                for who in accounts
                     .iter()
                     .chain([&organizer, &funder, &ADDRESS_NATIVE_TOKEN])
                 {
@@ -268,7 +268,7 @@ impl Fixture {
         // The currency, a block before the chorus starts.
         env.advance_block_at(start() - TimeSpan::from_secs(1));
         let mut currency = ContractAddress::default();
-        let holders: Vec<_> = people.iter().chain([&funder]).copied().collect();
+        let holders: Vec<_> = accounts.iter().chain([&funder]).copied().collect();
         env.transact(|tx| {
             tx.call(&organizer).run(AssertUnwindSafe(|| {
                 currency = deploy_contract(&sha256_static!("currency"), &token_hash);
@@ -311,7 +311,7 @@ impl Fixture {
         env.advance_block();
 
         // Everyone lets the chorus take currency, and native tokens for item fees.
-        for who in people.iter().chain([&funder]) {
+        for who in accounts.iter().chain([&funder]) {
             let who = *who;
             env.transact(|tx| {
                 tx.call(&who).run(move || {

@@ -38,6 +38,10 @@ pub const MOTION_BYTES: u32 = 177;
 /// The bytes a tag's record holds: a flag.
 pub const TAG_BYTES: u32 = 1;
 
+/// The bytes a counter holds: none. An integer item, such as a motion's count of approvals or its
+/// escrow, costs only the base price.
+pub const COUNTER_BYTES: u32 = 0;
+
 /// What a motion's id is bound to, before its fields.
 pub const MOTION_DOMAIN: &[u8] = b"thruput-examples/chorus/motion";
 
@@ -64,7 +68,8 @@ pub struct ItemFee {
 }
 
 impl ItemFee {
-    /// What storing an item of `bytes` bytes costs. A counter, which holds no bytes, costs `base`.
+    /// What storing an item of `bytes` bytes costs. A counter, which holds [`COUNTER_BYTES`], costs
+    /// `base`.
     pub fn of(&self, bytes: u32) -> i128 {
         self.base + self.per_byte * i128::from(bytes)
     }
@@ -556,14 +561,14 @@ impl Chorus {
         // Exclusive, so that of one proposal sent twice in one block, one lands.
         entry.set_exclusive(&motion);
 
-        let mut fee = terms.item_fee.of(MOTION_BYTES) + terms.item_fee.of(0);
+        let mut fee = terms.item_fee.of(MOTION_BYTES) + terms.item_fee.of(COUNTER_BYTES);
         if escrow > 0 {
             terms
                 .currency
                 .client()
                 .transfer_from(&proposer, &get_current_address(), escrow);
             self.escrows.at_mut(&id).increase(escrow);
-            fee += terms.item_fee.of(0);
+            fee += terms.item_fee.of(COUNTER_BYTES);
         }
         Self::charge(&proposer, fee);
 
@@ -688,7 +693,7 @@ impl Chorus {
 
     pub fn roll(&self) -> Roll {
         Roll {
-            size: self.size.try_get().unwrap_or(0) as u32,
+            size: self.size.try_get().none_if_missing().unwrap_or(0) as u32,
             sealed: self.sealed.try_get().none_if_missing().unwrap_or(false),
         }
     }

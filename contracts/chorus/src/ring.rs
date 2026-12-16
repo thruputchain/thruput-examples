@@ -94,10 +94,17 @@ pub fn prefix_preimage(
     bytes
 }
 
+/// The bytes of [`step_preimage`]: the prefix's hash and two points.
+pub const STEP_PREIMAGE_BYTES: usize = 3 * 32;
+
 /// The bytes one step of the ring hashes: the prefix's hash, then the step's two points, `s·G +
 /// c·P` on the left and `s·H + c·T` on the right.
-pub fn step_preimage(prefix: &SHA256Hash, left: &Point, right: &Point) -> [u8; 96] {
-    let mut bytes = [0u8; 96];
+pub fn step_preimage(
+    prefix: &SHA256Hash,
+    left: &Point,
+    right: &Point,
+) -> [u8; STEP_PREIMAGE_BYTES] {
+    let mut bytes = [0u8; STEP_PREIMAGE_BYTES];
     bytes[..32].copy_from_slice(&**prefix);
     bytes[32..64].copy_from_slice(left);
     bytes[64..].copy_from_slice(right);

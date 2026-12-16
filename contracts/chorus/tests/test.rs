@@ -583,7 +583,7 @@ fn a_motion_may_tip_nothing() {
 fn the_items_fit_their_sizes() {
     let motion = Motion {
         proposal: Proposal {
-            to: addr("payee"),
+            to: addr(PAYEE),
             amount: i128::MAX,
             tip: i128::MAX,
             closes: TimePoint::new(u64::MAX),
@@ -633,7 +633,7 @@ fn everyone_pays_for_what_they_store() {
     let id = f.propose(f.proposal(AMOUNT, TIP));
     assert_eq!(
         proposer - f.native(&addr("proposer")),
-        fee.of(MOTION_BYTES) + 2 * fee.of(0)
+        fee.of(MOTION_BYTES) + 2 * fee.of(COUNTER_BYTES)
     );
     assert!(f.native(&f.chorus) >= float);
 
