@@ -191,7 +191,7 @@ pub enum ChorusError {
     /// The motion has closed: it takes no more approvals.
     Closed = 12,
     /// The motion has paid already.
-    Paid = 13,
+    AlreadyPaid = 13,
     /// The approval does not have one response for each key in the motion's ring.
     WrongRing = 14,
     /// The approval's member has approved this motion already: its tag is taken.
@@ -593,7 +593,7 @@ impl Chorus {
             get_block_timepoint() < motion.proposal.closes,
             ChorusError::Closed,
         );
-        ensure(!motion.paid, ChorusError::Paid);
+        ensure(!motion.paid, ChorusError::AlreadyPaid);
         ensure(
             approval.responses.len() == motion.ring as usize,
             ChorusError::WrongRing,
@@ -647,7 +647,7 @@ impl Chorus {
     pub fn execute(&mut self, id: MotionId) {
         let terms = self.load_terms();
         let mut motion = self.motion_of(&id);
-        ensure(!motion.paid, ChorusError::Paid);
+        ensure(!motion.paid, ChorusError::AlreadyPaid);
         ensure(self.approvals(id) >= terms.quorum, ChorusError::NoQuorum);
         let amount = motion.proposal.amount;
         ensure(self.treasury.get() >= amount, ChorusError::TreasuryShort);

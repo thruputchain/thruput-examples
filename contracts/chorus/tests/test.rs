@@ -425,7 +425,7 @@ fn approvals_stop_when_a_motion_closes_or_pays() {
     f.call("anyone", move |c| c.execute(id));
     f.next();
     let after = f.sign(id, 1);
-    f.refused("relayer", ChorusError::Paid, move |c| {
+    f.refused("relayer", ChorusError::AlreadyPaid, move |c| {
         c.try_approve(id, after).unwrap_err()
     });
 }
@@ -458,7 +458,7 @@ fn a_motion_pays_once() {
     ]);
     assert_eq!(admitted(&results), 1);
     f.next();
-    f.refused("anyone", ChorusError::Paid, move |c| {
+    f.refused("anyone", ChorusError::AlreadyPaid, move |c| {
         c.try_execute(id).unwrap_err()
     });
     assert_eq!(f.balance(PAYEE), AMOUNT);

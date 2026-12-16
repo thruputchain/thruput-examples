@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
 
 // The guest's stack: 30 KiB of its 64, by default.
-const STACK: u32 = 30 * 1024;
+const STACK_LIMIT: u32 = 30 * 1024;
 
 // What a call cost, in gas, and the deepest stack it reached, in bytes.
 #[derive(Debug)]
@@ -23,8 +23,8 @@ struct Cost {
     stack: u32,
 }
 
-// Run `f` against the chorus as `caller` in a transaction of its own, require it to succeed, and
-// return what it returned and what the call cost.
+// Run `call` against the chorus as `caller` in a transaction of its own, require it to succeed,
+// and return what it returned and what the call cost.
 fn measure<T: Send + 'static>(
     f: &Fixture,
     caller: &str,
@@ -64,7 +64,7 @@ fn what_enrolling_a_full_roll_costs() {
     let (size, cost) = measure(&f, "organizer", move |c| c.enroll(keys));
     println!("enroll {MAX_MEMBERS} keys: {cost:?}");
     assert_eq!(size, MAX_MEMBERS);
-    assert!(cost.stack < STACK);
+    assert!(cost.stack < STACK_LIMIT);
     assert!(cost.gas * 3 / 2 < ENROLL_GAS);
 }
 
@@ -86,7 +86,7 @@ fn what_approving_with_a_full_ring_costs() {
         let (tip, cost) = measure(&f, "relayer", move |c| c.approve(id, approval));
         println!("approve, ring of {MAX_MEMBERS}, member {index}: {cost:?}");
         assert_eq!(tip, 10);
-        assert!(cost.stack < STACK);
+        assert!(cost.stack < STACK_LIMIT);
         costs.push(cost.gas);
     }
     assert_eq!(costs[0], costs[1]);

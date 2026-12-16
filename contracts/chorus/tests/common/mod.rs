@@ -121,11 +121,11 @@ pub fn sign(
         n as u32,
         &tag_bytes,
     ));
-    let step = |l: RistrettoPoint, r: RistrettoPoint| {
+    let step = |left: RistrettoPoint, right: RistrettoPoint| {
         let digest = Sha256::digest(ring::step_preimage(
             &prefix,
-            &l.compress().to_bytes(),
-            &r.compress().to_bytes(),
+            &left.compress().to_bytes(),
+            &right.compress().to_bytes(),
         ));
         Scalar::from_canonical_bytes(ring::challenge(&digest.into())).unwrap()
     };
@@ -267,7 +267,7 @@ impl Fixture {
 
         // The currency, a block before the chorus starts.
         env.advance_block_at(start() - TimeSpan::from_secs(1));
-        let mut currency = organizer;
+        let mut currency = ContractAddress::default();
         let holders: Vec<_> = people.iter().chain([&funder]).copied().collect();
         env.transact(|tx| {
             tx.call(&organizer).run(AssertUnwindSafe(|| {
@@ -293,7 +293,7 @@ impl Fixture {
         // Deploy and start the chorus in one transaction, so nobody can start it first.
         env.advance_block_at(start());
         env.set_block_time_step(Some(TimeSpan::from_secs(1)));
-        let mut chorus = organizer;
+        let mut chorus = ContractAddress::default();
         let mut network = SHA256Hash::default();
         env.transact(|tx| {
             tx.call(&organizer).run(AssertUnwindSafe(|| {
