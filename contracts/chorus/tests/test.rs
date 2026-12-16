@@ -366,9 +366,9 @@ fn the_roll_fills_page_by_page() {
     assert_eq!(f.roll().size, 33);
     let second: Page = f.call("viewer", |c| c.page(1)).assert_return_as();
     assert_eq!(second.keys[0], f.members[32].key);
-    assert!(second.keys[1..].iter().all(|key| *key == [0; 32]));
+    assert!(second.keys[1..].iter().all(|key| *key == EMPTY_KEY));
     let empty: Page = f.call("viewer", |c| c.page(2)).assert_return_as();
-    assert!(empty.keys.iter().all(|key| *key == [0; 32]));
+    assert!(empty.keys.iter().all(|key| *key == EMPTY_KEY));
 }
 
 /////////////////////// Motions /////////////////////////////////////////////////////////////////

@@ -16,6 +16,9 @@ pub const MAX_MEMBERS: u32 = 256;
 /// so a ring of 256 is read in 8 reads instead of 256.
 pub const PAGE_KEYS: u32 = 32;
 
+/// What a page holds past the roll's size: no key, since no key is all zeros.
+pub const EMPTY_KEY: Point = [0; 32];
+
 /// The bytes a page of the roll holds.
 pub const PAGE_BYTES: u32 = size_of::<Point>() as u32 * PAGE_KEYS;
 
@@ -97,7 +100,7 @@ pub struct Roll {
 }
 
 /// [`PAGE_KEYS`] members' keys, in the order they were enrolled. The keys past the roll's size,
-/// on its last page, are all zeros.
+/// on its last page, are [`EMPTY_KEY`].
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -349,14 +352,14 @@ pub struct Chorus {
 }
 
 impl Chorus {
-    fn load(&self) -> Terms {
+    fn load_terms(&self) -> Terms {
         self.terms
             .try_get()
             .none_if_missing()
             .or_throw(ChorusError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn terms_are_valid(terms: &Terms) -> bool {
         let currency = terms.currency;
         let fee = terms.item_fee;
         terms.organizer != ContractAddress::default()
@@ -389,7 +392,7 @@ impl Chorus {
             .try_get()
             .none_if_missing()
             .unwrap_or(Page {
-                keys: [[0; 32]; PAGE_KEYS as usize],
+                keys: [EMPTY_KEY; PAGE_KEYS as usize],
             })
     }
 
@@ -429,7 +432,7 @@ impl Chorus {
             self.terms.try_get().none_if_missing().is_none(),
             ChorusError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), ChorusError::InvalidTerms);
+        ensure(Self::terms_are_valid(&terms), ChorusError::InvalidTerms);
         self.terms.set_exclusive(&terms);
         self.size.set(0);
         self.sealed.set(&false);
@@ -442,7 +445,7 @@ impl Chorus {
     /// The organizer pays the item fee for each page the keys start. Give it [`ENROLL_GAS`] for a
     /// full roll.
     pub fn enroll(&mut self, keys: Vec<Point>) -> u32 {
-        let terms = self.load();
+        let terms = self.load_terms();
         ensure(get_caller() == terms.organizer, ChorusError::NotOrganizer);
         let roll = self.roll();
         ensure(!roll.sealed, ChorusError::Sealed);
@@ -459,9 +462,11 @@ impl Chorus {
         }
 
         // Fill the last page, then start new ones, writing each page once.
+        let first_page = roll.size / PAGE_KEYS;
         let pages_before = roll.size.div_ceil(PAGE_KEYS);
+        let pages_after = size.div_ceil(PAGE_KEYS);
         let mut next_key = keys.iter();
-        for index in roll.size / PAGE_KEYS..size.div_ceil(PAGE_KEYS) {
+        for index in first_page..pages_after {
             let mut page = self.page_of(index);
             let from = roll.size.max(index * PAGE_KEYS) % PAGE_KEYS;
             let to = size.min((index + 1) * PAGE_KEYS) - index * PAGE_KEYS;
@@ -473,7 +478,7 @@ impl Chorus {
             }
             self.pages.at_mut(&index).set(&page);
         }
-        let pages = size.div_ceil(PAGE_KEYS) - pages_before;
+        let pages = pages_after - pages_before;
         Self::charge(
             &terms.organizer,
             i128::from(pages) * terms.item_fee.of(PAGE_BYTES),
@@ -491,7 +496,7 @@ impl Chorus {
     /// ring larger than this one either: members can check every key on it once, and trust it from
     /// then on.
     pub fn seal(&mut self) {
-        let terms = self.load();
+        let terms = self.load_terms();
         ensure(get_caller() == terms.organizer, ChorusError::NotOrganizer);
         self.sealed.set(&true);
         log_event(&RollSealed {
@@ -501,7 +506,7 @@ impl Chorus {
 
     /// Add `amount` of the currency, on an allowance, to the treasury.
     pub fn fund(&mut self, amount: i128) {
-        let terms = self.load();
+        let terms = self.load_terms();
         ensure(amount > 0, ChorusError::InvalidAmount);
         let funder = get_caller();
         terms
@@ -521,7 +526,7 @@ impl Chorus {
     /// rest back. The proposer pays the item fees for the motion, its count of approvals, and its
     /// escrow.
     pub fn propose(&mut self, proposal: Proposal) -> MotionId {
-        let terms = self.load();
+        let terms = self.load_terms();
         ensure(
             proposal.amount > 0 && proposal.tip >= 0 && proposal.closes > get_block_timepoint(),
             ChorusError::InvalidProposal,
@@ -582,7 +587,7 @@ impl Chorus {
     /// not paid, and its tag must not have been counted. The sender pays the item fee for the
     /// tag. Give it [`APPROVE_GAS`] for a ring of [`MAX_MEMBERS`].
     pub fn approve(&mut self, id: MotionId, approval: Approval) -> i128 {
-        let terms = self.load();
+        let terms = self.load_terms();
         let motion = self.motion_of(&id);
         ensure(
             get_block_timepoint() < motion.proposal.closes,
@@ -640,7 +645,7 @@ impl Chorus {
     /// The approvals are counted as of this block's start: an approval counts from the block
     /// after it lands.
     pub fn execute(&mut self, id: MotionId) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let mut motion = self.motion_of(&id);
         ensure(!motion.paid, ChorusError::Paid);
         ensure(self.approvals(id) >= terms.quorum, ChorusError::NoQuorum);
@@ -663,7 +668,7 @@ impl Chorus {
     /// Give motion `id`'s proposer back what its escrow has left, once it takes no more
     /// approvals: it has closed, or it has paid. Anyone may. Returns the amount.
     pub fn release(&mut self, id: MotionId) -> i128 {
-        let terms = self.load();
+        let terms = self.load_terms();
         let motion = self.motion_of(&id);
         ensure(
             motion.paid || get_block_timepoint() >= motion.proposal.closes,
@@ -678,7 +683,7 @@ impl Chorus {
     }
 
     pub fn terms(&self) -> Terms {
-        self.load()
+        self.load_terms()
     }
 
     pub fn roll(&self) -> Roll {

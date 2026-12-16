@@ -78,22 +78,29 @@ pub fn prefix_preimage(
     tag: &Point,
 ) -> [u8; PREFIX_PREIMAGE_BYTES] {
     let mut bytes = [0u8; PREFIX_PREIMAGE_BYTES];
-    let (domain, rest) = bytes.split_at_mut(DOMAIN.len());
-    domain.copy_from_slice(DOMAIN);
-    rest[..32].copy_from_slice(&**network);
-    rest[32..64].copy_from_slice(chorus.as_ref());
-    rest[64..96].copy_from_slice(&**motion);
-    rest[96..100].copy_from_slice(&ring.to_be_bytes());
-    rest[100..].copy_from_slice(tag);
+    let fields: [&[u8]; 6] = [
+        DOMAIN,
+        &**network,
+        chorus.as_ref(),
+        &**motion,
+        &ring.to_be_bytes(),
+        tag,
+    ];
+    let mut at = 0;
+    for field in fields {
+        bytes[at..at + field.len()].copy_from_slice(field);
+        at += field.len();
+    }
     bytes
 }
 
-/// The bytes one step of the ring hashes: the prefix's hash, then the step's two points.
-pub fn step_preimage(prefix: &SHA256Hash, l: &Point, r: &Point) -> [u8; 96] {
+/// The bytes one step of the ring hashes: the prefix's hash, then the step's two points, `s·G +
+/// c·P` on the left and `s·H + c·T` on the right.
+pub fn step_preimage(prefix: &SHA256Hash, left: &Point, right: &Point) -> [u8; 96] {
     let mut bytes = [0u8; 96];
     bytes[..32].copy_from_slice(&**prefix);
-    bytes[32..64].copy_from_slice(l);
-    bytes[64..].copy_from_slice(r);
+    bytes[32..64].copy_from_slice(left);
+    bytes[64..].copy_from_slice(right);
     bytes
 }
 
@@ -150,29 +157,30 @@ pub fn hash_to_point(seed: &SHA256Hash) -> Option<Point> {
     None
 }
 
-/// Whether `responses` and `first` close the ring of `members` with tag `tag` on base `base`,
-/// under the prefix whose hash is `prefix`: see the [module docs](self).
+/// Whether `responses` and `first_challenge` close the ring of `members` with tag `tag` on base
+/// `base`, under the prefix whose hash is `prefix`: see the [module docs](self).
 ///
 /// `members` must yield exactly one key per response; the caller checks the counts.
 pub fn verify(
     prefix: &SHA256Hash,
     base: &Point,
     tag: &Point,
-    first: &Scalar,
+    first_challenge: &Scalar,
     responses: &[Scalar],
     members: impl Iterator<Item = Point>,
 ) -> bool {
-    if *tag == IDENTITY || !is_challenge(first) {
+    if *tag == IDENTITY || !is_challenge(first_challenge) {
         return false;
     }
-    let mut c = *first;
+    let mut c = *first_challenge;
     for (key, s) in members.zip(responses) {
         // The host call refuses a response that is not a scalar, and a tag that is not a point.
-        let (Some(l), Some(r)) = (combine(s, &BASEPOINT, &c, &key), combine(s, base, &c, tag))
+        let (Some(left), Some(right)) =
+            (combine(s, &BASEPOINT, &c, &key), combine(s, base, &c, tag))
         else {
             return false;
         };
-        c = challenge(&sha256(&step_preimage(prefix, &l, &r)));
+        c = challenge(&sha256(&step_preimage(prefix, &left, &right)));
     }
-    c == *first
+    c == *first_challenge
 }

@@ -299,7 +299,7 @@ impl Fixture {
             tx.call(&organizer).run(AssertUnwindSafe(|| {
                 chorus = deploy_contract(&sha256_static!("chorus"), &code_hash);
                 if storage == Storage::Priced {
-                    // For the chorus's own three items, with room to spare, and its code.
+                    // For the chorus's own four items, with room to spare, and its code.
                     native.transfer(&chorus, NATIVE / 100 + code_cost);
                     native.adjust_allowance(&chorus, NATIVE / 2);
                 }
