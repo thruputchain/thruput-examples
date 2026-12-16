@@ -147,7 +147,7 @@ priced and a roll of 256:
 Nearly all of an approval is its 512 host calls, about 56,000 gas each.
 `APPROVE_GAS` is 60M, about twice an approval. A forgery costs its sender
 nearly as much as an approval, since the ring fails to close only at the end.
-The contract's RV32 code is 41 KB, of the chain's 64 KiB.
+The contract's RV32 code is 41 KiB, of the chain's 64 KiB.
 
 What the design does not protect against:
 

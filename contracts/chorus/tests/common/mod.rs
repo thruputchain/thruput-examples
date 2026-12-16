@@ -73,7 +73,10 @@ impl Member {
 }
 
 pub fn members(n: usize) -> Vec<Member> {
-    names("member", n).iter().map(|n| Member::new(n)).collect()
+    names("member", n)
+        .iter()
+        .map(|name| Member::new(name))
+        .collect()
 }
 
 /// What the signer's secret scalars are hashed under, before the secret key.

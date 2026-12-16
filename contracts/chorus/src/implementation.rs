@@ -35,6 +35,12 @@ pub const MOTION_BYTES: u32 = 177;
 /// The bytes a tag's record holds: a flag.
 pub const TAG_BYTES: u32 = 1;
 
+/// What a motion's id is bound to, before its fields.
+pub const MOTION_DOMAIN: &[u8] = b"thruput-examples/chorus/motion";
+
+/// What a motion's base point is hashed from, before its id.
+pub const BASE_DOMAIN: &[u8] = b"thruput-examples/chorus/base";
+
 /// A motion's id: see [`motion_preimage`].
 pub type MotionId = SHA256Hash;
 
@@ -286,12 +292,6 @@ pub fn motion_preimage(
     }
     bytes
 }
-
-/// What a motion's id is bound to, before its fields.
-pub const MOTION_DOMAIN: &[u8] = b"thruput-examples/chorus/motion";
-
-/// What a motion's base point is hashed from, before its id.
-pub const BASE_DOMAIN: &[u8] = b"thruput-examples/chorus/base";
 
 /// A motion's id: the SHA-256 of [`motion_preimage`].
 pub fn motion_id(

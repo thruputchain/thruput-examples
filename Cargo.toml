@@ -81,6 +81,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 serde_json = "1"
 hex = "0.4"
 ed25519-dalek = "3"
+curve25519-dalek = "=5.1.0"
 
 [profile.release]
 trim-paths = "all" # unstable
@@ -99,7 +100,7 @@ opt-level = "z"
 [profile.release.package.canary]
 opt-level = "s"
 
-# The Chorus example is 55 KB at opt-level 3, near the 64 KiB cap, and 41 KB optimized for size.
+# The Chorus example is 54 KiB at opt-level 3, near the 64 KiB cap, and 41 KiB optimized for size.
 # Its gas is nearly all host calls, which the optimization level does not change.
 [profile.release.package.chorus]
 opt-level = "s"

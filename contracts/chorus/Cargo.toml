@@ -29,6 +29,6 @@ thruput-erc20-if.workspace = true
 [dev-dependencies]
 chorus = { path = ".", features = ["dev"] }
 erc20 = { path = "../erc20", features = ["dev"] }
-curve25519-dalek = "=5.1.0"
+curve25519-dalek.workspace = true
 sha2.workspace = true
 xdrs.workspace = true
