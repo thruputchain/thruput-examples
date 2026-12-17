@@ -134,15 +134,15 @@ impl Fixture {
 fn what_a_design_costs() {
     let f = Fixture::new();
     let (bracket, started) = f.contest(&sha256_static!("bracket"), bracket());
-    println!("start a contest: {started:?}");
+    println!("start a contest: {started}");
     let (volume, small) = f.design(bracket, two_bars());
-    println!("submit two bars: {small:?}");
+    println!("submit two bars: {small}");
     assert_eq!(volume, Ratio { num: 15, den: 1 });
 
     // The most joints and bars there can be.
     let (row, _) = f.contest(&sha256_static!("row"), long_row());
     let (volume, largest) = f.design(row, long_tie());
-    println!("submit {} bars: {largest:?}", long_tie().bars.len());
+    println!("submit {} bars: {largest}", long_tie().bars.len());
     assert_eq!(volume, Ratio { num: 255, den: 1 });
 
     println!("costliest: {largest}, SUBMIT_DESIGN_GAS: {SUBMIT_DESIGN_GAS}");
@@ -158,10 +158,10 @@ fn what_a_bound_costs() {
     let site = big_bracket();
     let (truss, _) = f.contest(&sha256_static!("big"), site.clone());
     let (volume, designed) = f.design(truss, big_two_bars());
-    println!("submit two bars on 32 by 32: {designed:?}");
+    println!("submit two bars on 32 by 32: {designed}");
     let (bound, proved) = f.bound(truss, shear(&site));
     println!(
-        "submit the shear on 32 by 32, {} pairs: {proved:?}",
+        "submit the shear on 32 by 32, {} pairs: {proved}",
         1024 * 1023 / 2
     );
     assert_eq!(volume, Ratio { num: 900, den: 1 });

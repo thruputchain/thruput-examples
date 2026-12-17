@@ -29,7 +29,7 @@
 //! compression, and bars sized to their forces. A long bar in compression would buckle first, and
 //! a real truss must carry more than one load. The README says more.
 
-use crate::site::{Node, Site};
+use crate::site::{MAX_NODES, Node, Site};
 use crate::{Ratio, TrussError};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -108,9 +108,9 @@ impl Design {
         // bar's pull.
         let scale = self.scale as i64;
         let mut net = vec![(0i64, 0i64); self.joints.len()];
-        for (joint, net) in self.joints.iter().zip(net.iter_mut()) {
+        for (joint, force) in self.joints.iter().zip(net.iter_mut()) {
             if let Some(load) = site.load_at(joint) {
-                *net = (scale * i64::from(load.fx), scale * i64::from(load.fy));
+                *force = (scale * i64::from(load.fx), scale * i64::from(load.fy));
             }
         }
 
@@ -120,7 +120,7 @@ impl Design {
             if from == to || from >= self.joints.len() || to >= self.joints.len() {
                 return Err(TrussError::BarEnds);
             }
-            if bar.density.unsigned_abs() > MAX_DENSITY.unsigned_abs() {
+            if bar.density.unsigned_abs() > MAX_DENSITY as u64 {
                 return Err(TrussError::Density);
             }
             let (a, b) = (self.joints[from], self.joints[to]);
@@ -137,8 +137,8 @@ impl Design {
             volume += u128::from(bar.density.unsigned_abs()) * (dx * dx + dy * dy) as u128;
         }
 
-        for (joint, net) in self.joints.iter().zip(&net) {
-            if *net != (0, 0) && !site.is_support(joint) {
+        for (joint, force) in self.joints.iter().zip(&net) {
+            if *force != (0, 0) && !site.is_support(joint) {
                 return Err(TrussError::Unbalanced);
             }
         }
@@ -152,7 +152,7 @@ impl Design {
 
 /// A set of the grid's nodes, by their [`Site::index`]: one bit for each.
 #[derive(Default)]
-struct Nodes([u32; crate::site::MAX_NODES as usize / 32]);
+struct Nodes([u32; MAX_NODES as usize / 32]);
 
 impl Nodes {
     /// Add `index`, returning whether it was new.

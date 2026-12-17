@@ -91,8 +91,8 @@ impl Site {
             }
             let repeated = loads[..i].iter().any(|other| other.node == load.node);
             let zero = load.fx == 0 && load.fy == 0;
-            let large = load.fx.unsigned_abs() > MAX_FORCE.unsigned_abs()
-                || load.fy.unsigned_abs() > MAX_FORCE.unsigned_abs();
+            let large = load.fx.unsigned_abs() > MAX_FORCE as u32
+                || load.fy.unsigned_abs() > MAX_FORCE as u32;
             if repeated || zero || large || self.is_support(&load.node) {
                 return Err(TrussError::Loads);
             }

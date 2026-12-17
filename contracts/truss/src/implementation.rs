@@ -188,6 +188,9 @@ pub fn field_digest(field: &Field) -> SHA256Hash {
 
 /// SHA-256 through a buffer, so that hashing a large entry takes a few dozen host calls rather
 /// than one for every number.
+///
+/// `Hasher::update` takes `&I` for a sized `I: AsRef<[u8]>`, so a byte slice goes to it as
+/// `&&[u8]`.
 struct Digest {
     hasher: Hasher,
     buf: [u8; 256],
@@ -249,7 +252,7 @@ pub struct Truss {
     bound: Value<Record>,
     // The block each commitment was first made in: its height, as 8 big-endian bytes. A fixed
     // size, so that the item fee covers it.
-    commitments: Map<SHA256Hash, Value<[u8; 8]>>,
+    commitments: Map<SHA256Hash, Value<[u8; COMMITMENT_BYTES as usize]>>,
     settlement: Value<Settlement>,
 }
 
