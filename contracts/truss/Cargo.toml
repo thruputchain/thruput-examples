@@ -1,0 +1,33 @@
+[package]
+name = "truss"
+version = "0.1.0"
+description = "A contest for the lightest truss, where the chain checks designs and the proofs that nothing lighter exists"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "truss"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+# `alloc`: designs and fields arrive as vectors, up to 512 bars and 1,024 nodes.
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+
+[dev-dependencies]
+truss = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
+sha2.workspace = true
