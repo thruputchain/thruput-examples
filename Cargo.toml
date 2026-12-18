@@ -81,6 +81,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 serde_json = "1"
 hex = "0.4"
 ed25519-dalek = "3"
+curve25519-dalek = { version = "=5.1.0", default-features = false }
+getrandom = "0.4"
 
 [profile.release]
 trim-paths = "all" # unstable
@@ -104,5 +106,7 @@ opt-level = "s"
 [profile.release.package.secret-santa]
 opt-level = "z"
 
+# The masks' reductions and the power sums are `dcnet`'s code, compiled into the contract, so it is
+# optimized for size too: at opt-level 3 it alone puts the contract back over the cap.
 [profile.release.package.dcnet]
 opt-level = "z"

@@ -102,11 +102,12 @@ failed it:
   and did not mix are ejected, and lose their bonds.
 - **A member jams.** The sums then solve to nothing, and nobody can decode
   them. (About one time in `n!` they solve to made-up pseudonyms, and nobody
-  accepts those: see the next case.) When the decoding window closes, each member must `reveal` their
-  exchange secret, pseudonym and salt. The contract checks each member's post
-  against them, and a jammer's post does not open. After the window, `restart`
-  ejects whoever did not reveal. Revealing unmasks the run, so a revealed run
-  is never drawn, and members make new secrets for the next run.
+  accepts those: see the next case.) When the decoding window closes, each
+  member must `reveal` their exchange secret, pseudonym and salt. The contract
+  checks each member's post against them, and a jammer's post does not open.
+  After the window, `restart` ejects whoever did not reveal. Revealing unmasks
+  the run, so a revealed run is never drawn, and members make new secrets for
+  the next run.
 - **Not everyone accepts the circle.** When the accepting window closes, the
   run is revealed in the same way. A forged circle is found because the
   forger's post does not open. If every post opens, the circle held every

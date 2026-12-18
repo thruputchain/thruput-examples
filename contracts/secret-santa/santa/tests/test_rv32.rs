@@ -8,7 +8,7 @@ mod common;
 
 use common::*;
 use curve25519_dalek::scalar::Scalar;
-use secret_santa::Points;
+use secret_santa::Scalars;
 use thruput_sdk::{ContractAddress, Named};
 
 fn sixteen() -> Draw {
@@ -75,7 +75,7 @@ fn rv32_a_reveal_among_sixteen() {
         let mut values = post.to_vec();
         let last = Scalar::from_canonical_bytes(values[15]).unwrap();
         values[15] = (last + Scalar::ONE).to_bytes();
-        Points::try_from(values).unwrap()
+        Scalars::try_from(values).unwrap()
     });
     assert!(draw.spoiled(&(0..15).collect::<Vec<_>>()));
 

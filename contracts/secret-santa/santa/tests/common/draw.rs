@@ -8,7 +8,7 @@ use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
 pub const BOND: u64 = 100;
-pub const FUNDS: i128 = 1_000;
+pub const FUNDS: i64 = 1_000;
 pub const WINDOW: TimeSpan = TimeSpan::from_hours(1);
 
 pub struct Draw {
@@ -57,7 +57,7 @@ impl Draw {
         })
         .assert_success();
         for member in &members {
-            env.setup_grant_storage_tokens(&member.account, FUNDS as i64);
+            env.setup_grant_storage_tokens(&member.account, FUNDS);
             env.transact(|tx| {
                 tx.call(&member.account).run(|| {
                     ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
@@ -158,7 +158,7 @@ impl Draw {
     }
 
     /// Every member in `who` mixes, in one block, each with what `post` makes of their post.
-    pub fn mix(&self, who: &[usize], post: impl Fn(usize, Points) -> Points) {
+    pub fn mix(&self, who: &[usize], post: impl Fn(usize, Scalars) -> Scalars) {
         let members = self.view(|c| c.members());
         let run = self.run().number;
         for &i in who {

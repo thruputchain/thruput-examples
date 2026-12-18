@@ -68,10 +68,21 @@ pub const MAX_WINDOW: TimeSpan = TimeSpan::from_days(30);
 
 const SEATS: usize = MAX_MEMBERS as usize;
 
-/// A compressed Ristretto255 point, or a scalar's 32 little-endian bytes.
+// When each phase's window closes, in windows from the run's start. A phase may end early, but
+// never later than this. Revealing lasts one window from whenever it opens.
+const KEYS_CLOSE: u64 = 1;
+const MIXING_CLOSES: u64 = 2;
+const DECODING_CLOSES: u64 = 3;
+const ACCEPTING_CLOSES: u64 = 4;
+
+/// A compressed Ristretto255 point. A pseudonym is also a scalar: see [`dcnet`].
 pub type Point = [u8; 32];
 
+/// Thirty-two opaque bytes: a scalar's canonical little-endian encoding, a hash, or a salt.
+pub type Bytes32 = [u8; 32];
+
 pub type Points = VecM<Point, MAX_MEMBERS>;
+pub type Scalars = VecM<Bytes32, MAX_MEMBERS>;
 pub type Invitees = VecM<ContractAddress, MAX_MEMBERS>;
 pub type Members = VecM<Member, MAX_MEMBERS>;
 pub type Letters = VecM<Sealed, MAX_MEMBERS>;
@@ -160,7 +171,7 @@ pub struct Keys {
     /// from the Diffie–Hellman secret of their two keys.
     pub exchange: Point,
     /// [`commitment`] to the member's pseudonym, opened only if the run is revealed.
-    pub commitment: Point,
+    pub commitment: Bytes32,
 }
 
 /// A member of the current run, as clients need them to compute their pads: a seat, and the
@@ -239,7 +250,7 @@ pub struct SecretSanta {
     // ever increased, so the posts of different members merge.
     keys: Map<u32, Array<Value<Keys>, SEATS>>,
     keyed: Map<u32, Balance>,
-    posts: Map<u32, Array<Value<Points>, SEATS>>,
+    posts: Map<u32, Array<Value<Scalars>, SEATS>>,
     mixed: Map<u32, Balance>,
     // A run's power sums, slot by slot, limb by limb.
     sums: Map<u32, Array<Array<Balance, LIMBS>, SEATS>>,
@@ -322,7 +333,7 @@ impl SecretSanta {
         let run = self.open_run();
         let now = block::get_block_timepoint();
         ensure(
-            run.start <= now && now < run.start + self.window(),
+            run.start <= now && now < self.deadline(&run, KEYS_CLOSE),
             SantaError::WrongPhase,
         );
         let (index, seat) = self.caller_seat();
@@ -346,17 +357,16 @@ impl SecretSanta {
     ///
     /// Adds each value, limb by limb, to the run's sums, without reading them; so every member of
     /// the run can mix in the same block.
-    pub fn mix(&mut self, values: Points) {
+    pub fn mix(&mut self, values: Scalars) {
         let run = self.open_run();
         let now = block::get_block_timepoint();
-        let start = run.start;
         let keyed = self.keyed_count(run.number);
         // Keys are closed, and the run is big enough; and the mixing window is open. Like
         // `post_keys`, this reads no count that mixing changes.
         ensure(
-            (keyed == self.active_count() || now >= start + self.window())
+            (keyed == self.active_count() || now >= self.deadline(&run, KEYS_CLOSE))
                 && keyed >= MIN_MEMBERS
-                && now < start + self.window() * 2,
+                && now < self.deadline(&run, MIXING_CLOSES),
             SantaError::WrongPhase,
         );
         let index = self.caller_in_run(run.number);
@@ -418,7 +428,7 @@ impl SecretSanta {
         let run = self.run.get();
         ensure(
             run.outcome == Outcome::Decoded
-                && block::get_block_timepoint() < run.start + self.window() * 4,
+                && block::get_block_timepoint() < self.deadline(&run, ACCEPTING_CLOSES),
             SantaError::WrongPhase,
         );
         let index = self.caller_in_run(run.number);
@@ -436,7 +446,7 @@ impl SecretSanta {
     /// Reveal this run's exchange `secret`, and the `pseudonym` and `salt` the member committed
     /// to, so the contract can check this member's post. A member who cannot is ejected when the
     /// run restarts. Revealing unmasks the run, which is why only an undecoded one is revealed.
-    pub fn reveal(&mut self, secret: Point, pseudonym: Point, salt: Point) {
+    pub fn reveal(&mut self, secret: Bytes32, pseudonym: Point, salt: Bytes32) {
         ensure(self.phase() == Phase::Revealing, SantaError::WrongPhase);
         let run = self.run.get();
         let index = self.caller_in_run(run.number);
@@ -629,13 +639,11 @@ impl SecretSanta {
             _ => {}
         }
         let now = block::get_block_timepoint();
-        let window = self.window();
-        let at = |phases: u64| run.start + window * phases;
         if now < run.start {
             return Phase::Joining;
         }
         let keyed = self.keyed_count(run.number);
-        if keyed < self.active_count() && now < at(1) {
+        if keyed < self.active_count() && now < self.deadline(&run, KEYS_CLOSE) {
             return Phase::Keys;
         }
         if keyed < MIN_MEMBERS {
@@ -643,7 +651,7 @@ impl SecretSanta {
         }
         let mixed = self.mixed_count(run.number);
         if mixed < keyed {
-            return if now < at(2) {
+            return if now < self.deadline(&run, MIXING_CLOSES) {
                 Phase::Mixing
             } else {
                 Phase::Stalled
@@ -656,10 +664,17 @@ impl SecretSanta {
         } else {
             Phase::Decoding
         };
-        let reveal_from = at(if waiting == Phase::Accepting { 4 } else { 3 });
+        let reveal_from = self.deadline(
+            &run,
+            if waiting == Phase::Accepting {
+                ACCEPTING_CLOSES
+            } else {
+                DECODING_CLOSES
+            },
+        );
         if now < reveal_from {
             waiting
-        } else if now < reveal_from + window {
+        } else if now < reveal_from + self.window() {
             Phase::Revealing
         } else {
             Phase::Stalled
@@ -694,14 +709,14 @@ impl SecretSanta {
 
     /// The current run's power sums, as scalars: what [`decode`](Self::decode) checks against,
     /// and what a client solves. Complete once every member has mixed.
-    pub fn sums(&self) -> Points {
+    pub fn sums(&self) -> Scalars {
         let run = self.run.get().number;
-        let sums: Vec<Point> = self
+        let sums: Vec<Bytes32> = self
             .sums_of(run, self.keyed_count(run))
             .iter()
             .map(Scalar::to_bytes)
             .collect();
-        Points::try_from(sums).unwrap_or_default()
+        Scalars::try_from(sums).unwrap_or_default()
     }
 
     /// The current run's circle, once decoded: the pseudonyms, sorted. Each gives to the next, and
@@ -718,6 +733,11 @@ impl SecretSanta {
 impl SecretSanta {
     fn window(&self) -> TimeSpan {
         self.config.get().window
+    }
+
+    // `windows` windows after `run` started: when a phase's window closes.
+    fn deadline(&self, run: &Run, windows: u64) -> TimePoint {
+        run.start + self.window() * windows
     }
 
     fn open_run(&self) -> Run {
@@ -842,13 +862,13 @@ pub fn commitment(
     run: u32,
     member: &ContractAddress,
     pseudonym: &Point,
-    salt: &Point,
-) -> Point {
+    salt: &Bytes32,
+) -> Bytes32 {
     let mut number = [0u8; 32];
     number[..4].copy_from_slice(&run.to_le_bytes());
     hash(
         &[
-            *b"thruput.example.santa.commit.v2\0",
+            *b"thruput.example.santa.commit.v1\0",
             draw.into_inner(),
             number,
             member.into_inner(),
@@ -860,12 +880,12 @@ pub fn commitment(
 }
 
 /// What a run's pads are derived for, so that no two runs, and no two draws, share a pad.
-pub fn session(hash: impl Fn(&[u8]) -> [u8; 32], draw: &ContractAddress, run: u32) -> Point {
+pub fn session(hash: impl Fn(&[u8]) -> [u8; 32], draw: &ContractAddress, run: u32) -> Bytes32 {
     let mut number = [0u8; 32];
     number[..4].copy_from_slice(&run.to_le_bytes());
     hash(
         &[
-            *b"thruput.example.santa.session.1\0",
+            *b"thruput.example.santa.session.v1",
             draw.into_inner(),
             number,
         ]
@@ -874,7 +894,7 @@ pub fn session(hash: impl Fn(&[u8]) -> [u8; 32], draw: &ContractAddress, run: u3
 }
 
 // A scalar's canonical encoding.
-fn scalar(bytes: &Point) -> Option<Scalar> {
+fn scalar(bytes: &Bytes32) -> Option<Scalar> {
     Scalar::from_canonical_bytes(*bytes).into()
 }
 

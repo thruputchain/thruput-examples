@@ -126,7 +126,7 @@ fn everyone_learns_whom_they_give_to() {
     }
     draw.env.advance_block();
     for member in &draw.members {
-        assert_eq!(draw.balance(&member.account), FUNDS);
+        assert_eq!(draw.balance(&member.account), i128::from(FUNDS));
     }
 }
 
@@ -231,7 +231,7 @@ fn a_jammer_is_found_and_left_out() {
         let mut values = post.to_vec();
         let last = Scalar::from_canonical_bytes(values[4]).unwrap();
         values[4] = (last + Scalar::ONE).to_bytes();
-        Points::try_from(values).unwrap()
+        Scalars::try_from(values).unwrap()
     });
     assert_eq!(draw.phase(), Phase::Decoding);
     assert!(draw.spoiled(&[0, 1, 3, 4]));
@@ -345,7 +345,7 @@ fn the_last_to_mix_cannot_forge_the_circle() {
         .map(|p| Scalar::from_canonical_bytes(*p).unwrap())
         .collect();
     let totals = draw.view(|c| c.sums());
-    let post: Vec<Point> = totals
+    let post: Vec<Bytes32> = totals
         .iter()
         .enumerate()
         .map(|(slot, total)| {
@@ -356,7 +356,7 @@ fn the_last_to_mix_cannot_forge_the_circle() {
             (target - Scalar::from_canonical_bytes(*total).unwrap()).to_bytes()
         })
         .collect();
-    let post = Points::try_from(post).unwrap();
+    let post = Scalars::try_from(post).unwrap();
     draw.call(&draw.members[3].account, |c| c.mix(post))
         .assert_success();
     draw.env.advance_block();
@@ -585,7 +585,7 @@ fn too_few_members_call_the_draw_off() {
     })
     .assert_success();
     draw.env.advance_block();
-    assert_eq!(draw.balance(&draw.members[0].account), FUNDS);
+    assert_eq!(draw.balance(&draw.members[0].account), i128::from(FUNDS));
     assert_eq!(draw.balance(&draw.address()), 0);
 }
 

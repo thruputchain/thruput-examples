@@ -26,10 +26,10 @@ dev = ["thruput-sdk/dev"]
 [dependencies]
 thruput-sdk = { workspace = true, features = ["alloc"] }
 thruput-erc20-if.workspace = true
-curve25519-dalek = { version = "=5.1.0", default-features = false }
+curve25519-dalek.workspace = true
 dcnet = { path = "../dcnet" }
 
 [dev-dependencies]
 secret-santa = { path = ".", features = ["dev"] }
-getrandom = "0.4"
+getrandom.workspace = true
 sha2.workspace = true

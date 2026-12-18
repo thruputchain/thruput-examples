@@ -11,7 +11,7 @@ doctest = false
 test = false # the tests are in tests/
 
 [dependencies]
-curve25519-dalek = { version = "=5.1.0", default-features = false }
+curve25519-dalek.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true

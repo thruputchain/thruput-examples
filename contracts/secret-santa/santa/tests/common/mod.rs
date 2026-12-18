@@ -10,7 +10,7 @@ use curve25519_dalek::constants::RISTRETTO_BASEPOINT_POINT;
 use curve25519_dalek::ristretto::CompressedRistretto;
 use curve25519_dalek::scalar::Scalar;
 use dcnet::Peer;
-use secret_santa::{Keys, Letters, Point, Points, Sealed, commitment, session};
+use secret_santa::{Bytes32, Keys, Letters, Point, Scalars, Sealed, commitment, session};
 use sha2::{Digest, Sha256};
 use thruput_sdk::{ContractAddress, Named};
 
@@ -56,7 +56,7 @@ pub struct Member {
     exchange: Scalar,
     pseudonym_secret: Scalar,
     pub pseudonym: Point,
-    salt: Point,
+    salt: Bytes32,
 }
 
 impl Member {
@@ -110,7 +110,7 @@ impl Member {
         run: u32,
         seat: u32,
         members: &[secret_santa::Member],
-    ) -> Points {
+    ) -> Scalars {
         let mine = members
             .iter()
             .any(|member| member.seat == seat && member.exchange == public(&self.exchange));
@@ -132,12 +132,12 @@ impl Member {
             members.len(),
             &peers,
         );
-        let values: Vec<Point> = values.iter().map(Scalar::to_bytes).collect();
-        Points::try_from(values).unwrap()
+        let values: Vec<Bytes32> = values.iter().map(Scalar::to_bytes).collect();
+        Scalars::try_from(values).unwrap()
     }
 
     /// `reveal`'s arguments: the exchange secret, the pseudonym, and the salt.
-    pub fn reveal(&self) -> (Point, Point, Point) {
+    pub fn reveal(&self) -> (Bytes32, Point, Bytes32) {
         (self.exchange.to_bytes(), self.pseudonym, self.salt)
     }
 
