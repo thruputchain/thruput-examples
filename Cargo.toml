@@ -28,6 +28,7 @@ members = [
     "contracts/erc20/integration-test",
     "contracts/commitments/*",
     "contracts/permit/*",
+    "contracts/secret-santa/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",
     "contracts/token-factory/*",
@@ -97,3 +98,11 @@ opt-level = "z"
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
 opt-level = "s"
+
+# The Secret Santa contract's scalar arithmetic (the masks' 512-bit reductions, and the power sums
+# it checks) makes 89 KiB of code at opt-level 3, over the 64 KiB cap, and 60 KiB optimized for size.
+[profile.release.package.secret-santa]
+opt-level = "z"
+
+[profile.release.package.dcnet]
+opt-level = "z"

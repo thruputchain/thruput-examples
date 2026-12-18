@@ -1,0 +1,197 @@
+//! A draw for the tests to drive: the contract, its members, and a frozen clock.
+
+use super::Member;
+use secret_santa::*;
+use std::panic::AssertUnwindSafe;
+use thruput_erc20_if::ERC20Client;
+use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
+use thruput_sdk::*;
+
+pub const BOND: u64 = 100;
+pub const FUNDS: i128 = 1_000;
+pub const WINDOW: TimeSpan = TimeSpan::from_hours(1);
+
+pub struct Draw {
+    pub env: TestEnvironmentHandle,
+    pub santa: Address<SecretSantaClient>,
+    pub members: Vec<Member>,
+}
+
+impl Draw {
+    /// A draw on the contract compiled natively.
+    pub fn native(names: &[&str]) -> Self {
+        let env = TestEnvironment::no_cost();
+        let code = ContractHash::of_mock(&register_mock_contract(&env));
+        Self::new(env, code, names)
+    }
+
+    /// A draw on the RV32 artifact `thruput build` made: what runs on chain, metered as it is.
+    pub fn rv32(names: &[&str]) -> Self {
+        let env = TestEnvironment::no_cost();
+        let workspace = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let target = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+        let artifact = workspace.join(target).join("thruput/secret_santa.rv32a");
+        let code = ContractHash::new(env.setup_create_contract(&load_rv32_contract(artifact)));
+        Self::new(env, code, names)
+    }
+
+    /// Deploy a draw inviting `names`, give each some native tokens, and let the draw take the
+    /// bond. Returns in the joining phase, with time frozen.
+    fn new(
+        env: TestEnvironmentHandle,
+        code: ContractHash<SecretSantaClient>,
+        names: &[&str],
+    ) -> Self {
+        env.set_block_time_step(Some(TimeSpan::ZERO));
+        let members: Vec<Member> = names.iter().map(|name| Member::new(name)).collect();
+        let invitees: Vec<ContractAddress> = members.iter().map(|m| m.account).collect();
+        let invitees = Invitees::try_from(invitees).unwrap();
+
+        let mut santa = Address::<SecretSantaClient>::default();
+        env.transact(|tx| {
+            tx.call(&ContractAddress::named("organizer"))
+                .run(AssertUnwindSafe(|| {
+                    santa = code.deploy(&DeployNonce::new(sha256_static!("santa")));
+                    santa.client().initialize(invitees, BOND, WINDOW);
+                }))
+        })
+        .assert_success();
+        for member in &members {
+            env.setup_grant_storage_tokens(&member.account, FUNDS as i64);
+            env.transact(|tx| {
+                tx.call(&member.account).run(|| {
+                    ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
+                        .adjust_allowance(&santa, i128::from(BOND));
+                })
+            })
+            .assert_success();
+        }
+        env.advance_block();
+        Self {
+            env,
+            santa,
+            members,
+        }
+    }
+
+    /// Run `f` as `caller`, in the open block.
+    pub fn call(
+        &self,
+        caller: &ContractAddress,
+        f: impl FnOnce(SecretSantaClient),
+    ) -> TransactResult {
+        self.env.transact(|tx| {
+            tx.call(caller)
+                .run(AssertUnwindSafe(|| f(self.santa.client())))
+        })
+    }
+
+    /// What `f`, run as `caller` in a transaction of its own that must succeed, costs in gas; and
+    /// the deepest the guest's stack reached, in bytes (zero for a native contract).
+    pub fn cost(&self, caller: &ContractAddress, f: impl FnOnce(SecretSantaClient)) -> (u64, u32) {
+        let mut gas = 0;
+        let result = self.env.transact(|tx| {
+            tx.call(caller).run(AssertUnwindSafe(|| {
+                let before = stats::gas_remaining();
+                f(self.santa.client());
+                gas = before - stats::gas_remaining();
+            }))
+        });
+        result.assert_success();
+        let stack = result
+            .rv32_stack_usage_records()
+            .iter()
+            .filter_map(|record| record.bytes_used())
+            .max()
+            .unwrap_or(0);
+        (gas, stack)
+    }
+
+    /// Read from the draw, as a bystander.
+    pub fn view<R>(&self, f: impl FnOnce(SecretSantaClient) -> R) -> R {
+        let mut out = None;
+        self.call(&ContractAddress::named("bystander"), |c| out = Some(f(c)))
+            .assert_success();
+        out.unwrap()
+    }
+
+    pub fn address(&self) -> ContractAddress {
+        *self.santa.address()
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.view(|c| c.phase())
+    }
+
+    pub fn run(&self) -> Run {
+        self.view(|c| c.run())
+    }
+
+    /// Open a block `phases` windows after the current run started.
+    pub fn enter(&self, phases: u64) {
+        self.env
+            .advance_block_at(self.run().start + WINDOW * phases);
+    }
+
+    pub fn balance(&self, account: &ContractAddress) -> i128 {
+        self.view(|_| ERC20Client::new(&ADDRESS_NATIVE_TOKEN).get_balance_of(account))
+    }
+
+    /// Every member in `who` joins, in one block.
+    pub fn join(&self, who: &[usize]) {
+        for &i in who {
+            self.call(&self.members[i].account, |c| c.join())
+                .assert_success();
+        }
+        self.env.advance_block();
+    }
+
+    /// Every member in `who` posts keys, in one block.
+    pub fn post_keys(&self, who: &[usize]) {
+        for &i in who {
+            let keys = self.members[i].keys();
+            self.call(&self.members[i].account, |c| c.post_keys(keys))
+                .assert_success();
+        }
+        self.env.advance_block();
+    }
+
+    /// Every member in `who` mixes, in one block, each with what `post` makes of their post.
+    pub fn mix(&self, who: &[usize], post: impl Fn(usize, Points) -> Points) {
+        let members = self.view(|c| c.members());
+        let run = self.run().number;
+        for &i in who {
+            let values = post(i, self.members[i].post(&self.address(), run, &members));
+            self.call(&self.members[i].account, |c| c.mix(values))
+                .assert_success();
+        }
+        self.env.advance_block();
+    }
+
+    /// The pseudonyms the run's sums solve to, as anyone can compute them.
+    pub fn solve(&self) -> Option<Points> {
+        let sums: Vec<_> = self
+            .view(|c| c.sums())
+            .iter()
+            .map(|sum| curve25519_dalek::scalar::Scalar::from_canonical_bytes(*sum).unwrap())
+            .collect();
+        let solution: Vec<Point> = dcnet::solve(&sums)?.iter().map(|m| m.to_bytes()).collect();
+        Some(Points::try_from(solution).unwrap())
+    }
+
+    pub fn decode(&self) {
+        let pseudonyms = self.solve().expect("the sums solve");
+        self.call(&ContractAddress::named("bystander"), |c| {
+            c.decode(pseudonyms)
+        })
+        .assert_success();
+        self.env.advance_block();
+    }
+}
+
+/// The contract error a refused call threw.
+pub fn error<T: core::fmt::Debug, E: MatchExn + core::fmt::Debug>(
+    result: Result<T, E>,
+) -> Option<SantaError> {
+    result.unwrap_err().try_as()
+}
