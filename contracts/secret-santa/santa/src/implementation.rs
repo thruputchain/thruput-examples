@@ -73,7 +73,7 @@ const SEATS: usize = MAX_MEMBERS as usize;
 
 // When each phase's window closes, in windows from the run's start. A phase may end early, but
 // never later than this. Revealing lasts one window from whenever it opens.
-const KEYS_CLOSES: u64 = 1;
+const KEYING_CLOSES: u64 = 1;
 const MIXING_CLOSES: u64 = 2;
 const DECODING_CLOSES: u64 = 3;
 const ACCEPTING_CLOSES: u64 = 4;
@@ -341,7 +341,7 @@ impl SecretSanta {
         let run = self.open_run();
         let now = block::get_block_timepoint();
         ensure(
-            run.start <= now && now < self.deadline(&run, KEYS_CLOSES),
+            run.start <= now && now < self.deadline(&run, KEYING_CLOSES),
             SantaError::WrongPhase,
         );
         let (seat, record) = self.caller_seat();
@@ -369,7 +369,7 @@ impl SecretSanta {
         // Keys are closed, and the run is big enough; and the mixing window is open. Like
         // `post_keys`, this reads no count that mixing changes.
         ensure(
-            (keyed == self.active_count() || now >= self.deadline(&run, KEYS_CLOSES))
+            (keyed == self.active_count() || now >= self.deadline(&run, KEYING_CLOSES))
                 && keyed >= MIN_MEMBERS
                 && now < self.deadline(&run, MIXING_CLOSES),
             SantaError::WrongPhase,
@@ -645,7 +645,7 @@ impl SecretSanta {
             return Phase::Joining;
         }
         let keyed = self.keyed_count(run.number);
-        if keyed < self.active_count() && now < self.deadline(&run, KEYS_CLOSES) {
+        if keyed < self.active_count() && now < self.deadline(&run, KEYING_CLOSES) {
             return Phase::Keying;
         }
         if keyed < MIN_MEMBERS {

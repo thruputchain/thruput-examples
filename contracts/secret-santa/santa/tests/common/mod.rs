@@ -45,8 +45,8 @@ fn shared_secret(secret: &Scalar, point: &Point) -> Option<[u8; 32]> {
     Some((secret * point).compress().to_bytes())
 }
 
-/// A Ristretto255 key whose public encoding is also a scalar's (below the group order, as about
-/// one encoding in five is), so that it can be broadcast as a DC-net message.
+// A Ristretto255 key whose public encoding is also a scalar's (below the group order, as about
+// one encoding in five is), so that it can be broadcast as a DC-net message.
 fn pseudonym() -> (Scalar, Point) {
     loop {
         let secret = random_scalar();
@@ -166,10 +166,10 @@ impl Member {
     /// A letter to every place on the circle: the real one, carrying `wish`, to this member's
     /// Santa, the place before theirs; decoys, the same size, to the rest.
     pub fn letters(&self, draw: &ContractAddress, circle: &[Point], wish: &str) -> Letters {
-        let santa = (self.place(circle) + circle.len() - 1) % circle.len();
+        let santa_place = (self.place(circle) + circle.len() - 1) % circle.len();
         let letters: Vec<Sealed> = (0..circle.len())
             .map(|place| {
-                let body = if place == santa {
+                let body = if place == santa_place {
                     self.letter_body(draw, place as u32, wish)
                 } else {
                     random_bytes()
@@ -183,7 +183,12 @@ impl Member {
     // A wish, and a Schnorr signature by this member's pseudonym, binding it to the draw, the
     // sender's account, and the Santa's place. Only the holder of the place after the Santa's
     // can make one, so a Santa can tell the real letter from a forged one.
-    fn letter_body(&self, draw: &ContractAddress, santa: u32, wish: &str) -> [u8; BODY_BYTES] {
+    fn letter_body(
+        &self,
+        draw: &ContractAddress,
+        santa_place: u32,
+        wish: &str,
+    ) -> [u8; BODY_BYTES] {
         assert!(
             wish.len() <= WISH_BYTES,
             "a wish fits in {WISH_BYTES} bytes"
@@ -192,7 +197,13 @@ impl Member {
         body[..wish.len()].copy_from_slice(wish.as_bytes());
         let nonce = random_scalar();
         let nonce_point = public_key(&nonce);
-        let c = challenge(draw, &self.account, santa, &nonce_point, &self.pseudonym);
+        let c = challenge(
+            draw,
+            &self.account,
+            santa_place,
+            &nonce_point,
+            &self.pseudonym,
+        );
         body[NONCE_AT..RESPONSE_AT].copy_from_slice(&nonce_point);
         body[RESPONSE_AT..].copy_from_slice(&(nonce + c * self.pseudonym_secret).to_bytes());
         body
@@ -233,12 +244,12 @@ impl Member {
 fn challenge(
     draw: &ContractAddress,
     sender: &ContractAddress,
-    santa: u32,
+    santa_place: u32,
     nonce_point: &Point,
     signer: &Point,
 ) -> Scalar {
     let mut place = [0u8; 32];
-    place[..4].copy_from_slice(&santa.to_le_bytes());
+    place[..4].copy_from_slice(&santa_place.to_le_bytes());
     let statement = [
         *b"thruput.example.santa.letter.v1\0",
         draw.into_inner(),

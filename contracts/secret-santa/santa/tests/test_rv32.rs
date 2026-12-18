@@ -64,7 +64,7 @@ fn rv32_a_draw_of_sixteen() {
 }
 
 // A jammed run, revealed. Checking a member's post recomputes their pads with all fifteen others:
-// the costliest call in the contract.
+// the costliest call a member makes.
 #[test]
 #[ignore = "run with thruput test"]
 fn rv32_a_reveal_among_sixteen() {

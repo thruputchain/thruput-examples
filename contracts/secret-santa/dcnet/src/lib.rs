@@ -249,6 +249,7 @@ const SPLIT_ATTEMPTS: u64 = 256;
 // empty).
 type Poly = Vec<Scalar>;
 
+// Drop zero leading coefficients.
 fn trim(mut p: Poly) -> Poly {
     while p.last() == Some(&Scalar::ZERO) {
         p.pop();
@@ -256,6 +257,7 @@ fn trim(mut p: Poly) -> Poly {
     p
 }
 
+// Scale so that the leading coefficient is one.
 fn monic(p: Poly) -> Poly {
     let inv = p.last().map_or(Scalar::ONE, Scalar::invert);
     p.into_iter().map(|c| c * inv).collect()
@@ -263,21 +265,21 @@ fn monic(p: Poly) -> Poly {
 
 // Quotient and remainder of `a` by a nonzero `b`.
 fn div_rem(a: &[Scalar], b: &[Scalar]) -> (Poly, Poly) {
-    let db = b.len() - 1;
+    let degree_b = b.len() - 1;
     let mut r = a.to_vec();
-    if r.len() <= db {
+    if r.len() <= degree_b {
         return (Vec::new(), trim(r));
     }
-    let inv = b[db].invert();
-    let mut q = vec![Scalar::ZERO; r.len() - db];
+    let inv = b[degree_b].invert();
+    let mut q = vec![Scalar::ZERO; r.len() - degree_b];
     for i in (0..q.len()).rev() {
-        let c = r[i + db] * inv;
+        let c = r[i + degree_b] * inv;
         q[i] = c;
         for (j, bj) in b.iter().enumerate() {
             r[i + j] -= c * bj;
         }
     }
-    r.truncate(db);
+    r.truncate(degree_b);
     (trim(q), trim(r))
 }
 
@@ -308,6 +310,7 @@ fn pow_mod(base: &[Scalar], exp: &[u8; 32], m: &[Scalar]) -> Poly {
     acc
 }
 
+// The monic greatest common divisor of `a` and `b`, by Euclid's algorithm.
 fn gcd(mut a: Poly, mut b: Poly) -> Poly {
     while !b.is_empty() {
         let r = div_rem(&a, &b).1;
