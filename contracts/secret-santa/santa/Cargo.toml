@@ -9,7 +9,7 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib"]
 doctest = false
-test = false
+test = false # the tests are in tests/
 
 [[bin]]
 name = "secret_santa"

@@ -34,12 +34,12 @@ const WISH_BYTES: usize = 64;
 const NONCE_AT: usize = WISH_BYTES;
 const RESPONSE_AT: usize = NONCE_AT + 32;
 
-fn public(secret: &Scalar) -> Point {
+fn public_key(secret: &Scalar) -> Point {
     (secret * RISTRETTO_BASEPOINT_POINT).compress().to_bytes()
 }
 
 // The Diffie–Hellman secret of `secret` and `point`; `None` if `point` is not a point.
-fn dh(secret: &Scalar, point: &Point) -> Option<[u8; 32]> {
+fn shared_secret(secret: &Scalar, point: &Point) -> Option<[u8; 32]> {
     let point = CompressedRistretto(*point).decompress()?;
     Some((secret * point).compress().to_bytes())
 }
@@ -49,7 +49,7 @@ fn dh(secret: &Scalar, point: &Point) -> Option<[u8; 32]> {
 fn pseudonym() -> (Scalar, Point) {
     loop {
         let secret = random_scalar();
-        let point = public(&secret);
+        let point = public_key(&secret);
         if Option::<Scalar>::from(Scalar::from_canonical_bytes(point)).is_some() {
             return (secret, point);
         }
@@ -95,7 +95,7 @@ impl Member {
 
     pub fn keys(&self, draw: &ContractAddress, run: u32) -> Keys {
         Keys {
-            exchange: public(&self.exchange_secret),
+            exchange: public_key(&self.exchange_secret),
             commitment: commitment(
                 &sha256,
                 draw,
@@ -117,16 +117,16 @@ impl Member {
         seat: u32,
         members: &[secret_santa::Member],
     ) -> Scalars {
-        let mine = members
-            .iter()
-            .any(|member| member.seat == seat && member.exchange == public(&self.exchange_secret));
+        let mine = members.iter().any(|member| {
+            member.seat == seat && member.exchange == public_key(&self.exchange_secret)
+        });
         assert!(mine, "this member's key is at their seat");
         let peers: Vec<Peer> = members
             .iter()
             .filter(|member| member.seat != seat)
             .map(|member| Peer {
                 // `post_keys` refuses an exchange key that is not a point.
-                shared: dh(&self.exchange_secret, &member.exchange).expect("a point"),
+                shared: shared_secret(&self.exchange_secret, &member.exchange).expect("a point"),
                 // Of each pair, the member with the lower seat adds; the contract checks the same.
                 adds: seat < member.seat,
             })
@@ -190,7 +190,7 @@ impl Member {
         let mut body = [0u8; 128];
         body[..wish.len()].copy_from_slice(wish.as_bytes());
         let nonce = random_scalar();
-        let nonce_point = public(&nonce);
+        let nonce_point = public_key(&nonce);
         let c = challenge(draw, &self.account, santa, &nonce_point, &self.pseudonym);
         body[NONCE_AT..RESPONSE_AT].copy_from_slice(&nonce_point);
         body[RESPONSE_AT..].copy_from_slice(&(nonce + c * self.pseudonym_secret).to_bytes());
@@ -266,14 +266,14 @@ fn keystream(shared: &[u8; 32]) -> [u8; 128] {
 fn seal(recipient: &Point, body: [u8; 128]) -> Sealed {
     let ephemeral = random_scalar();
     // `decode` refuses a circle with anything but points on it.
-    let stream = keystream(&dh(&ephemeral, recipient).expect("a point"));
+    let stream = keystream(&shared_secret(&ephemeral, recipient).expect("a point"));
     Sealed {
-        ephemeral: public(&ephemeral),
+        ephemeral: public_key(&ephemeral),
         body: core::array::from_fn(|i| body[i] ^ stream[i]),
     }
 }
 
 fn unseal(secret: &Scalar, sealed: &Sealed) -> Option<[u8; 128]> {
-    let stream = keystream(&dh(secret, &sealed.ephemeral)?);
+    let stream = keystream(&shared_secret(secret, &sealed.ephemeral)?);
     Some(core::array::from_fn(|i| sealed.body[i] ^ stream[i]))
 }

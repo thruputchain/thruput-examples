@@ -35,7 +35,7 @@ fn everyone_learns_whom_they_give_to() {
     // Anyone can find the pseudonyms from the sums, and the contract checks them. Out of order,
     // or with one changed, they are refused.
     let pseudonyms = draw.solve().expect("the sums solve");
-    let mut expected: Vec<Point> = draw.members.iter().map(|m| m.pseudonym).collect();
+    let mut expected: Vec<Point> = draw.members.iter().map(|member| member.pseudonym).collect();
     expected.sort();
     assert_eq!(pseudonyms.to_vec(), expected);
     let stranger = ContractAddress::named("stranger");
@@ -102,11 +102,15 @@ fn everyone_learns_whom_they_give_to() {
         let sender = draw
             .members
             .iter()
-            .position(|m| m.account == *recipient)
+            .position(|member| member.account == *recipient)
             .unwrap();
         assert_eq!(*wish, format!("wish number {sender}"));
         let next = circle[(member.place(&circle) + 1) % circle.len()];
-        let holder = draw.members.iter().find(|m| m.pseudonym == next).unwrap();
+        let holder = draw
+            .members
+            .iter()
+            .find(|member| member.pseudonym == next)
+            .unwrap();
         assert_eq!(*recipient, holder.account);
         gives_to.insert(member.account, *recipient);
     }
@@ -233,7 +237,7 @@ fn a_jammer_is_found_and_left_out() {
     });
     assert_eq!(draw.phase(), Phase::Decoding);
     assert!(draw.spoiled(&[0, 1, 3, 4]));
-    let mut honest: Vec<Point> = draw.members.iter().map(|m| m.pseudonym).collect();
+    let mut honest: Vec<Point> = draw.members.iter().map(|member| member.pseudonym).collect();
     honest.sort();
     let honest = Points::try_from(honest).unwrap();
     draw.call(&ContractAddress::named("anyone"), |c| {
@@ -332,7 +336,7 @@ fn the_last_to_mix_cannot_forge_the_circle() {
         .map(|(slot, total)| {
             let target: Scalar = scalars
                 .iter()
-                .map(|m| dcnet::powers(*m, slot + 1).last().unwrap())
+                .map(|message| dcnet::powers(*message, slot + 1).last().unwrap())
                 .sum();
             (target - Scalar::from_canonical_bytes(*total).unwrap()).to_bytes()
         })

@@ -45,7 +45,7 @@ impl Draw {
     ) -> Self {
         env.set_block_time_step(Some(TimeSpan::ZERO));
         let members: Vec<Member> = names.iter().map(|name| Member::new(name)).collect();
-        let invitees: Vec<ContractAddress> = members.iter().map(|m| m.account).collect();
+        let invitees: Vec<ContractAddress> = members.iter().map(|member| member.account).collect();
         let invitees = Invitees::try_from(invitees).unwrap();
 
         let mut santa = Address::<SecretSantaClient>::default();
@@ -176,7 +176,10 @@ impl Draw {
             .iter()
             .map(|sum| Scalar::from_canonical_bytes(*sum).unwrap())
             .collect();
-        let solution: Vec<Point> = dcnet::solve(&sums)?.iter().map(|m| m.to_bytes()).collect();
+        let solution: Vec<Point> = dcnet::solve(&sums)?
+            .iter()
+            .map(|message| message.to_bytes())
+            .collect();
         Some(Points::try_from(solution).unwrap())
     }
 

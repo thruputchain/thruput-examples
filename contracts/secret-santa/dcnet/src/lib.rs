@@ -142,12 +142,12 @@ pub fn is_contribution(
 /// characteristic exceeds their number, as a scalar field's does), so this checks a solution
 /// without finding one.
 pub fn sums_match(messages: &[Scalar], sums: &[Scalar]) -> bool {
-    let mut powers: Vec<Scalar> = messages.to_vec();
+    let mut running: Vec<Scalar> = messages.to_vec();
     for sum in sums {
-        if powers.iter().sum::<Scalar>() != *sum {
+        if running.iter().sum::<Scalar>() != *sum {
             return false;
         }
-        for (power, message) in powers.iter_mut().zip(messages) {
+        for (power, message) in running.iter_mut().zip(messages) {
             *power *= message;
         }
     }

@@ -14,7 +14,7 @@ use thruput_sdk::{ContractAddress, Named};
 // The most members a draw allows.
 const MAX: usize = MAX_MEMBERS as usize;
 
-fn sixteen() -> Draw {
+fn full_draw() -> Draw {
     let names: Vec<String> = (0..MAX).map(|i| format!("member {i}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let draw = Draw::rv32(&names);
@@ -31,7 +31,7 @@ fn report(call: &str, gas: u64) {
 #[test]
 #[ignore = "run with thruput test"]
 fn rv32_a_draw_of_sixteen() {
-    let draw = sixteen();
+    let draw = full_draw();
     let first = &draw.members[0];
     let rest: Vec<usize> = (1..MAX).collect();
 
@@ -68,7 +68,7 @@ fn rv32_a_draw_of_sixteen() {
 #[test]
 #[ignore = "run with thruput test"]
 fn rv32_a_reveal_among_sixteen() {
-    let draw = sixteen();
+    let draw = full_draw();
     let everyone: Vec<usize> = (0..MAX).collect();
     draw.post_keys(&everyone);
     draw.mix(&everyone, |i, post| {
