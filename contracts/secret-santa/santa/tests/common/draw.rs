@@ -213,6 +213,25 @@ impl Draw {
         }
         self.env.advance_block();
     }
+
+    /// Every member in `who` reveals their secrets, and each opens, in one block.
+    pub fn reveal(&self, who: &[usize]) {
+        for &i in who {
+            let (secret, pseudonym, salt) = self.members[i].reveal();
+            self.call(&self.members[i].account, |c| {
+                c.reveal(secret, pseudonym, salt)
+            })
+            .assert_success();
+        }
+        self.env.advance_block();
+    }
+
+    /// A bystander restarts the stalled run.
+    pub fn restart(&self) {
+        self.call(&ContractAddress::named("anyone"), |c| c.restart())
+            .assert_success();
+        self.env.advance_block();
+    }
 }
 
 /// The contract error a refused call threw.

@@ -66,6 +66,9 @@ pub const MAX_RUNS: u32 = 8;
 /// The longest a phase may last.
 pub const MAX_WINDOW: TimeSpan = TimeSpan::from_days(30);
 
+/// The standard generator.
+pub const BASEPOINT: Point = RISTRETTO_BASEPOINT_COMPRESSED.0;
+
 const SEATS: usize = MAX_MEMBERS as usize;
 
 // When each phase's window closes, in windows from the run's start. A phase may end early, but
@@ -838,9 +841,6 @@ impl SecretSanta {
     }
 }
 
-/// The standard generator.
-pub const BASEPOINT: Point = RISTRETTO_BASEPOINT_COMPRESSED.0;
-
 fn hash(data: &[u8]) -> [u8; 32] {
     crypto::sha256(data).into_inner()
 }
@@ -858,13 +858,11 @@ pub fn commitment(
     pseudonym: &Point,
     salt: &Bytes32,
 ) -> Bytes32 {
-    let mut number = [0u8; 32];
-    number[..4].copy_from_slice(&run.to_le_bytes());
     hash(
         &[
             *b"thruput.example.santa.commit.v1\0",
             draw.into_inner(),
-            number,
+            run_bytes(run),
             member.into_inner(),
             *pseudonym,
             *salt,
@@ -875,16 +873,21 @@ pub fn commitment(
 
 /// What a run's pads are derived for, so that no two runs, and no two draws, share a pad.
 pub fn session(hash: impl Fn(&[u8]) -> [u8; 32], draw: &ContractAddress, run: u32) -> Bytes32 {
-    let mut number = [0u8; 32];
-    number[..4].copy_from_slice(&run.to_le_bytes());
     hash(
         &[
             *b"thruput.example.santa.session.v1",
             draw.into_inner(),
-            number,
+            run_bytes(run),
         ]
         .concat(),
     )
+}
+
+// A run number, widened to a 32-byte field of the hash inputs above.
+fn run_bytes(run: u32) -> Bytes32 {
+    let mut bytes = [0u8; 32];
+    bytes[..4].copy_from_slice(&run.to_le_bytes());
+    bytes
 }
 
 // A scalar's canonical encoding.

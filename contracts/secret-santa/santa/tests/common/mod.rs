@@ -28,6 +28,12 @@ fn random_scalar() -> Scalar {
     Scalar::from_bytes_mod_order_wide(&random_bytes())
 }
 
+// A letter's body: the wish, padded with zeros, then a Schnorr signature by the sender's
+// pseudonym: its nonce point, then its response.
+const WISH_BYTES: usize = 64;
+const NONCE_AT: usize = WISH_BYTES;
+const RESPONSE_AT: usize = NONCE_AT + 32;
+
 fn public(secret: &Scalar) -> Point {
     (secret * RISTRETTO_BASEPOINT_POINT).compress().to_bytes()
 }
@@ -53,7 +59,7 @@ fn pseudonym() -> (Scalar, Point) {
 /// One member, and the secrets of their current run.
 pub struct Member {
     pub account: ContractAddress,
-    exchange: Scalar,
+    exchange_secret: Scalar,
     pseudonym_secret: Scalar,
     pub pseudonym: Point,
     salt: Bytes32,
@@ -64,7 +70,7 @@ impl Member {
         let (pseudonym_secret, pseudonym) = pseudonym();
         Self {
             account: ContractAddress::named(name),
-            exchange: random_scalar(),
+            exchange_secret: random_scalar(),
             pseudonym_secret,
             pseudonym,
             salt: random_bytes(),
@@ -74,7 +80,7 @@ impl Member {
     /// Fresh secrets for a new run: a revealed run's are public.
     pub fn renew(&mut self) {
         let (pseudonym_secret, pseudonym) = pseudonym();
-        self.exchange = random_scalar();
+        self.exchange_secret = random_scalar();
         self.pseudonym_secret = pseudonym_secret;
         self.pseudonym = pseudonym;
         self.salt = random_bytes();
@@ -89,7 +95,7 @@ impl Member {
 
     pub fn keys(&self, draw: &ContractAddress, run: u32) -> Keys {
         Keys {
-            exchange: public(&self.exchange),
+            exchange: public(&self.exchange_secret),
             commitment: commitment(
                 sha256,
                 draw,
@@ -113,14 +119,14 @@ impl Member {
     ) -> Scalars {
         let mine = members
             .iter()
-            .any(|member| member.seat == seat && member.exchange == public(&self.exchange));
+            .any(|member| member.seat == seat && member.exchange == public(&self.exchange_secret));
         assert!(mine, "this member's key is at their seat");
         let peers: Vec<Peer> = members
             .iter()
             .filter(|member| member.seat != seat)
             .map(|member| Peer {
                 // `post_keys` refuses an exchange key that is not a point.
-                shared: dh(&self.exchange, &member.exchange).expect("a point"),
+                shared: dh(&self.exchange_secret, &member.exchange).expect("a point"),
                 adds: seat < member.seat,
             })
             .collect();
@@ -138,7 +144,7 @@ impl Member {
 
     /// `reveal`'s arguments: the exchange secret, the pseudonym, and the salt.
     pub fn reveal(&self) -> (Bytes32, Point, Bytes32) {
-        (self.exchange.to_bytes(), self.pseudonym, self.salt)
+        (self.exchange_secret.to_bytes(), self.pseudonym, self.salt)
     }
 
     /// Whether this member's pseudonym is on a decoded circle: what a wallet checks before it
@@ -176,14 +182,17 @@ impl Member {
     // sender's account, and the Santa's place. Only the holder of the place after the Santa's
     // can make one, so a Santa can tell the real letter from a forged one.
     fn letter_body(&self, draw: &ContractAddress, santa: u32, wish: &str) -> [u8; 128] {
-        assert!(wish.len() <= 64, "a wish fits in 64 bytes");
+        assert!(
+            wish.len() <= WISH_BYTES,
+            "a wish fits in {WISH_BYTES} bytes"
+        );
         let mut body = [0u8; 128];
         body[..wish.len()].copy_from_slice(wish.as_bytes());
         let nonce = random_scalar();
         let nonce_point = public(&nonce);
         let c = challenge(draw, &self.account, santa, &nonce_point, &self.pseudonym);
-        body[64..96].copy_from_slice(&nonce_point);
-        body[96..].copy_from_slice(&(nonce + c * self.pseudonym_secret).to_bytes());
+        body[NONCE_AT..RESPONSE_AT].copy_from_slice(&nonce_point);
+        body[RESPONSE_AT..].copy_from_slice(&(nonce + c * self.pseudonym_secret).to_bytes());
         body
     }
 
@@ -203,15 +212,15 @@ impl Member {
             .filter_map(|(from, _, sealed)| {
                 // A letter from a dishonest member may not even be a ciphertext: skip it.
                 let body = unseal(&self.pseudonym_secret, sealed)?;
-                let nonce_point: Point = body[64..96].try_into().unwrap();
+                let nonce_point: Point = body[NONCE_AT..RESPONSE_AT].try_into().unwrap();
                 let response = Option::<Scalar>::from(Scalar::from_canonical_bytes(
-                    body[96..].try_into().unwrap(),
+                    body[RESPONSE_AT..].try_into().unwrap(),
                 ))?;
                 let nonce = CompressedRistretto(nonce_point).decompress()?;
                 let signer = CompressedRistretto(next).decompress()?;
                 let c = challenge(draw, from, place as u32, &nonce_point, &next);
                 (response * RISTRETTO_BASEPOINT_POINT == nonce + c * signer).then(|| {
-                    let wish = String::from_utf8_lossy(&body[..64]);
+                    let wish = String::from_utf8_lossy(&body[..WISH_BYTES]);
                     (*from, wish.trim_end_matches('\0').to_string())
                 })
             })

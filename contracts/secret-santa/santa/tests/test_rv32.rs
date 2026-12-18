@@ -8,14 +8,17 @@ mod common;
 
 use common::*;
 use curve25519_dalek::scalar::Scalar;
-use secret_santa::Scalars;
+use secret_santa::{MAX_MEMBERS, Scalars};
+
+// The most members a draw allows.
+const MAX: usize = MAX_MEMBERS as usize;
 use thruput_sdk::{ContractAddress, Named};
 
 fn sixteen() -> Draw {
-    let names: Vec<String> = (0..16).map(|i| format!("member {i}")).collect();
+    let names: Vec<String> = (0..MAX).map(|i| format!("member {i}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let draw = Draw::rv32(&names);
-    draw.join(&(0..16).collect::<Vec<_>>());
+    draw.join(&(0..MAX).collect::<Vec<_>>());
     draw.enter(0);
     draw
 }
@@ -30,7 +33,7 @@ fn report(call: &str, gas: u64) {
 fn rv32_a_draw_of_sixteen() {
     let draw = sixteen();
     let first = &draw.members[0];
-    let rest: Vec<usize> = (1..16).collect();
+    let rest: Vec<usize> = (1..MAX).collect();
 
     let keys = first.keys(&draw.address(), 1);
     report(
@@ -66,18 +69,18 @@ fn rv32_a_draw_of_sixteen() {
 #[ignore = "run with thruput test"]
 fn rv32_a_reveal_among_sixteen() {
     let draw = sixteen();
-    let everyone: Vec<usize> = (0..16).collect();
+    let everyone: Vec<usize> = (0..MAX).collect();
     draw.post_keys(&everyone);
     draw.mix(&everyone, |i, post| {
-        if i != 15 {
+        if i != MAX - 1 {
             return post;
         }
         let mut values = post.to_vec();
-        let last = Scalar::from_canonical_bytes(values[15]).unwrap();
-        values[15] = (last + Scalar::ONE).to_bytes();
+        let last = Scalar::from_canonical_bytes(values[MAX - 1]).unwrap();
+        values[MAX - 1] = (last + Scalar::ONE).to_bytes();
         Scalars::try_from(values).unwrap()
     });
-    assert!(draw.spoiled(&(0..15).collect::<Vec<_>>()));
+    assert!(draw.spoiled(&(0..MAX - 1).collect::<Vec<_>>()));
 
     draw.enter(3);
     let (secret, pseudonym, salt) = draw.members[0].reveal();

@@ -178,9 +178,7 @@ fn a_member_who_does_not_mix_is_left_out() {
 
     draw.enter(2);
     assert_eq!(draw.phase(), Phase::Stalled);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(4)).unwrap().status, Status::Ejected);
     assert_eq!(draw.run().number, 2);
     assert_eq!(draw.phase(), Phase::Keys);
@@ -245,13 +243,7 @@ fn a_jammer_is_found_and_left_out() {
 
     draw.enter(3);
     assert_eq!(draw.phase(), Phase::Revealing);
-    for i in [0, 1, 3, 4] {
-        let (secret, pseudonym, salt) = draw.members[i].reveal();
-        draw.call(&draw.members[i].account, |c| {
-            c.reveal(secret, pseudonym, salt)
-        })
-        .assert_success();
-    }
+    draw.reveal(&[0, 1, 3, 4]);
     let (secret, pseudonym, salt) = draw.members[2].reveal();
     draw.call(&draw.members[2].account, |c| {
         assert_eq!(
@@ -264,9 +256,7 @@ fn a_jammer_is_found_and_left_out() {
 
     draw.enter(4);
     assert_eq!(draw.phase(), Phase::Stalled);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(2)).unwrap().status, Status::Ejected);
     for i in [0, 1, 3, 4] {
         assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
@@ -298,14 +288,7 @@ fn a_pseudonym_is_revealed_once() {
     assert_eq!(draw.solve(), None);
 
     draw.enter(3);
-    for i in [0, 1, 2] {
-        let (secret, pseudonym, salt) = draw.members[i].reveal();
-        draw.call(&draw.members[i].account, |c| {
-            c.reveal(secret, pseudonym, salt)
-        })
-        .assert_success();
-    }
-    draw.env.advance_block();
+    draw.reveal(&[0, 1, 2]);
     let (secret, pseudonym, salt) = draw.members[3].reveal();
     draw.call(&draw.members[3].account, |c| {
         assert_eq!(
@@ -316,9 +299,7 @@ fn a_pseudonym_is_revealed_once() {
     .assert_success();
 
     draw.enter(4);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
 }
 
@@ -375,13 +356,7 @@ fn the_last_to_mix_cannot_forge_the_circle() {
     // Not everyone accepted, so the run is revealed.
     draw.enter(4);
     assert_eq!(draw.phase(), Phase::Revealing);
-    for i in [0, 1, 2] {
-        let (secret, pseudonym, salt) = draw.members[i].reveal();
-        draw.call(&draw.members[i].account, |c| {
-            c.reveal(secret, pseudonym, salt)
-        })
-        .assert_success();
-    }
+    draw.reveal(&[0, 1, 2]);
     let (secret, pseudonym, salt) = draw.members[3].reveal();
     draw.call(&draw.members[3].account, |c| {
         assert_eq!(
@@ -394,9 +369,7 @@ fn the_last_to_mix_cannot_forge_the_circle() {
 
     draw.enter(5);
     assert_eq!(draw.phase(), Phase::Stalled);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
     for i in [0, 1, 2] {
         assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
@@ -420,19 +393,10 @@ fn a_member_who_refuses_a_fair_circle_is_left_out() {
 
     draw.enter(4);
     assert_eq!(draw.phase(), Phase::Revealing);
-    for i in everyone {
-        let (secret, pseudonym, salt) = draw.members[i].reveal();
-        draw.call(&draw.members[i].account, |c| {
-            c.reveal(secret, pseudonym, salt)
-        })
-        .assert_success();
-    }
-    draw.env.advance_block();
+    draw.reveal(&everyone);
 
     draw.enter(5);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(4)).unwrap().status, Status::Ejected);
     for i in [0, 1, 2, 3] {
         assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
@@ -466,13 +430,7 @@ fn a_copied_exchange_key_fools_no_wallet() {
     assert!(draw.spoiled(&[1, 2, 3]));
 
     draw.enter(3);
-    for i in [1, 2, 3] {
-        let (secret, pseudonym, salt) = draw.members[i].reveal();
-        draw.call(&draw.members[i].account, |c| {
-            c.reveal(secret, pseudonym, salt)
-        })
-        .assert_success();
-    }
+    draw.reveal(&[1, 2, 3]);
     let (secret, pseudonym, salt) = draw.members[0].reveal();
     draw.call(&draw.members[0].account, |c| {
         assert_eq!(
@@ -484,9 +442,7 @@ fn a_copied_exchange_key_fools_no_wallet() {
     draw.env.advance_block();
 
     draw.enter(4);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(0)).unwrap().status, Status::Ejected);
     assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Joined);
 }
@@ -544,19 +500,10 @@ fn a_copied_commitment_does_not_open() {
         );
     })
     .assert_success();
-    for i in [1, 2, 3] {
-        let (secret, pseudonym, salt) = draw.members[i].reveal();
-        draw.call(&draw.members[i].account, |c| {
-            c.reveal(secret, pseudonym, salt)
-        })
-        .assert_success();
-    }
-    draw.env.advance_block();
+    draw.reveal(&[1, 2, 3]);
 
     draw.enter(4);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.view(|c| c.seat(0)).unwrap().status, Status::Ejected);
     assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Joined);
 }
@@ -571,9 +518,7 @@ fn too_few_members_call_the_draw_off() {
     draw.enter(0);
     draw.post_keys(&[0, 1]);
     assert_eq!(draw.phase(), Phase::Stalled);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.phase(), Phase::Canceled);
 
     for i in [0, 1] {
@@ -603,9 +548,7 @@ fn a_run_with_too_few_keys_calls_the_draw_off() {
 
     draw.enter(1);
     assert_eq!(draw.phase(), Phase::Stalled);
-    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
-        .assert_success();
-    draw.env.advance_block();
+    draw.restart();
     assert_eq!(draw.phase(), Phase::Canceled);
     for i in everyone {
         draw.call(&draw.members[i].account, |c| c.withdraw())
