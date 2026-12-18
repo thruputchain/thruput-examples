@@ -35,7 +35,7 @@ fn sums(posts: &[Vec<Scalar>]) -> Vec<Scalar> {
     let n = posts[0].len();
     (0..n)
         .map(|slot| {
-            let mut limbs = [0u128; 3];
+            let mut limbs = [0u128; dcnet::LIMBS];
             for post in posts {
                 for (total, limb) in limbs.iter_mut().zip(split(&post[slot])) {
                     *total += limb;

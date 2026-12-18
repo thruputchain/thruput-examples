@@ -11,14 +11,14 @@ use curve25519_dalek::scalar::Scalar;
 use secret_santa::{MAX_MEMBERS, Scalars};
 use thruput_sdk::{ContractAddress, Named};
 
-// The most members a draw allows.
-const MAX: usize = MAX_MEMBERS as usize;
+// The most members a draw allows, and so the most seats.
+const SEATS: usize = MAX_MEMBERS as usize;
 
 fn full_draw() -> Draw {
-    let names: Vec<String> = (0..MAX).map(|i| format!("member {i}")).collect();
+    let names: Vec<String> = (0..SEATS).map(|i| format!("member {i}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let draw = Draw::rv32(&names);
-    draw.join(&(0..MAX).collect::<Vec<_>>());
+    draw.join(&(0..SEATS).collect::<Vec<_>>());
     draw.enter(0);
     draw
 }
@@ -33,7 +33,7 @@ fn report(call: &str, gas: u64) {
 fn rv32_a_draw_of_sixteen() {
     let draw = full_draw();
     let first = &draw.members[0];
-    let rest: Vec<usize> = (1..MAX).collect();
+    let rest: Vec<usize> = (1..SEATS).collect();
 
     let keys = first.keys(&draw.address(), 1);
     report(
@@ -69,18 +69,18 @@ fn rv32_a_draw_of_sixteen() {
 #[ignore = "run with thruput test"]
 fn rv32_a_reveal_among_sixteen() {
     let draw = full_draw();
-    let everyone: Vec<usize> = (0..MAX).collect();
+    let everyone: Vec<usize> = (0..SEATS).collect();
     draw.post_keys(&everyone);
     draw.mix(&everyone, |i, post| {
-        if i != MAX - 1 {
+        if i != SEATS - 1 {
             return post;
         }
         let mut values = post.to_vec();
-        let last = Scalar::from_canonical_bytes(values[MAX - 1]).unwrap();
-        values[MAX - 1] = (last + Scalar::ONE).to_bytes();
+        let last = Scalar::from_canonical_bytes(values[SEATS - 1]).unwrap();
+        values[SEATS - 1] = (last + Scalar::ONE).to_bytes();
         Scalars::try_from(values).unwrap()
     });
-    assert!(draw.spoiled(&(0..MAX - 1).collect::<Vec<_>>()));
+    assert!(draw.spoiled(&(0..SEATS - 1).collect::<Vec<_>>()));
 
     draw.enter(3);
     let (secret, pseudonym, salt) = draw.members[0].reveal();

@@ -284,8 +284,8 @@ fn a_pseudonym_is_revealed_once() {
     let everyone = [0, 1, 2, 3];
     draw.join(&everyone);
     draw.enter(0);
-    let (left, right) = draw.members.split_at_mut(3);
-    right[0].copy_pseudonym_of(&left[2]);
+    let (rest, dan) = draw.members.split_at_mut(3);
+    dan[0].copy_pseudonym_of(&rest[2]);
     draw.post_keys(&everyone);
     draw.mix(&everyone, |_, post| post);
     // A repeated pseudonym is a repeated root, so these sums never solve.
@@ -452,10 +452,10 @@ fn a_copied_exchange_key_fools_no_wallet() {
 }
 
 // The run's members, as Ann's wallet would see them if seat 0 held her own key rather than the
-// copy of `of`'s she posted.
-fn swap_key(draw: &Draw, of: usize) -> Vec<secret_santa::Member> {
+// copy of `owner`'s she posted.
+fn swap_key(draw: &Draw, owner: usize) -> Vec<secret_santa::Member> {
     let address = draw.address();
-    let theirs = draw.members[of].keys(&address, 1).exchange;
+    let theirs = draw.members[owner].keys(&address, 1).exchange;
     let mine = draw.members[0].keys(&address, 1).exchange;
     draw.view(|c| c.members())
         .iter()

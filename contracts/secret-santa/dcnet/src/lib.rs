@@ -52,6 +52,14 @@ pub const LIMB_BITS: u32 = 96;
 
 const PAD_DOMAIN: &[u8; 16] = b"dcnet.pad.v1\0\0\0\0";
 
+// What a pad hashes: the domain, the pair's secret, the session, the slot, and which half of the
+// 512 bits this hash is.
+const SHARED_AT: usize = PAD_DOMAIN.len();
+const SESSION_AT: usize = SHARED_AT + 32;
+const SLOT_AT: usize = SESSION_AT + 32;
+const HALF_AT: usize = SLOT_AT + 4;
+const PAD_INPUT: usize = HALF_AT + 1;
+
 /// One member's secret shared with another member, and whether this member adds the pad derived
 /// from it (the other one subtracts it).
 #[derive(Clone, Copy, Debug)]
@@ -74,14 +82,14 @@ pub fn pad(
     session: &[u8; 32],
     slot: u32,
 ) -> Scalar {
-    let mut input = [0u8; 16 + 32 + 32 + 4 + 1];
-    input[..16].copy_from_slice(PAD_DOMAIN);
-    input[16..48].copy_from_slice(shared);
-    input[48..80].copy_from_slice(session);
-    input[80..84].copy_from_slice(&slot.to_le_bytes());
+    let mut input = [0u8; PAD_INPUT];
+    input[..SHARED_AT].copy_from_slice(PAD_DOMAIN);
+    input[SHARED_AT..SESSION_AT].copy_from_slice(shared);
+    input[SESSION_AT..SLOT_AT].copy_from_slice(session);
+    input[SLOT_AT..HALF_AT].copy_from_slice(&slot.to_le_bytes());
     let mut wide = [0u8; 64];
     for (half, out) in wide.as_chunks_mut::<32>().0.iter_mut().enumerate() {
-        input[84] = half as u8;
+        input[HALF_AT] = half as u8;
         out.copy_from_slice(&hash(&input));
     }
     Scalar::from_bytes_mod_order_wide(&wide)

@@ -33,6 +33,7 @@ fn random_scalar() -> Scalar {
 const WISH_BYTES: usize = 64;
 const NONCE_AT: usize = WISH_BYTES;
 const RESPONSE_AT: usize = NONCE_AT + 32;
+const BODY_BYTES: usize = RESPONSE_AT + 32;
 
 fn public_key(secret: &Scalar) -> Point {
     (secret * RISTRETTO_BASEPOINT_POINT).compress().to_bytes()
@@ -182,12 +183,12 @@ impl Member {
     // A wish, and a Schnorr signature by this member's pseudonym, binding it to the draw, the
     // sender's account, and the Santa's place. Only the holder of the place after the Santa's
     // can make one, so a Santa can tell the real letter from a forged one.
-    fn letter_body(&self, draw: &ContractAddress, santa: u32, wish: &str) -> [u8; 128] {
+    fn letter_body(&self, draw: &ContractAddress, santa: u32, wish: &str) -> [u8; BODY_BYTES] {
         assert!(
             wish.len() <= WISH_BYTES,
             "a wish fits in {WISH_BYTES} bytes"
         );
-        let mut body = [0u8; 128];
+        let mut body = [0u8; BODY_BYTES];
         body[..wish.len()].copy_from_slice(wish.as_bytes());
         let nonce = random_scalar();
         let nonce_point = public_key(&nonce);
@@ -253,8 +254,8 @@ fn challenge(
     Scalar::from_bytes_mod_order_wide(&wide)
 }
 
-fn keystream(shared: &[u8; 32]) -> [u8; 128] {
-    let mut stream = [0u8; 128];
+fn keystream(shared: &[u8; 32]) -> [u8; BODY_BYTES] {
+    let mut stream = [0u8; BODY_BYTES];
     for (block, out) in stream.as_chunks_mut::<32>().0.iter_mut().enumerate() {
         out.copy_from_slice(&sha256(&[&shared[..], &[block as u8]].concat()));
     }
@@ -263,7 +264,7 @@ fn keystream(shared: &[u8; 32]) -> [u8; 128] {
 
 // Encrypt `body` to `recipient`: a one-time key, and the body XORed with a keystream from the
 // Diffie–Hellman secret. Without the recipient's key, the body looks random, real or decoy.
-fn seal(recipient: &Point, body: [u8; 128]) -> Sealed {
+fn seal(recipient: &Point, body: [u8; BODY_BYTES]) -> Sealed {
     let ephemeral = random_scalar();
     // `decode` refuses a circle with anything but points on it.
     let stream = keystream(&shared_secret(&ephemeral, recipient).expect("a point"));
@@ -273,7 +274,7 @@ fn seal(recipient: &Point, body: [u8; 128]) -> Sealed {
     }
 }
 
-fn unseal(secret: &Scalar, sealed: &Sealed) -> Option<[u8; 128]> {
+fn unseal(secret: &Scalar, sealed: &Sealed) -> Option<[u8; BODY_BYTES]> {
     let stream = keystream(&shared_secret(secret, &sealed.ephemeral)?);
     Some(core::array::from_fn(|i| sealed.body[i] ^ stream[i]))
 }
