@@ -86,25 +86,19 @@ impl Draw {
         })
     }
 
-    /// What `f`, run as `caller` in a transaction of its own that must succeed, costs in gas; and
-    /// the deepest the guest's stack reached, in bytes (zero for a native contract).
-    pub fn cost(&self, caller: &ContractAddress, f: impl FnOnce(SecretSantaClient)) -> (u64, u32) {
+    /// What `f`, run as `caller` in a transaction of its own that must succeed, costs in gas.
+    pub fn cost(&self, caller: &ContractAddress, f: impl FnOnce(SecretSantaClient)) -> u64 {
         let mut gas = 0;
-        let result = self.env.transact(|tx| {
-            tx.call(caller).run(AssertUnwindSafe(|| {
-                let before = stats::gas_remaining();
-                f(self.santa.client());
-                gas = before - stats::gas_remaining();
-            }))
-        });
-        result.assert_success();
-        let stack = result
-            .rv32_stack_usage_records()
-            .iter()
-            .filter_map(|record| record.bytes_used())
-            .max()
-            .unwrap_or(0);
-        (gas, stack)
+        self.env
+            .transact(|tx| {
+                tx.call(caller).run(AssertUnwindSafe(|| {
+                    let before = stats::gas_remaining();
+                    f(self.santa.client());
+                    gas = before - stats::gas_remaining();
+                }))
+            })
+            .assert_success();
+        gas
     }
 
     /// Read from the draw, as a bystander.
@@ -127,10 +121,10 @@ impl Draw {
         self.view(|c| c.run())
     }
 
-    /// Open a block `phases` windows after the current run started.
-    pub fn enter(&self, phases: u64) {
+    /// Open a block `windows` windows after the current run started.
+    pub fn enter(&self, windows: u64) {
         self.env
-            .advance_block_at(self.run().start + WINDOW * phases);
+            .advance_block_at(self.run().start + WINDOW * windows);
     }
 
     pub fn balance(&self, account: &ContractAddress) -> i128 {

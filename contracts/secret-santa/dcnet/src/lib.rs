@@ -153,7 +153,8 @@ pub fn sums_match(messages: &[Scalar], sums: &[Scalar]) -> bool {
     true
 }
 
-/// The low 96, middle 96 and top 61 bits of `scalar`.
+/// `scalar` in [`LIMBS`] limbs of [`LIMB_BITS`] bits each, lowest first. The top limb holds
+/// what is left of the scalar's 253 bits.
 pub fn split(scalar: &Scalar) -> [u128; LIMBS] {
     let bytes = scalar.to_bytes();
     let mut limbs = [0u128; LIMBS];
@@ -195,10 +196,10 @@ pub fn solve(sums: &[Scalar]) -> Option<Vec<Scalar>> {
         let mut acc = Scalar::ZERO;
         for i in 1..=k {
             let term = e[k - i] * sums[i - 1];
-            if !i.is_multiple_of(2) {
-                acc += term;
-            } else {
+            if i.is_multiple_of(2) {
                 acc -= term;
+            } else {
+                acc += term;
             }
         }
         e.push(acc * Scalar::from(k as u64).invert());

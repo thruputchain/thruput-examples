@@ -73,11 +73,11 @@ impl Member {
 
     /// Fresh secrets for a new run: a revealed run's are public.
     pub fn renew(&mut self) {
-        let account = self.account;
-        *self = Self {
-            account,
-            ..Self::new("")
-        };
+        let (pseudonym_secret, pseudonym) = pseudonym();
+        self.exchange = random_scalar();
+        self.pseudonym_secret = pseudonym_secret;
+        self.pseudonym = pseudonym;
+        self.salt = random_bytes();
     }
 
     /// Use `other`'s pseudonym, as two colluders might, to jam a run with posts that are each

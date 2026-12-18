@@ -20,7 +20,7 @@ fn sixteen() -> Draw {
     draw
 }
 
-fn report(call: &str, (gas, _stack): (u64, u32)) {
+fn report(call: &str, gas: u64) {
     println!("RV32 {call}: {gas} gas");
 }
 

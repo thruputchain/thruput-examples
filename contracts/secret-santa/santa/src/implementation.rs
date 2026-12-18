@@ -70,7 +70,7 @@ const SEATS: usize = MAX_MEMBERS as usize;
 
 // When each phase's window closes, in windows from the run's start. A phase may end early, but
 // never later than this. Revealing lasts one window from whenever it opens.
-const KEYS_CLOSE: u64 = 1;
+const KEYS_CLOSES: u64 = 1;
 const MIXING_CLOSES: u64 = 2;
 const DECODING_CLOSES: u64 = 3;
 const ACCEPTING_CLOSES: u64 = 4;
@@ -333,15 +333,12 @@ impl SecretSanta {
         let run = self.open_run();
         let now = block::get_block_timepoint();
         ensure(
-            run.start <= now && now < self.deadline(&run, KEYS_CLOSE),
+            run.start <= now && now < self.deadline(&run, KEYS_CLOSES),
             SantaError::WrongPhase,
         );
         let (index, seat) = self.caller_seat();
         ensure(seat.status == Status::Joined, SantaError::NotInvited);
-        ensure(
-            multiply(&Scalar::ONE, &keys.exchange).is_some(),
-            SantaError::BadEncoding,
-        );
+        ensure(is_point(&keys.exchange), SantaError::BadEncoding);
 
         ensure(!self.has_keys(run.number, index), SantaError::AlreadyDone);
         self.keys
@@ -364,7 +361,7 @@ impl SecretSanta {
         // Keys are closed, and the run is big enough; and the mixing window is open. Like
         // `post_keys`, this reads no count that mixing changes.
         ensure(
-            (keyed == self.active_count() || now >= self.deadline(&run, KEYS_CLOSE))
+            (keyed == self.active_count() || now >= self.deadline(&run, KEYS_CLOSES))
                 && keyed >= MIN_MEMBERS
                 && now < self.deadline(&run, MIXING_CLOSES),
             SantaError::WrongPhase,
@@ -458,10 +455,7 @@ impl SecretSanta {
 
         let exchange_secret = scalar(&secret).or_throw(SantaError::BadEncoding);
         let message = scalar(&pseudonym).or_throw(SantaError::BadEncoding);
-        ensure(
-            multiply(&Scalar::ONE, &pseudonym).is_some(),
-            SantaError::BadEncoding,
-        );
+        ensure(is_point(&pseudonym), SantaError::BadEncoding);
         ensure(
             multiply(&exchange_secret, &BASEPOINT) == Some(keys.exchange)
                 && commitment(
@@ -643,7 +637,7 @@ impl SecretSanta {
             return Phase::Joining;
         }
         let keyed = self.keyed_count(run.number);
-        if keyed < self.active_count() && now < self.deadline(&run, KEYS_CLOSE) {
+        if keyed < self.active_count() && now < self.deadline(&run, KEYS_CLOSES) {
             return Phase::Keys;
         }
         if keyed < MIN_MEMBERS {
@@ -904,6 +898,11 @@ fn multiply(k: &Scalar, point: &Point) -> Option<Point> {
     term[..32].copy_from_slice(k.as_bytes());
     term[32..].copy_from_slice(point);
     msm(&term)
+}
+
+// Whether `point` is a point: the runtime validates every term of an MSM.
+fn is_point(point: &Point) -> bool {
+    multiply(&Scalar::ONE, point).is_some()
 }
 
 // Whether every one of `points` is a point: one MSM validates them all.
