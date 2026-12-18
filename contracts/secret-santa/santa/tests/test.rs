@@ -10,6 +10,7 @@ mod common;
 use common::{BOND, Draw, FUNDS, Member, WINDOW, sha256, thrown};
 use curve25519_dalek::scalar::Scalar;
 use secret_santa::*;
+use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::*;
 
@@ -93,7 +94,7 @@ fn everyone_learns_whom_they_give_to() {
 
     // Each Santa opens the five letters to their place. One is real, and it comes from whoever
     // holds the next place: the person they give to.
-    let mut gives_to = std::collections::HashMap::new();
+    let mut gives_to = HashMap::new();
     for member in &draw.members {
         let real = member.open(&draw.address(), &circle, &letters);
         assert_eq!(real.len(), 1, "exactly one letter to each place is real");

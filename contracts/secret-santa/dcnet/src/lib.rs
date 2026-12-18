@@ -30,7 +30,7 @@
 //!
 //! What this crate does not do: exchange the keys, collect the posts, or deal with a member who
 //! posts something other than powers of one message (a *jammer*). Such a post makes the sums
-//! unsolvable -- or, about one time in `n!`, solvable to made-up messages, so members must
+//! unsolvable — or, about one time in `n!`, solvable to made-up messages, so members must
 //! confirm a solution before it counts. Either way, the members must then reveal their exchange
 //! keys so that everyone can check everyone else's post with [`is_contribution`]. The Secret
 //! Santa contract does all of this.
@@ -333,6 +333,18 @@ fn group_order() -> [u8; 32] {
     order
 }
 
+// (ℓ − 1)/2, as 32 little-endian bytes: the scalar −1, halved.
+fn half_order() -> [u8; 32] {
+    let mut half = (-Scalar::ONE).to_bytes();
+    let mut carry = 0;
+    for byte in half.iter_mut().rev() {
+        let next = *byte & 1;
+        *byte = (*byte >> 1) | (carry << 7);
+        carry = next;
+    }
+    half
+}
+
 // Cantor–Zassenhaus: for a monic `g` with distinct roots, all in the field, push its roots. For
 // each `a`, half of the roots `r` have `r + a` a square, and so are roots of
 // `(z + a)^((ℓ−1)/2) − 1`; the gcd with that splits `g`, unless every root fell on one side.
@@ -345,15 +357,9 @@ fn split_roots(g: Poly, roots: &mut Vec<Scalar>) -> Option<()> {
         }
         _ => {}
     }
-    let mut half_order = (-Scalar::ONE).to_bytes();
-    let mut carry = 0;
-    for byte in half_order.iter_mut().rev() {
-        let next = *byte & 1;
-        *byte = (*byte >> 1) | (carry << 7);
-        carry = next;
-    }
+    let half = half_order();
     for a in 0..SPLIT_ATTEMPTS {
-        let mut h = pow_mod(&[Scalar::from(a), Scalar::ONE], &half_order, &g);
+        let mut h = pow_mod(&[Scalar::from(a), Scalar::ONE], &half, &g);
         if h.is_empty() {
             h.push(Scalar::ZERO);
         }

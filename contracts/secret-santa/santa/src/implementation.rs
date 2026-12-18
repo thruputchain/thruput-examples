@@ -4,13 +4,13 @@
 //! nothing else, and neither the organizer nor the chain learns who gives to whom. (What members
 //! who compare notes can learn is in the README.)
 //!
-//! The draw is an anonymous broadcast ([`dcnet`]). Each member makes up a *pseudonym*, a Ristretto255
-//! public key, and the members publish their pseudonyms together, so that everyone sees the list
-//! and nobody sees who put which one on it. Sorted, the list is a circle: the pseudonym at each
-//! place gives to the one after it, and the last gives to the first. A member finds their own
-//! pseudonym, and so whom they give to -- but only as a pseudonym. To tell their Santa who they
-//! are, each member writes a sealed *letter* to every place on the circle; only the letter to
-//! their own Santa's place is real, and only that Santa can open it.
+//! The draw is an anonymous broadcast ([`dcnet`]). Each member makes up a *pseudonym*, a
+//! Ristretto255 public key, and the members publish their pseudonyms together, so that everyone
+//! sees the list and nobody sees who put which one on it. Sorted, the list is a circle: the
+//! pseudonym at each place gives to the one after it, and the last gives to the first. A member
+//! finds their own pseudonym, and so whom they give to — but only as a pseudonym. To tell their
+//! Santa who they are, each member writes a sealed *letter* to every place on the circle; only the
+//! letter to their own Santa's place is real, and only that Santa can open it.
 //!
 //! A run of the draw goes:
 //!

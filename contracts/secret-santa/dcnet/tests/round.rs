@@ -71,11 +71,11 @@ fn the_pads_cancel_and_the_sums_solve_to_the_messages() {
         ));
     }
 
-    let sums = sums(&posts);
+    let totals = sums(&posts);
     let mut expected: Vec<_> = (0..n).map(message).collect();
     expected.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-    assert!(sums_match(&expected, &sums));
-    assert_eq!(solve(&sums), Some(expected));
+    assert!(sums_match(&expected, &totals));
+    assert_eq!(solve(&totals), Some(expected));
 }
 
 #[test]
