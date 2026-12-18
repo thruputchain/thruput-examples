@@ -140,7 +140,7 @@ fn a_second_post_in_one_block_does_not_land() {
     draw.post_keys(&[0, 1, 2]);
 
     let members = draw.view(|c| c.members());
-    let post = draw.members[0].post(&draw.address(), 1, &members);
+    let post = draw.members[0].post(&draw.address(), 1, 0, &members);
     let again = post.clone();
     draw.call(&draw.members[0].account, |c| c.mix(post))
         .assert_success();
@@ -148,7 +148,7 @@ fn a_second_post_in_one_block_does_not_land() {
         .assert_commit_failed();
     draw.mix(&[1], |_, post| post);
 
-    let post = draw.members[0].post(&draw.address(), 1, &members);
+    let post = draw.members[0].post(&draw.address(), 1, 0, &members);
     draw.call(&draw.members[0].account, |c| {
         assert_eq!(error(c.try_mix(post)), Some(SantaError::AlreadyDone));
     })
@@ -171,9 +171,8 @@ fn a_member_who_does_not_mix_is_left_out() {
     draw.post_keys(&everyone);
     draw.mix(&[0, 1, 2], |_, post| post);
     assert_eq!(draw.phase(), Phase::Mixing);
-    assert_eq!(
-        draw.solve(),
-        None,
+    assert!(
+        draw.spoiled(&[0, 1, 2]),
         "the pads cancel only once everyone has mixed"
     );
 
@@ -235,7 +234,7 @@ fn a_jammer_is_found_and_left_out() {
         Points::try_from(values).unwrap()
     });
     assert_eq!(draw.phase(), Phase::Decoding);
-    assert_eq!(draw.solve(), None);
+    assert!(draw.spoiled(&[0, 1, 3]));
     let mut honest: Vec<Point> = draw.members.iter().map(|m| m.pseudonym).collect();
     honest.sort();
     let honest = Points::try_from(honest).unwrap();
@@ -295,6 +294,7 @@ fn a_pseudonym_is_revealed_once() {
     right[0].copy_pseudonym_of(&left[2]);
     draw.post_keys(&everyone);
     draw.mix(&everyone, |_, post| post);
+    // A repeated pseudonym is a repeated root, so these sums never solve.
     assert_eq!(draw.solve(), None);
 
     draw.enter(3);
@@ -438,6 +438,127 @@ fn a_member_who_refuses_a_fair_circle_is_left_out() {
         assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
     }
     assert_eq!(draw.run().number, 2);
+}
+
+// Ann posts Dan's exchange key as her own. A wallet that found its seat by its key would find
+// Ann's, and post as her: Dan's post would not open, and Dan would lose his bond. Dan's wallet
+// asks the contract for his seat instead. Ann cannot compute pads for a key she has no secret
+// for, so her post jams the run, she cannot reveal, and she is the one ejected.
+#[test]
+fn a_copied_exchange_key_fools_no_wallet() {
+    let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
+    let everyone = [0, 1, 2, 3];
+    draw.join(&everyone);
+    draw.enter(0);
+    let address = draw.address();
+    let copied = Keys {
+        exchange: draw.members[3].keys(&address, 1).exchange,
+        commitment: draw.members[0].keys(&address, 1).commitment,
+    };
+    draw.call(&draw.members[0].account, |c| c.post_keys(copied))
+        .assert_success();
+    draw.post_keys(&[1, 2, 3]);
+    // Ann mixes as best she can, with a secret that is not her key's.
+    let ann_post = draw.members[0].post(&address, 1, 0, &swap_key(&draw, 3));
+    draw.call(&draw.members[0].account, |c| c.mix(ann_post))
+        .assert_success();
+    draw.mix(&[1, 2, 3], |_, post| post);
+    assert!(draw.spoiled(&[1, 2, 3]));
+
+    draw.enter(3);
+    for i in [1, 2, 3] {
+        let (secret, pseudonym, salt) = draw.members[i].reveal();
+        draw.call(&draw.members[i].account, |c| {
+            c.reveal(secret, pseudonym, salt)
+        })
+        .assert_success();
+    }
+    let (secret, pseudonym, salt) = draw.members[0].reveal();
+    draw.call(&draw.members[0].account, |c| {
+        assert_eq!(
+            error(c.try_reveal(secret, pseudonym, salt)),
+            Some(SantaError::Mismatch)
+        );
+    })
+    .assert_success();
+    draw.env.advance_block();
+
+    draw.enter(4);
+    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
+        .assert_success();
+    draw.env.advance_block();
+    assert_eq!(draw.view(|c| c.seat(0)).unwrap().status, Status::Ejected);
+    assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Joined);
+}
+
+// The run's members, as Ann's wallet would see them if seat 0 held her own key rather than the
+// copy of `of`'s she posted.
+fn swap_key(draw: &Draw, of: usize) -> Vec<secret_santa::Member> {
+    let address = draw.address();
+    let theirs = draw.members[of].keys(&address, 1).exchange;
+    let mine = draw.members[0].keys(&address, 1).exchange;
+    draw.view(|c| c.members())
+        .iter()
+        .map(|member| secret_santa::Member {
+            exchange: if member.seat == 0 && member.exchange == theirs {
+                mine
+            } else {
+                member.exchange
+            },
+            ..*member
+        })
+        .collect()
+}
+
+// Ann posts Dan's commitment as her own, and later Dan's pseudonym as her message. The two make
+// the sums unsolvable, and the run is revealed. Dan's reveal shows his salt, and Ann races to use
+// it first. A commitment is bound to its member's account, though, so Ann's does not open: she is
+// ejected, and Dan keeps his pseudonym and his bond.
+#[test]
+fn a_copied_commitment_does_not_open() {
+    let mut draw = Draw::native(&["ann", "bob", "cat", "dan"]);
+    let everyone = [0, 1, 2, 3];
+    draw.join(&everyone);
+    draw.enter(0);
+    let address = draw.address();
+    let copied = Keys {
+        exchange: draw.members[0].keys(&address, 1).exchange,
+        commitment: draw.members[3].keys(&address, 1).commitment,
+    };
+    let (ann, rest) = draw.members.split_at_mut(1);
+    ann[0].copy_pseudonym_of(&rest[2]);
+    draw.call(&draw.members[0].account, |c| c.post_keys(copied))
+        .assert_success();
+    draw.post_keys(&[1, 2, 3]);
+    draw.mix(&everyone, |_, post| post);
+    // A repeated pseudonym is a repeated root, so these sums never solve.
+    assert_eq!(draw.solve(), None);
+
+    draw.enter(3);
+    let (secret, _, _) = draw.members[0].reveal();
+    let (_, pseudonym, salt) = draw.members[3].reveal();
+    draw.call(&draw.members[0].account, |c| {
+        assert_eq!(
+            error(c.try_reveal(secret, pseudonym, salt)),
+            Some(SantaError::Mismatch)
+        );
+    })
+    .assert_success();
+    for i in [1, 2, 3] {
+        let (secret, pseudonym, salt) = draw.members[i].reveal();
+        draw.call(&draw.members[i].account, |c| {
+            c.reveal(secret, pseudonym, salt)
+        })
+        .assert_success();
+    }
+    draw.env.advance_block();
+
+    draw.enter(4);
+    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
+        .assert_success();
+    draw.env.advance_block();
+    assert_eq!(draw.view(|c| c.seat(0)).unwrap().status, Status::Ejected);
+    assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Joined);
 }
 
 // With fewer than three members, nobody's draw would be secret. The run stalls, the draw is called

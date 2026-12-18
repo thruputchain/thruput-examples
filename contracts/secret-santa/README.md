@@ -56,14 +56,14 @@ cargo test -p dcnet --locked
 cargo test -p secret-santa --locked --test test
 ```
 
-Expected: **2 tests pass**, then **9 tests pass**. In the first test five
+Expected: **2 tests pass**, then **11 tests pass**. In the first test five
 friends draw names. Each phase's posts land in one block, anyone solves the
 sums, and every friend accepts the circle. Each friend then opens the letters
 to their place. Exactly one is real, from the friend they give to, and the
 gifts go once round the circle. Other tests show a second post by one member in
 one block failing, and a member who never mixes being dropped. They show a
-jammer, two colluders, a forged circle and a member who refuses a fair circle
-being found. They also cover calling off a draw that is too small, and refusing
+jammer, two colluders, a forged circle, copied keys and a copied commitment,
+and a member who refuses a fair circle, each being found. They also cover calling off a draw that is too small, and refusing
 a bad setup. Expected exceptions appear in the output. The final result decides
 success.
 
@@ -101,7 +101,8 @@ failed it:
   mixed. Once the window closes, anyone may `restart`. Members who posted keys
   and did not mix are ejected, and lose their bonds.
 - **A member jams.** The sums then solve to nothing, and nobody can decode
-  them. When the decoding window closes, each member must `reveal` their
+  them. (About one time in `n!` they solve to made-up pseudonyms, and nobody
+  accepts those: see the next case.) When the decoding window closes, each member must `reveal` their
   exchange secret, pseudonym and salt. The contract checks each member's post
   against them, and a jammer's post does not open. After the window, `restart`
   ejects whoever did not reveal. Revealing unmasks the run, so a revealed run
@@ -172,6 +173,12 @@ recipient's letter from a forgery.
   Copying an honest member's pseudonym fails too: the copier would have to post
   powers of a pseudonym other than the one they committed to, and their reveal
   would not open.
+- **Copying another member's keys does not pay.** A commitment is bound to
+  the draw, the run and its member's account, so a copied one never opens: a
+  copier cannot wait for its owner's reveal and race to claim the pseudonym.
+  A copied exchange key is no use for making pads either. A wallet finds its
+  seat by its account, not by its key, so a copy cannot make an honest member
+  post as the wrong seat.
 - **Forging the circle does not pay.** A circle that leaves out an honest
   member's pseudonym is never accepted. When the run is revealed, the forger's
   post does not open, and the forger is ejected.
@@ -181,8 +188,11 @@ recipient's letter from a forgery.
   run is revealed and restarts with nobody ejected. A draw is called off after
   eight runs, and members get their bonds back.
 - **Bonds come back with the letters.** A member in the draw withdraws only
-  after sending their letters, because without a letter their Santa cannot know
-  who they are.
+  after posting their letters, so a wallet sends them before it takes the bond
+  back. The contract cannot tell a real letter from a decoy, which is the point
+  of them, so it cannot check that one was real. A member who sends only
+  decoys still gets their bond back, but nobody else loses by it. Their Santa
+  cannot tell who they are, so they get no gift.
 
 ## What it does not hide
 

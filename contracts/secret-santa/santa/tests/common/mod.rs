@@ -87,21 +87,34 @@ impl Member {
         self.pseudonym = other.pseudonym;
     }
 
-    pub fn keys(&self) -> Keys {
+    pub fn keys(&self, draw: &ContractAddress, run: u32) -> Keys {
         Keys {
             exchange: public(&self.exchange),
-            commitment: commitment(sha256, &self.pseudonym, &self.salt),
+            commitment: commitment(
+                sha256,
+                draw,
+                run,
+                &self.account,
+                &self.pseudonym,
+                &self.salt,
+            ),
         }
     }
 
-    /// The masked powers of this member's pseudonym, for the run's `members`.
+    /// The masked powers of this member's pseudonym, for the run's `members`, as the member at
+    /// `seat` (which the contract's `seat_of` gives: another member may have posted the same
+    /// exchange key, so the key does not identify the seat).
     pub fn post(
         &self,
         draw: &ContractAddress,
         run: u32,
+        seat: u32,
         members: &[secret_santa::Member],
     ) -> Points {
-        let seat = self.seat(members);
+        let mine = members
+            .iter()
+            .any(|member| member.seat == seat && member.exchange == public(&self.exchange));
+        assert!(mine, "this member's key is at their seat");
         let peers: Vec<Peer> = members
             .iter()
             .filter(|member| member.seat != seat)
@@ -126,16 +139,6 @@ impl Member {
     /// `reveal`'s arguments: the exchange secret, the pseudonym, and the salt.
     pub fn reveal(&self) -> (Point, Point, Point) {
         (self.exchange.to_bytes(), self.pseudonym, self.salt)
-    }
-
-    // This member's seat in the run: the one with their exchange key.
-    fn seat(&self, members: &[secret_santa::Member]) -> u32 {
-        let exchange = public(&self.exchange);
-        members
-            .iter()
-            .find(|member| member.exchange == exchange)
-            .expect("a member of the run")
-            .seat
     }
 
     /// Whether this member's pseudonym is on a decoded circle: what a wallet checks before it
@@ -173,6 +176,7 @@ impl Member {
     // sender's account, and the Santa's place. Only the holder of the place after the Santa's
     // can make one, so a Santa can tell the real letter from a forged one.
     fn letter_body(&self, draw: &ContractAddress, santa: u32, wish: &str) -> [u8; 128] {
+        assert!(wish.len() <= 64, "a wish fits in 64 bytes");
         let mut body = [0u8; 128];
         body[..wish.len()].copy_from_slice(wish.as_bytes());
         let nonce = random_scalar();

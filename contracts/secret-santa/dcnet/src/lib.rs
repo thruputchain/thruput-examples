@@ -30,8 +30,10 @@
 //!
 //! What this crate does not do: exchange the keys, collect the posts, or deal with a member who
 //! posts something other than powers of one message (a *jammer*). Such a post makes the sums
-//! unsolvable, and the members must then reveal their exchange keys so that everyone can
-//! [`is_contribution`]-check everyone else's post. The Secret Santa contract does all three.
+//! unsolvable -- or, about one time in `n!`, solvable to made-up messages, so members must
+//! confirm a solution before it counts. Either way, the members must then reveal their exchange
+//! keys so that everyone can [`is_contribution`]-check everyone else's post. The Secret Santa
+//! contract does all of this.
 
 #![no_std]
 
@@ -178,8 +180,9 @@ pub fn join(limbs: [u128; LIMBS]) -> Scalar {
 ///
 /// A client's work, not a contract's. Newton's identities turn the power sums into the
 /// coefficients of the polynomial whose roots are the messages, and Cantor–Zassenhaus
-/// splitting finds the roots. A jammed round's sums make a polynomial that does not split into
-/// distinct linear factors; this sees that and returns `None`.
+/// splitting finds the roots. A jammed round's sums make a random polynomial, which seldom splits
+/// into distinct linear factors; this sees that and returns `None`. About one time in `n!` it does
+/// split, and this returns messages nobody sent.
 pub fn solve(sums: &[Scalar]) -> Option<Vec<Scalar>> {
     let n = sums.len();
     if n == 0 {

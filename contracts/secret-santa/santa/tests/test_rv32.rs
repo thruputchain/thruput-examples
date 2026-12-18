@@ -32,7 +32,7 @@ fn rv32_a_draw_of_sixteen() {
     let first = &draw.members[0];
     let rest: Vec<usize> = (1..16).collect();
 
-    let keys = first.keys();
+    let keys = first.keys(&draw.address(), 1);
     report(
         "post_keys",
         draw.cost(&first.account, |c| c.post_keys(keys)),
@@ -40,7 +40,7 @@ fn rv32_a_draw_of_sixteen() {
     draw.post_keys(&rest);
 
     let members = draw.view(|c| c.members());
-    let post = first.post(&draw.address(), 1, &members);
+    let post = first.post(&draw.address(), 1, 0, &members);
     report("mix", draw.cost(&first.account, |c| c.mix(post)));
     draw.mix(&rest, |_, post| post);
 
@@ -77,7 +77,7 @@ fn rv32_a_reveal_among_sixteen() {
         values[15] = (last + Scalar::ONE).to_bytes();
         Points::try_from(values).unwrap()
     });
-    assert_eq!(draw.solve(), None);
+    assert!(draw.spoiled(&(0..15).collect::<Vec<_>>()));
 
     draw.enter(3);
     let (secret, pseudonym, salt) = draw.members[0].reveal();

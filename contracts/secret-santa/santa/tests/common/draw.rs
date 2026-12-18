@@ -148,8 +148,9 @@ impl Draw {
 
     /// Every member in `who` posts keys, in one block.
     pub fn post_keys(&self, who: &[usize]) {
+        let run = self.run().number;
         for &i in who {
-            let keys = self.members[i].keys();
+            let keys = self.members[i].keys(&self.address(), run);
             self.call(&self.members[i].account, |c| c.post_keys(keys))
                 .assert_success();
         }
@@ -161,7 +162,12 @@ impl Draw {
         let members = self.view(|c| c.members());
         let run = self.run().number;
         for &i in who {
-            let values = post(i, self.members[i].post(&self.address(), run, &members));
+            let account = self.members[i].account;
+            let seat = self.view(|c| c.seat_of(account)).unwrap();
+            let values = post(
+                i,
+                self.members[i].post(&self.address(), run, seat, &members),
+            );
             self.call(&self.members[i].account, |c| c.mix(values))
                 .assert_success();
         }
@@ -177,6 +183,20 @@ impl Draw {
             .collect();
         let solution: Vec<Point> = dcnet::solve(&sums)?.iter().map(|m| m.to_bytes()).collect();
         Some(Points::try_from(solution).unwrap())
+    }
+
+    /// Whether the run's sums leave one of `who` off: they solve to no circle at all, or to one
+    /// without that member's pseudonym. Sums that are not every member's honest posts solve to
+    /// nothing, except about one time in `n!`, when they solve to made-up pseudonyms; for a run of
+    /// four, that is one in 24, so a test cannot count on "nothing". Either way, nobody left off
+    /// accepts the circle.
+    pub fn spoiled(&self, who: &[usize]) -> bool {
+        match self.solve() {
+            None => true,
+            Some(circle) => who
+                .iter()
+                .any(|&i| !circle.contains(&self.members[i].pseudonym)),
+        }
     }
 
     pub fn decode(&self) {

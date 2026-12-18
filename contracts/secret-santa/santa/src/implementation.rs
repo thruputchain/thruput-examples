@@ -478,7 +478,14 @@ impl SecretSanta {
         );
         ensure(
             multiply(&e, &BASEPOINT) == Some(keys.exchange)
-                && commitment(hash, &pseudonym, &salt) == keys.commitment,
+                && commitment(
+                    hash,
+                    &get_current_address(),
+                    run.number,
+                    &get_caller(),
+                    &pseudonym,
+                    &salt,
+                ) == keys.commitment,
             SantaError::Mismatch,
         );
 
@@ -587,6 +594,10 @@ impl SecretSanta {
     /// Send a letter to every place on the circle, in order: one to the caller's Santa, the
     /// place just before the caller's own, and decoys to the rest. Each is logged as a
     /// [`Letter`] event.
+    ///
+    /// The contract cannot tell a real letter from a decoy, so it cannot check that one is real.
+    /// A member who sends only decoys keeps nobody but themselves from a gift: their Santa
+    /// cannot tell who they are.
     pub fn send_letters(&mut self, letters: Letters) {
         ensure(self.phase() == Phase::Drawn, SantaError::WrongPhase);
         let run = self.run.get();
@@ -697,6 +708,12 @@ impl SecretSanta {
 
     pub fn run(&self) -> Run {
         self.run.get()
+    }
+
+    /// An invitee's seat. A wallet posts as its own seat: two members can post the same
+    /// exchange key, so a key does not identify a seat.
+    pub fn seat_of(&self, account: ContractAddress) -> Option<u32> {
+        self.seat_of.at(&account).try_get().none_if_missing()
     }
 
     pub fn seat(&self, index: u32) -> Option<Seat> {
@@ -831,8 +848,31 @@ fn hash(data: &[u8]) -> [u8; 32] {
 }
 
 /// The commitment a member posts to their pseudonym, with a random `salt` so that it hides it.
-pub fn commitment(hash: impl Fn(&[u8]) -> [u8; 32], pseudonym: &Point, salt: &Point) -> Point {
-    hash(&[*b"thruput.example.santa.commit.v1\0", *pseudonym, *salt].concat())
+///
+/// Bound to the draw, the run and the member, so that only the member who posted it can open it:
+/// another member who copied it could otherwise watch for its opening in a reveal, and race to
+/// claim the pseudonym first.
+pub fn commitment(
+    hash: impl Fn(&[u8]) -> [u8; 32],
+    draw: &ContractAddress,
+    run: u32,
+    member: &ContractAddress,
+    pseudonym: &Point,
+    salt: &Point,
+) -> Point {
+    let mut number = [0u8; 32];
+    number[..4].copy_from_slice(&run.to_le_bytes());
+    hash(
+        &[
+            *b"thruput.example.santa.commit.v2\0",
+            draw.into_inner(),
+            number,
+            member.into_inner(),
+            *pseudonym,
+            *salt,
+        ]
+        .concat(),
+    )
 }
 
 /// What a run's pads are derived for, so that no two runs, and no two draws, share a pad.
