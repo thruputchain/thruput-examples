@@ -117,12 +117,16 @@ fn everyone_learns_whom_they_give_to() {
     // One circle through everyone: from Ann, following who gives to whom meets all five before
     // it comes back to her. No pairs, and nobody left out.
     let ann = draw.members[0].account;
-    let (mut at, mut steps) = (ann, 0);
-    while steps == 0 || (at != ann && steps <= 5) {
+    let mut at = ann;
+    for step in 1..=draw.members.len() {
         at = gives_to[&at];
-        steps += 1;
+        let last = step == draw.members.len();
+        assert_eq!(
+            at == ann,
+            last,
+            "back at Ann after everyone, and not before"
+        );
     }
-    assert_eq!(steps, 5);
 
     for member in &draw.members {
         draw.call(&member.account, |c| c.withdraw())
@@ -139,9 +143,10 @@ fn everyone_learns_whom_they_give_to() {
 #[test]
 fn a_second_post_in_one_block_does_not_land() {
     let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
-    draw.join(&[0, 1, 2, 3]);
+    let everyone = [0, 1, 2, 3];
+    draw.join(&everyone);
     draw.enter(0);
-    draw.post_keys(&[0, 1, 2, 3]);
+    draw.post_keys(&everyone);
 
     let members = draw.view(|c| c.members());
     let post = draw.members[0].post(&draw.address(), 1, 0, &members);
@@ -159,7 +164,7 @@ fn a_second_post_in_one_block_does_not_land() {
     .assert_success();
     draw.mix(&[2, 3], |_, post| post);
     draw.decode();
-    draw.accept(&[0, 1, 2, 3]);
+    draw.accept(&everyone);
     assert_eq!(draw.phase(), Phase::Drawn);
 }
 
@@ -284,8 +289,8 @@ fn a_pseudonym_is_revealed_once() {
     let everyone = [0, 1, 2, 3];
     draw.join(&everyone);
     draw.enter(0);
-    let (rest, dan) = draw.members.split_at_mut(3);
-    dan[0].copy_pseudonym_of(&rest[2]);
+    let (others, dan) = draw.members.split_at_mut(3);
+    dan[0].copy_pseudonym_of(&others[2]);
     draw.post_keys(&everyone);
     draw.mix(&everyone, |_, post| post);
     // A repeated pseudonym is a repeated root, so these sums never solve.

@@ -32,8 +32,8 @@
 //! posts something other than powers of one message (a *jammer*). Such a post makes the sums
 //! unsolvable -- or, about one time in `n!`, solvable to made-up messages, so members must
 //! confirm a solution before it counts. Either way, the members must then reveal their exchange
-//! keys so that everyone can [`is_contribution`]-check everyone else's post. The Secret Santa
-//! contract does all of this.
+//! keys so that everyone can check everyone else's post with [`is_contribution`]. The Secret
+//! Santa contract does all of this.
 
 #![no_std]
 
@@ -58,7 +58,7 @@ const SHARED_AT: usize = PAD_DOMAIN.len();
 const SESSION_AT: usize = SHARED_AT + 32;
 const SLOT_AT: usize = SESSION_AT + 32;
 const HALF_AT: usize = SLOT_AT + 4;
-const PAD_INPUT: usize = HALF_AT + 1;
+const PAD_INPUT_BYTES: usize = HALF_AT + 1;
 
 /// One member's secret shared with another member, and whether this member adds the pad derived
 /// from it (the other one subtracts it).
@@ -82,7 +82,7 @@ pub fn pad(
     session: &[u8; 32],
     slot: u32,
 ) -> Scalar {
-    let mut input = [0u8; PAD_INPUT];
+    let mut input = [0u8; PAD_INPUT_BYTES];
     input[..SHARED_AT].copy_from_slice(PAD_DOMAIN);
     input[SHARED_AT..SESSION_AT].copy_from_slice(shared);
     input[SESSION_AT..SLOT_AT].copy_from_slice(session);
@@ -102,9 +102,13 @@ pub fn mask(
     slot: u32,
     peers: &[Peer],
 ) -> Scalar {
-    peers.iter().fold(Scalar::ZERO, |mask, peer| {
-        let pad = pad(hash, &peer.shared, session, slot);
-        if peer.adds { mask + pad } else { mask - pad }
+    peers.iter().fold(Scalar::ZERO, |acc, peer| {
+        let peer_pad = pad(hash, &peer.shared, session, slot);
+        if peer.adds {
+            acc + peer_pad
+        } else {
+            acc - peer_pad
+        }
     })
 }
 
@@ -140,7 +144,7 @@ pub fn is_contribution(
     powers(message, posted.len())
         .zip(posted)
         .zip(1u32..)
-        .all(|((power, posted), slot)| *posted - mask(hash, session, slot, peers) == power)
+        .all(|((power, value), slot)| *value - mask(hash, session, slot, peers) == power)
 }
 
 /// Whether `messages` have the power sums `sums`: `sums[k - 1]` is the sum of their `k`-th
@@ -167,7 +171,7 @@ pub fn sums_match(messages: &[Scalar], sums: &[Scalar]) -> bool {
 pub fn split(scalar: &Scalar) -> [u128; LIMBS] {
     let bytes = scalar.to_bytes();
     let mut limbs = [0u128; LIMBS];
-    for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks(LIMB_BITS as usize / 8)) {
+    for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks((LIMB_BITS / 8) as usize)) {
         let mut wide = [0u8; 16];
         wide[..chunk.len()].copy_from_slice(chunk);
         *limb = u128::from_le_bytes(wide);

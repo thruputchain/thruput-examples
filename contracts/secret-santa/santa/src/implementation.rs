@@ -84,10 +84,15 @@ pub type Point = [u8; 32];
 /// Thirty-two opaque bytes: a scalar's canonical little-endian encoding, a hash, or a salt.
 pub type Bytes32 = [u8; 32];
 
+/// Pseudonyms: a decoded circle, sorted.
 pub type Points = VecM<Point, MAX_MEMBERS>;
+/// Scalars, one for each member of a run: a member's masked post, or the run's power sums.
 pub type Scalars = VecM<Bytes32, MAX_MEMBERS>;
+/// The accounts a draw seats, in seat order.
 pub type Invitees = VecM<ContractAddress, MAX_MEMBERS>;
+/// The members of a run, in seat order.
 pub type Members = VecM<Member, MAX_MEMBERS>;
+/// A member's letters, one to each place on the circle, in order.
 pub type Letters = VecM<Sealed, MAX_MEMBERS>;
 
 /// What a phase of a run is for. Each lasts the draw's window, and some end early.
