@@ -1,6 +1,7 @@
 //! A draw for the tests to drive: the contract, its members, and a frozen clock.
 
 use super::Member;
+use curve25519_dalek::scalar::Scalar;
 use secret_santa::*;
 use std::panic::AssertUnwindSafe;
 use thruput_erc20_if::ERC20Client;
@@ -173,7 +174,7 @@ impl Draw {
         let sums: Vec<_> = self
             .view(|c| c.sums())
             .iter()
-            .map(|sum| curve25519_dalek::scalar::Scalar::from_canonical_bytes(*sum).unwrap())
+            .map(|sum| Scalar::from_canonical_bytes(*sum).unwrap())
             .collect();
         let solution: Vec<Point> = dcnet::solve(&sums)?.iter().map(|m| m.to_bytes()).collect();
         Some(Points::try_from(solution).unwrap())

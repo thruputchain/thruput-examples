@@ -58,7 +58,8 @@ const PAD_DOMAIN: &[u8; 16] = b"dcnet.pad.v1\0\0\0\0";
 pub struct Peer {
     /// The pair's Diffie–Hellman secret: each member's private key times the other's public key.
     pub shared: [u8; 32],
-    /// Whether this member adds the pair's pads; the member with the lower seat does.
+    /// Whether this member adds the pair's pads. Exactly one member of each pair does, and the
+    /// other subtracts them; which one is the caller's convention.
     pub adds: bool,
 }
 
@@ -240,8 +241,8 @@ fn trim(mut p: Poly) -> Poly {
 }
 
 fn monic(p: Poly) -> Poly {
-    let lead = p.last().map_or(Scalar::ONE, Scalar::invert);
-    p.into_iter().map(|c| c * lead).collect()
+    let inv = p.last().map_or(Scalar::ONE, Scalar::invert);
+    p.into_iter().map(|c| c * inv).collect()
 }
 
 // Quotient and remainder of `a` by a nonzero `b`.

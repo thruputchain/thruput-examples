@@ -462,7 +462,7 @@ impl SecretSanta {
         ensure(
             multiply(&exchange_secret, &BASEPOINT) == Some(keys.exchange)
                 && commitment(
-                    hash,
+                    &hash,
                     &get_current_address(),
                     run.number,
                     &get_caller(),
@@ -473,7 +473,7 @@ impl SecretSanta {
         );
 
         // The pads this member shares with every other member of the run, recomputed from its
-        // secret and their public keys.
+        // secret and their public keys. Of each pair, the member with the lower seat adds.
         let mut peers = Vec::new();
         for member in self.members_of(run.number).iter() {
             if member.seat != index {
@@ -491,7 +491,7 @@ impl SecretSanta {
         ensure(
             dcnet::is_contribution(
                 &hash,
-                &session(hash, &get_current_address(), run.number),
+                &session(&hash, &get_current_address(), run.number),
                 message,
                 &posted,
                 &peers,
@@ -532,12 +532,12 @@ impl SecretSanta {
         let keyed = self.keyed_count(run.number);
         let mixed = self.mixed_count(run.number);
 
-        let everyone_revealed = self
-            .members_of(run.number)
+        let members = self.members_of(run.number);
+        let everyone_revealed = members
             .iter()
             .all(|member| self.has_revealed(run.number, member.seat));
         if keyed >= MIN_MEMBERS {
-            for member in self.members_of(run.number).iter() {
+            for member in members.iter() {
                 let failed = if mixed < keyed {
                     !self.has_posted(run.number, member.seat)
                 } else if everyone_revealed && run.outcome == Outcome::Decoded {
@@ -656,19 +656,12 @@ impl SecretSanta {
         }
         // A decoded run waits for every member's accept; an undecoded one, for a decoding. Either
         // way, when its window closes, the run is revealed.
-        let waiting = if run.outcome == Outcome::Decoded {
-            Phase::Accepting
+        let (waiting, closes) = if run.outcome == Outcome::Decoded {
+            (Phase::Accepting, ACCEPTING_CLOSES)
         } else {
-            Phase::Decoding
+            (Phase::Decoding, DECODING_CLOSES)
         };
-        let reveal_from = self.deadline(
-            &run,
-            if waiting == Phase::Accepting {
-                ACCEPTING_CLOSES
-            } else {
-                DECODING_CLOSES
-            },
-        );
+        let reveal_from = self.deadline(&run, closes);
         if now < reveal_from {
             waiting
         } else if now < reveal_from + self.window() {
@@ -851,7 +844,7 @@ fn hash(data: &[u8]) -> [u8; 32] {
 /// another member who copied it could otherwise watch for its opening in a reveal, and race to
 /// claim the pseudonym first.
 pub fn commitment(
-    hash: impl Fn(&[u8]) -> [u8; 32],
+    hash: &impl Fn(&[u8]) -> [u8; 32],
     draw: &ContractAddress,
     run: u32,
     member: &ContractAddress,
@@ -872,7 +865,7 @@ pub fn commitment(
 }
 
 /// What a run's pads are derived for, so that no two runs, and no two draws, share a pad.
-pub fn session(hash: impl Fn(&[u8]) -> [u8; 32], draw: &ContractAddress, run: u32) -> Bytes32 {
+pub fn session(hash: &impl Fn(&[u8]) -> [u8; 32], draw: &ContractAddress, run: u32) -> Bytes32 {
     hash(
         &[
             *b"thruput.example.santa.session.v1",

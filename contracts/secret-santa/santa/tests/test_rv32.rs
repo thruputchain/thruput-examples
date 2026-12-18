@@ -9,10 +9,10 @@ mod common;
 use common::*;
 use curve25519_dalek::scalar::Scalar;
 use secret_santa::{MAX_MEMBERS, Scalars};
+use thruput_sdk::{ContractAddress, Named};
 
 // The most members a draw allows.
 const MAX: usize = MAX_MEMBERS as usize;
-use thruput_sdk::{ContractAddress, Named};
 
 fn sixteen() -> Draw {
     let names: Vec<String> = (0..MAX).map(|i| format!("member {i}")).collect();

@@ -97,7 +97,7 @@ impl Member {
         Keys {
             exchange: public(&self.exchange_secret),
             commitment: commitment(
-                sha256,
+                &sha256,
                 draw,
                 run,
                 &self.account,
@@ -127,13 +127,14 @@ impl Member {
             .map(|member| Peer {
                 // `post_keys` refuses an exchange key that is not a point.
                 shared: dh(&self.exchange_secret, &member.exchange).expect("a point"),
+                // Of each pair, the member with the lower seat adds; the contract checks the same.
                 adds: seat < member.seat,
             })
             .collect();
         let message = Scalar::from_canonical_bytes(self.pseudonym).unwrap();
         let values = dcnet::contribution(
             &sha256,
-            &session(sha256, draw, run),
+            &session(&sha256, draw, run),
             message,
             members.len(),
             &peers,
