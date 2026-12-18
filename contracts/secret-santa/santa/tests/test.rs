@@ -7,7 +7,7 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{BOND, Draw, FUNDS, Member, WINDOW, error, sha256};
+use common::{BOND, Draw, FUNDS, Member, WINDOW, sha256, thrown};
 use curve25519_dalek::scalar::Scalar;
 use secret_santa::*;
 use std::panic::AssertUnwindSafe;
@@ -25,7 +25,7 @@ fn everyone_learns_whom_they_give_to() {
     draw.join(&everyone);
 
     draw.enter(0);
-    assert_eq!(draw.phase(), Phase::Keys);
+    assert_eq!(draw.phase(), Phase::Keying);
     draw.post_keys(&everyone);
     // Everyone posted keys, so mixing opens without waiting out the window.
     assert_eq!(draw.phase(), Phase::Mixing);
@@ -47,8 +47,8 @@ fn everyone_learns_whom_they_give_to() {
     changed.sort();
     let changed = Points::try_from(changed).unwrap();
     draw.call(&stranger, |c| {
-        assert_eq!(error(c.try_decode(swapped)), Some(SantaError::NotSorted));
-        assert_eq!(error(c.try_decode(changed)), Some(SantaError::Mismatch));
+        assert_eq!(thrown(c.try_decode(swapped)), Some(SantaError::NotSorted));
+        assert_eq!(thrown(c.try_decode(changed)), Some(SantaError::Mismatch));
     })
     .assert_success();
     draw.decode();
@@ -61,7 +61,7 @@ fn everyone_learns_whom_they_give_to() {
 
     // A member who has not sent their letters cannot take the bond back yet.
     draw.call(&draw.members[0].account, |c| {
-        assert_eq!(error(c.try_withdraw()), Some(SantaError::LettersFirst));
+        assert_eq!(thrown(c.try_withdraw()), Some(SantaError::LettersFirst));
     })
     .assert_success();
 
@@ -159,7 +159,7 @@ fn a_second_post_in_one_block_does_not_land() {
 
     let post = draw.members[0].post(&draw.address(), 1, 0, &members);
     draw.call(&draw.members[0].account, |c| {
-        assert_eq!(error(c.try_mix(post)), Some(SantaError::AlreadyDone));
+        assert_eq!(thrown(c.try_mix(post)), Some(SantaError::AlreadyDone));
     })
     .assert_success();
     draw.mix(&[2, 3], |_, post| post);
@@ -190,7 +190,7 @@ fn a_member_who_does_not_mix_is_left_out() {
     draw.restart();
     assert_eq!(draw.view(|c| c.seat(4)).unwrap().status, Status::Ejected);
     assert_eq!(draw.run().number, 2);
-    assert_eq!(draw.phase(), Phase::Keys);
+    assert_eq!(draw.phase(), Phase::Keying);
 
     // A fresh run, with fresh secrets.
     for member in &mut draw.members {
@@ -201,7 +201,7 @@ fn a_member_who_does_not_mix_is_left_out() {
             exchange: BASEPOINT,
             commitment: BASEPOINT,
         };
-        assert_eq!(error(c.try_post_keys(keys)), Some(SantaError::NotInvited));
+        assert_eq!(thrown(c.try_post_keys(keys)), Some(SantaError::NotInvited));
     })
     .assert_success();
     draw.post_keys(&[0, 1, 2, 3]);
@@ -213,7 +213,7 @@ fn a_member_who_does_not_mix_is_left_out() {
 
     // The ejected member's bond stays in the contract.
     draw.call(&draw.members[4].account, |c| {
-        assert_eq!(error(c.try_withdraw()), Some(SantaError::NotInvited));
+        assert_eq!(thrown(c.try_withdraw()), Some(SantaError::NotInvited));
     })
     .assert_success();
     assert_eq!(draw.balance(&draw.address()), 5 * i128::from(BOND));
@@ -246,7 +246,7 @@ fn a_jammer_is_found_and_left_out() {
     honest.sort();
     let honest = Points::try_from(honest).unwrap();
     draw.call(&ContractAddress::named("anyone"), |c| {
-        assert_eq!(error(c.try_decode(honest)), Some(SantaError::Mismatch));
+        assert_eq!(thrown(c.try_decode(honest)), Some(SantaError::Mismatch));
     })
     .assert_success();
 
@@ -256,7 +256,7 @@ fn a_jammer_is_found_and_left_out() {
     let (secret, pseudonym, salt) = draw.members[2].reveal();
     draw.call(&draw.members[2].account, |c| {
         assert_eq!(
-            error(c.try_reveal(secret, pseudonym, salt)),
+            thrown(c.try_reveal(secret, pseudonym, salt)),
             Some(SantaError::Mismatch)
         );
     })
@@ -301,7 +301,7 @@ fn a_pseudonym_is_revealed_once() {
     let (secret, pseudonym, salt) = draw.members[3].reveal();
     draw.call(&draw.members[3].account, |c| {
         assert_eq!(
-            error(c.try_reveal(secret, pseudonym, salt)),
+            thrown(c.try_reveal(secret, pseudonym, salt)),
             Some(SantaError::Duplicate)
         );
     })
@@ -369,7 +369,7 @@ fn the_last_to_mix_cannot_forge_the_circle() {
     let (secret, pseudonym, salt) = draw.members[3].reveal();
     draw.call(&draw.members[3].account, |c| {
         assert_eq!(
-            error(c.try_reveal(secret, pseudonym, salt)),
+            thrown(c.try_reveal(secret, pseudonym, salt)),
             Some(SantaError::Mismatch)
         );
     })
@@ -443,7 +443,7 @@ fn a_copied_exchange_key_fools_no_wallet() {
     let (secret, pseudonym, salt) = draw.members[0].reveal();
     draw.call(&draw.members[0].account, |c| {
         assert_eq!(
-            error(c.try_reveal(secret, pseudonym, salt)),
+            thrown(c.try_reveal(secret, pseudonym, salt)),
             Some(SantaError::Mismatch)
         );
     })
@@ -504,7 +504,7 @@ fn a_copied_commitment_does_not_open() {
     let (_, pseudonym, salt) = draw.members[3].reveal();
     draw.call(&draw.members[0].account, |c| {
         assert_eq!(
-            error(c.try_reveal(secret, pseudonym, salt)),
+            thrown(c.try_reveal(secret, pseudonym, salt)),
             Some(SantaError::Mismatch)
         );
     })
@@ -535,7 +535,7 @@ fn too_few_members_call_the_draw_off() {
             .assert_success();
     }
     draw.call(&draw.members[2].account, |c| {
-        assert_eq!(error(c.try_withdraw()), Some(SantaError::NotInvited));
+        assert_eq!(thrown(c.try_withdraw()), Some(SantaError::NotInvited));
     })
     .assert_success();
     draw.env.advance_block();
@@ -553,7 +553,7 @@ fn a_run_with_too_few_keys_calls_the_draw_off() {
     draw.join(&everyone);
     draw.enter(0);
     draw.post_keys(&[0, 1, 2]);
-    assert_eq!(draw.phase(), Phase::Keys);
+    assert_eq!(draw.phase(), Phase::Keying);
 
     draw.enter(1);
     assert_eq!(draw.phase(), Phase::Stalled);
@@ -586,7 +586,7 @@ fn a_bad_setup_is_refused() {
             tx.call(&ann).run(AssertUnwindSafe(|| {
                 let santa = code.deploy(&DeployNonce::new(SHA256Hash::new(sha256(&[nonce as u8]))));
                 assert_eq!(
-                    error(santa.client().try_initialize(invitees, BOND, window)),
+                    thrown(santa.client().try_initialize(invitees, BOND, window)),
                     Some(SantaError::BadSetup)
                 );
             }))

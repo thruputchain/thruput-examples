@@ -241,6 +241,10 @@ pub fn solve(sums: &[Scalar]) -> Option<Vec<Scalar>> {
     (roots.len() == n).then_some(roots)
 }
 
+// How many values of `a` Cantor–Zassenhaus tries before it gives up on splitting a polynomial.
+// Each splits a product of distinct linear factors with probability at least a half.
+const SPLIT_ATTEMPTS: u64 = 256;
+
 // A polynomial, lowest coefficient first, with no zero leading coefficient (the zero polynomial is
 // empty).
 type Poly = Vec<Scalar>;
@@ -338,15 +342,15 @@ fn split_roots(g: Poly, roots: &mut Vec<Scalar>) -> Option<()> {
         }
         _ => {}
     }
-    let mut half = (-Scalar::ONE).to_bytes();
+    let mut half_order = (-Scalar::ONE).to_bytes();
     let mut carry = 0;
-    for byte in half.iter_mut().rev() {
+    for byte in half_order.iter_mut().rev() {
         let next = *byte & 1;
         *byte = (*byte >> 1) | (carry << 7);
         carry = next;
     }
-    for a in 0u64..256 {
-        let mut h = pow_mod(&[Scalar::from(a), Scalar::ONE], &half, &g);
+    for a in 0..SPLIT_ATTEMPTS {
+        let mut h = pow_mod(&[Scalar::from(a), Scalar::ONE], &half_order, &g);
         if h.is_empty() {
             h.push(Scalar::ZERO);
         }

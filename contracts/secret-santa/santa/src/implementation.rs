@@ -14,7 +14,7 @@
 //!
 //! A run of the draw goes:
 //!
-//! 1. **Keys.** Each member posts a fresh exchange key, and a commitment to their pseudonym.
+//! 1. **Keying.** Each member posts a fresh exchange key, and a commitment to their pseudonym.
 //! 2. **Mixing.** Each member posts the powers of their pseudonym, masked with pads they share with
 //!    every other member. The contract adds the posts up, in counters that concurrent transactions
 //!    only increase, so every member can post in the same block. The pads cancel in the totals,
@@ -103,7 +103,7 @@ pub enum Phase {
     Joining = 0,
     /// Members post a fresh exchange key and a commitment to their pseudonym. Ends early once
     /// every member has.
-    Keys = 1,
+    Keying = 1,
     /// Members who posted keys post their masked powers. Ends early once every one of them has.
     Mixing = 2,
     /// Anyone posts the pseudonyms that the sums solve to.
@@ -137,7 +137,7 @@ pub enum Outcome {
 pub struct Run {
     /// From 1.
     pub number: u32,
-    /// When its Keys phase opens. The first run starts when joining closes.
+    /// When its Keying phase opens. The first run starts when joining closes.
     pub start: TimePoint,
     pub outcome: Outcome,
 }
@@ -171,7 +171,7 @@ pub struct Seat {
     pub status: Status,
 }
 
-/// What a member posts in the Keys phase.
+/// What a member posts in the Keying phase.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Keys {
@@ -317,8 +317,8 @@ impl SecretSanta {
     /// Take a seat, paying the bond from an allowance granted to this contract.
     pub fn join(&mut self) {
         ensure(self.phase() == Phase::Joining, SantaError::WrongPhase);
-        let (index, mut seat) = self.caller_seat();
-        ensure(seat.status == Status::Invited, SantaError::AlreadyDone);
+        let (seat, mut record) = self.caller_seat();
+        ensure(record.status == Status::Invited, SantaError::AlreadyDone);
 
         let bond = self.config.get().bond;
         if bond > 0 {
@@ -328,15 +328,15 @@ impl SecretSanta {
                 i128::from(bond),
             );
         }
-        seat.status = Status::Joined;
-        self.seats.at_mut(index).set_exclusive(&seat);
+        record.status = Status::Joined;
+        self.seats.at_mut(seat).set_exclusive(&record);
         self.active.lazy_increase(1);
     }
 
     /// Post this run's exchange key, and a [`commitment`] to a fresh pseudonym.
     ///
     /// Reads no count, so the members' posts merge: a member who has not posted yet is proof that
-    /// not everyone has, and the Keys phase is open until the window ends.
+    /// not everyone has, and the Keying phase is open until the window ends.
     pub fn post_keys(&mut self, keys: Keys) {
         let run = self.open_run();
         let now = block::get_block_timepoint();
@@ -344,14 +344,14 @@ impl SecretSanta {
             run.start <= now && now < self.deadline(&run, KEYS_CLOSES),
             SantaError::WrongPhase,
         );
-        let (index, seat) = self.caller_seat();
-        ensure(seat.status == Status::Joined, SantaError::NotInvited);
+        let (seat, record) = self.caller_seat();
+        ensure(record.status == Status::Joined, SantaError::NotInvited);
         ensure(is_point(&keys.exchange), SantaError::BadEncoding);
 
-        ensure(!self.has_keys(run.number, index), SantaError::AlreadyDone);
+        ensure(!self.has_keys(run.number, seat), SantaError::AlreadyDone);
         self.keys
             .at_mut(&run.number)
-            .at_mut(index)
+            .at_mut(seat)
             .set_exclusive(&keys);
         self.keyed.at_mut(&run.number).lazy_increase(1);
     }
@@ -374,17 +374,17 @@ impl SecretSanta {
                 && now < self.deadline(&run, MIXING_CLOSES),
             SantaError::WrongPhase,
         );
-        let index = self.caller_in_run(run.number);
+        let seat = self.caller_in_run(run.number);
         ensure(values.len() as u32 == keyed, SantaError::WrongLength);
         let mut scalars = Vec::with_capacity(values.len());
         for value in values.iter() {
             scalars.push(scalar(value).or_throw(SantaError::BadEncoding));
         }
 
-        ensure(!self.has_posted(run.number, index), SantaError::AlreadyDone);
+        ensure(!self.has_posted(run.number, seat), SantaError::AlreadyDone);
         self.posts
             .at_mut(&run.number)
-            .at_mut(index)
+            .at_mut(seat)
             .set_exclusive(&values);
 
         let mut sums = self.sums.at_mut(&run.number);
@@ -404,8 +404,8 @@ impl SecretSanta {
     pub fn decode(&mut self, pseudonyms: Points) {
         ensure(self.phase() == Phase::Decoding, SantaError::WrongPhase);
         let mut run = self.run.get();
-        let n = self.keyed_count(run.number);
-        ensure(pseudonyms.len() as u32 == n, SantaError::WrongLength);
+        let keyed = self.keyed_count(run.number);
+        ensure(pseudonyms.len() as u32 == keyed, SantaError::WrongLength);
         ensure(
             pseudonyms.windows(2).all(|pair| pair[0] < pair[1]),
             SantaError::NotSorted,
@@ -416,7 +416,7 @@ impl SecretSanta {
         }
         ensure(all_points(&pseudonyms), SantaError::BadEncoding);
         ensure(
-            dcnet::sums_match(&messages, &self.sums_of(run.number, n)),
+            dcnet::sums_match(&messages, &self.sums_of(run.number, keyed)),
             SantaError::Mismatch,
         );
 
@@ -436,14 +436,14 @@ impl SecretSanta {
                 && block::get_block_timepoint() < self.deadline(&run, ACCEPTING_CLOSES),
             SantaError::WrongPhase,
         );
-        let index = self.caller_in_run(run.number);
+        let seat = self.caller_in_run(run.number);
         ensure(
-            !self.has_accepted(run.number, index),
+            !self.has_accepted(run.number, seat),
             SantaError::AlreadyDone,
         );
         self.accepts
             .at_mut(&run.number)
-            .at_mut(index)
+            .at_mut(seat)
             .set_exclusive(&true);
         self.accepted.at_mut(&run.number).lazy_increase(1);
     }
@@ -454,10 +454,10 @@ impl SecretSanta {
     pub fn reveal(&mut self, secret: Bytes32, pseudonym: Point, salt: Bytes32) {
         ensure(self.phase() == Phase::Revealing, SantaError::WrongPhase);
         let run = self.run.get();
-        let index = self.caller_in_run(run.number);
-        let keys = self.keys.at(&run.number).at(index).get();
+        let seat = self.caller_in_run(run.number);
+        let keys = self.keys.at(&run.number).at(seat).get();
         ensure(
-            !self.has_revealed(run.number, index),
+            !self.has_revealed(run.number, seat),
             SantaError::AlreadyDone,
         );
 
@@ -467,7 +467,7 @@ impl SecretSanta {
         ensure(
             multiply(&exchange_secret, &BASEPOINT) == Some(keys.exchange)
                 && commitment(
-                    &hash,
+                    &sha256,
                     &get_current_address(),
                     run.number,
                     &get_caller(),
@@ -481,22 +481,22 @@ impl SecretSanta {
         // secret and their public keys. Of each pair, the member with the lower seat adds.
         let mut peers = Vec::new();
         for member in self.members_of(run.number).iter() {
-            if member.seat != index {
+            if member.seat != seat {
                 peers.push(Peer {
                     shared: multiply(&exchange_secret, &member.exchange)
                         .or_throw(SantaError::BadEncoding),
-                    adds: index < member.seat,
+                    adds: seat < member.seat,
                 });
             }
         }
         let mut posted = Vec::new();
-        for value in self.posts.at(&run.number).at(index).get().iter() {
+        for value in self.posts.at(&run.number).at(seat).get().iter() {
             posted.push(scalar(value).or_throw(SantaError::BadEncoding));
         }
         ensure(
             dcnet::is_contribution(
-                &hash,
-                &session(&hash, &get_current_address(), run.number),
+                &sha256,
+                &session(&sha256, &get_current_address(), run.number),
                 message,
                 &posted,
                 &peers,
@@ -518,10 +518,10 @@ impl SecretSanta {
         self.claimed
             .at_mut(&run.number)
             .at_mut(&pseudonym)
-            .set_exclusive(&index);
+            .set_exclusive(&seat);
         self.revealed
             .at_mut(&run.number)
-            .at_mut(index)
+            .at_mut(seat)
             .set_exclusive(&pseudonym);
     }
 
@@ -551,9 +551,9 @@ impl SecretSanta {
                     !self.has_revealed(run.number, member.seat)
                 };
                 if failed {
-                    let mut seat = self.seats.at(member.seat).get();
-                    seat.status = Status::Ejected;
-                    self.seats.at_mut(member.seat).set_exclusive(&seat);
+                    let mut record = self.seats.at(member.seat).get();
+                    record.status = Status::Ejected;
+                    self.seats.at_mut(member.seat).set_exclusive(&record);
                     self.active.decrease(1);
                 }
             }
@@ -583,9 +583,9 @@ impl SecretSanta {
     pub fn send_letters(&mut self, letters: Letters) {
         ensure(self.phase() == Phase::Drawn, SantaError::WrongPhase);
         let run = self.run.get();
-        let index = self.caller_in_run(run.number);
+        let seat = self.caller_in_run(run.number);
         ensure(
-            self.letters_sent.at(index).try_get().none_if_missing() != Some(true),
+            self.letters_sent.at(seat).try_get().none_if_missing() != Some(true),
             SantaError::AlreadyDone,
         );
         ensure(
@@ -600,7 +600,7 @@ impl SecretSanta {
                 sealed: *sealed,
             });
         }
-        self.letters_sent.at_mut(index).set_exclusive(&true);
+        self.letters_sent.at_mut(seat).set_exclusive(&true);
     }
 
     /// Take back the bond: once the draw is made, after sending letters (a member who was not in
@@ -611,17 +611,17 @@ impl SecretSanta {
             phase == Phase::Drawn || phase == Phase::Canceled,
             SantaError::WrongPhase,
         );
-        let (index, mut seat) = self.caller_seat();
-        ensure(seat.status == Status::Joined, SantaError::NotInvited);
+        let (seat, mut record) = self.caller_seat();
+        ensure(record.status == Status::Joined, SantaError::NotInvited);
         if phase == Phase::Drawn {
             let run = self.run.get().number;
-            let in_draw = self.has_keys(run, index);
-            let sent = self.letters_sent.at(index).try_get().none_if_missing() == Some(true);
+            let in_draw = self.has_keys(run, seat);
+            let sent = self.letters_sent.at(seat).try_get().none_if_missing() == Some(true);
             ensure(!in_draw || sent, SantaError::LettersFirst);
         }
 
-        seat.status = Status::Refunded;
-        self.seats.at_mut(index).set_exclusive(&seat);
+        record.status = Status::Refunded;
+        self.seats.at_mut(seat).set_exclusive(&record);
         let bond = self.config.get().bond;
         if bond > 0 {
             ERC20Client::new(&ADDRESS_NATIVE_TOKEN).transfer(&get_caller(), i128::from(bond));
@@ -646,7 +646,7 @@ impl SecretSanta {
         }
         let keyed = self.keyed_count(run.number);
         if keyed < self.active_count() && now < self.deadline(&run, KEYS_CLOSES) {
-            return Phase::Keys;
+            return Phase::Keying;
         }
         if keyed < MIN_MEMBERS {
             return Phase::Stalled;
@@ -690,11 +690,11 @@ impl SecretSanta {
         self.seat_of.at(&account).try_get().none_if_missing()
     }
 
-    pub fn seat(&self, index: u32) -> Option<Seat> {
-        if index >= MAX_MEMBERS {
+    pub fn seat(&self, seat: u32) -> Option<Seat> {
+        if seat >= MAX_MEMBERS {
             return None;
         }
-        self.seats.at(index).try_get().none_if_missing()
+        self.seats.at(seat).try_get().none_if_missing()
     }
 
     /// The members of the current run, by seat: those who posted keys.
@@ -795,20 +795,20 @@ impl SecretSanta {
     }
 
     fn caller_seat(&self) -> (u32, Seat) {
-        let index = self
+        let seat = self
             .seat_of
             .at(&get_caller())
             .try_get()
             .none_if_missing()
             .or_throw(SantaError::NotInvited);
-        (index, self.seats.at(index).get())
+        (seat, self.seats.at(seat).get())
     }
 
     // The caller's seat, if they posted keys in `run`.
     fn caller_in_run(&self, run: u32) -> u32 {
-        let (index, _) = self.caller_seat();
-        ensure(self.has_keys(run, index), SantaError::NotInRun);
-        index
+        let (seat, _) = self.caller_seat();
+        ensure(self.has_keys(run, seat), SantaError::NotInRun);
+        seat
     }
 
     fn members_of(&self, run: u32) -> Members {
@@ -839,7 +839,7 @@ impl SecretSanta {
     }
 }
 
-fn hash(data: &[u8]) -> [u8; 32] {
+fn sha256(data: &[u8]) -> [u8; 32] {
     crypto::sha256(data).into_inner()
 }
 

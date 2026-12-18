@@ -239,7 +239,7 @@ impl Draw {
 }
 
 /// The contract error a refused call threw.
-pub fn error<T: core::fmt::Debug, E: MatchExn + core::fmt::Debug>(
+pub fn thrown<T: core::fmt::Debug, E: MatchExn + core::fmt::Debug>(
     result: Result<T, E>,
 ) -> Option<SantaError> {
     result.unwrap_err().try_as()

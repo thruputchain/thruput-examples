@@ -83,7 +83,7 @@ a run lasts one window, and some end early.
 
 | Phase | Who | What |
 | --- | --- | --- |
-| Keys | each member | `post_keys`: a fresh exchange key for this run, and a commitment to a fresh pseudonym. Ends early once everyone has posted. |
+| Keying | each member | `post_keys`: a fresh exchange key for this run, and a commitment to a fresh pseudonym. Ends early once everyone has posted. |
 | Mixing | each member | `mix`: the powers of their pseudonym, masked. Ends early once everyone has mixed. |
 | Decoding | anyone | `decode`: the pseudonyms the sums solve to. The contract checks them against the sums. |
 | Accepting | each member | `accept`: once the member has found their own pseudonym on the circle. When everyone has accepted, the draw is made. |
