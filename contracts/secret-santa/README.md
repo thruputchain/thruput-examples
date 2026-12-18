@@ -56,16 +56,16 @@ cargo test -p dcnet --locked
 cargo test -p secret-santa --locked --test test
 ```
 
-Expected: **2 tests pass**, then **11 tests pass**. In the first test five
+Expected: **2 tests pass**, then **12 tests pass**. In the first test five
 friends draw names. Each phase's posts land in one block, anyone solves the
 sums, and every friend accepts the circle. Each friend then opens the letters
 to their place. Exactly one is real, from the friend they give to, and the
 gifts go once round the circle. Other tests show a second post by one member in
 one block failing, and a member who never mixes being dropped. They show a
-jammer, two colluders, a forged circle, copied keys and a copied commitment,
-and a member who refuses a fair circle, each being found. They also cover calling off a draw that is too small, and refusing
-a bad setup. Expected exceptions appear in the output. The final result decides
-success.
+jammer, two colluders, a forged circle, copied keys, a copied commitment, and a
+member who refuses a fair circle, each being found. They also cover calling off
+draws that are too small, and refusing a bad setup. Expected exceptions appear
+in the output. The final result decides success.
 
 To measure the contract as it runs on chain, with sixteen members, the most a
 draw allows:
@@ -112,9 +112,11 @@ failed it:
   forger's post does not open. If every post opens, the circle held every
   member's pseudonym. In that case `restart` ejects whoever did not accept it.
 
-Some draws are called off. A run of fewer than three members is too small:
-with two, each would know the other's Santa. A draw may also take eight runs at
-most. When a draw is called off, members `withdraw` their bonds.
+Some draws are called off. A run of fewer than four members is too small:
+with three, a member who learns whom they give to knows who gives to them, the
+one left. A draw is called off when a run's keys close with fewer than four
+members, when ejections leave fewer than four, or after eight runs. When a draw
+is called off, members `withdraw` their bonds.
 
 ## How the pseudonyms stay unlinked
 

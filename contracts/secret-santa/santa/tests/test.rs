@@ -134,10 +134,10 @@ fn everyone_learns_whom_they_give_to() {
 // the first: without that, both would add to the sums. Different members' posts merge.
 #[test]
 fn a_second_post_in_one_block_does_not_land() {
-    let draw = Draw::native(&["ann", "bob", "cat"]);
-    draw.join(&[0, 1, 2]);
+    let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
+    draw.join(&[0, 1, 2, 3]);
     draw.enter(0);
-    draw.post_keys(&[0, 1, 2]);
+    draw.post_keys(&[0, 1, 2, 3]);
 
     let members = draw.view(|c| c.members());
     let post = draw.members[0].post(&draw.address(), 1, 0, &members);
@@ -153,9 +153,9 @@ fn a_second_post_in_one_block_does_not_land() {
         assert_eq!(error(c.try_mix(post)), Some(SantaError::AlreadyDone));
     })
     .assert_success();
-    draw.mix(&[2], |_, post| post);
+    draw.mix(&[2, 3], |_, post| post);
     draw.decode();
-    draw.accept(&[0, 1, 2]);
+    draw.accept(&[0, 1, 2, 3]);
     assert_eq!(draw.phase(), Phase::Drawn);
 }
 
@@ -164,15 +164,15 @@ fn a_second_post_in_one_block_does_not_land() {
 // them.
 #[test]
 fn a_member_who_does_not_mix_is_left_out() {
-    let mut draw = Draw::native(&["ann", "bob", "cat", "dan"]);
-    let everyone = [0, 1, 2, 3];
+    let mut draw = Draw::native(&["ann", "bob", "cat", "dan", "eve"]);
+    let everyone = [0, 1, 2, 3, 4];
     draw.join(&everyone);
     draw.enter(0);
     draw.post_keys(&everyone);
-    draw.mix(&[0, 1, 2], |_, post| post);
+    draw.mix(&[0, 1, 2, 3], |_, post| post);
     assert_eq!(draw.phase(), Phase::Mixing);
     assert!(
-        draw.spoiled(&[0, 1, 2]),
+        draw.spoiled(&[0, 1, 2, 3]),
         "the pads cancel only once everyone has mixed"
     );
 
@@ -181,7 +181,7 @@ fn a_member_who_does_not_mix_is_left_out() {
     draw.call(&ContractAddress::named("anyone"), |c| c.restart())
         .assert_success();
     draw.env.advance_block();
-    assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
+    assert_eq!(draw.view(|c| c.seat(4)).unwrap().status, Status::Ejected);
     assert_eq!(draw.run().number, 2);
     assert_eq!(draw.phase(), Phase::Keys);
 
@@ -189,7 +189,7 @@ fn a_member_who_does_not_mix_is_left_out() {
     for member in &mut draw.members {
         member.renew();
     }
-    draw.call(&draw.members[3].account, |c| {
+    draw.call(&draw.members[4].account, |c| {
         let keys = Keys {
             exchange: BASEPOINT,
             commitment: BASEPOINT,
@@ -197,19 +197,19 @@ fn a_member_who_does_not_mix_is_left_out() {
         assert_eq!(error(c.try_post_keys(keys)), Some(SantaError::NotInvited));
     })
     .assert_success();
-    draw.post_keys(&[0, 1, 2]);
+    draw.post_keys(&[0, 1, 2, 3]);
     assert_eq!(draw.phase(), Phase::Mixing);
-    draw.mix(&[0, 1, 2], |_, post| post);
+    draw.mix(&[0, 1, 2, 3], |_, post| post);
     draw.decode();
-    draw.accept(&[0, 1, 2]);
-    assert_eq!(draw.view(|c| c.circle()).len(), 3);
+    draw.accept(&[0, 1, 2, 3]);
+    assert_eq!(draw.view(|c| c.circle()).len(), 4);
 
     // The ejected member's bond stays in the contract.
-    draw.call(&draw.members[3].account, |c| {
+    draw.call(&draw.members[4].account, |c| {
         assert_eq!(error(c.try_withdraw()), Some(SantaError::NotInvited));
     })
     .assert_success();
-    assert_eq!(draw.balance(&draw.address()), 4 * i128::from(BOND));
+    assert_eq!(draw.balance(&draw.address()), 5 * i128::from(BOND));
 }
 
 // A jammer posts something other than the powers of one pseudonym. The sums then solve to
@@ -218,8 +218,8 @@ fn a_member_who_does_not_mix_is_left_out() {
 // ejected. The run is unmasked, so the next one starts with fresh secrets.
 #[test]
 fn a_jammer_is_found_and_left_out() {
-    let mut draw = Draw::native(&["ann", "bob", "cat", "dan"]);
-    let everyone = [0, 1, 2, 3];
+    let mut draw = Draw::native(&["ann", "bob", "cat", "dan", "eve"]);
+    let everyone = [0, 1, 2, 3, 4];
     draw.join(&everyone);
     draw.enter(0);
     draw.post_keys(&everyone);
@@ -229,12 +229,12 @@ fn a_jammer_is_found_and_left_out() {
         }
         // Cat adds one to her last value.
         let mut values = post.to_vec();
-        let last = curve25519_dalek::scalar::Scalar::from_canonical_bytes(values[3]).unwrap();
-        values[3] = (last + curve25519_dalek::scalar::Scalar::ONE).to_bytes();
+        let last = curve25519_dalek::scalar::Scalar::from_canonical_bytes(values[4]).unwrap();
+        values[4] = (last + curve25519_dalek::scalar::Scalar::ONE).to_bytes();
         Points::try_from(values).unwrap()
     });
     assert_eq!(draw.phase(), Phase::Decoding);
-    assert!(draw.spoiled(&[0, 1, 3]));
+    assert!(draw.spoiled(&[0, 1, 3, 4]));
     let mut honest: Vec<Point> = draw.members.iter().map(|m| m.pseudonym).collect();
     honest.sort();
     let honest = Points::try_from(honest).unwrap();
@@ -245,7 +245,7 @@ fn a_jammer_is_found_and_left_out() {
 
     draw.enter(3);
     assert_eq!(draw.phase(), Phase::Revealing);
-    for i in [0, 1, 3] {
+    for i in [0, 1, 3, 4] {
         let (secret, pseudonym, salt) = draw.members[i].reveal();
         draw.call(&draw.members[i].account, |c| {
             c.reveal(secret, pseudonym, salt)
@@ -268,17 +268,17 @@ fn a_jammer_is_found_and_left_out() {
         .assert_success();
     draw.env.advance_block();
     assert_eq!(draw.view(|c| c.seat(2)).unwrap().status, Status::Ejected);
-    for i in [0, 1, 3] {
+    for i in [0, 1, 3, 4] {
         assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
     }
 
     for member in &mut draw.members {
         member.renew();
     }
-    draw.post_keys(&[0, 1, 3]);
-    draw.mix(&[0, 1, 3], |_, post| post);
+    draw.post_keys(&[0, 1, 3, 4]);
+    draw.mix(&[0, 1, 3, 4], |_, post| post);
     draw.decode();
-    draw.accept(&[0, 1, 3]);
+    draw.accept(&[0, 1, 3, 4]);
     assert_eq!(draw.phase(), Phase::Drawn);
 }
 
@@ -408,14 +408,14 @@ fn the_last_to_mix_cannot_forge_the_circle() {
 // is ejected.
 #[test]
 fn a_member_who_refuses_a_fair_circle_is_left_out() {
-    let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
-    let everyone = [0, 1, 2, 3];
+    let draw = Draw::native(&["ann", "bob", "cat", "dan", "eve"]);
+    let everyone = [0, 1, 2, 3, 4];
     draw.join(&everyone);
     draw.enter(0);
     draw.post_keys(&everyone);
     draw.mix(&everyone, |_, post| post);
     draw.decode();
-    draw.accept(&[0, 1, 2]);
+    draw.accept(&[0, 1, 2, 3]);
     assert_eq!(draw.phase(), Phase::Accepting);
 
     draw.enter(4);
@@ -433,8 +433,8 @@ fn a_member_who_refuses_a_fair_circle_is_left_out() {
     draw.call(&ContractAddress::named("anyone"), |c| c.restart())
         .assert_success();
     draw.env.advance_block();
-    assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
-    for i in [0, 1, 2] {
+    assert_eq!(draw.view(|c| c.seat(4)).unwrap().status, Status::Ejected);
+    for i in [0, 1, 2, 3] {
         assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
     }
     assert_eq!(draw.run().number, 2);
@@ -561,8 +561,9 @@ fn a_copied_commitment_does_not_open() {
     assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Joined);
 }
 
-// With fewer than three members, nobody's draw would be secret. The run stalls, the draw is called
-// off, and those who joined take their bonds back.
+// With fewer than four members, nobody's draw would be secret: with three, knowing whom you give to
+// tells you who gives to you. The run stalls, the draw is called off, and those who joined take
+// their bonds back.
 #[test]
 fn too_few_members_call_the_draw_off() {
     let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
@@ -588,19 +589,44 @@ fn too_few_members_call_the_draw_off() {
     assert_eq!(draw.balance(&draw.address()), 0);
 }
 
+// Five join, but only three post keys before the window closes. Nobody is at fault, and another run
+// would most likely find the same three, so the draw is called off at once rather than after
+// eight runs, and everyone takes their bond back.
+#[test]
+fn a_run_with_too_few_keys_calls_the_draw_off() {
+    let draw = Draw::native(&["ann", "bob", "cat", "dan", "eve"]);
+    let everyone = [0, 1, 2, 3, 4];
+    draw.join(&everyone);
+    draw.enter(0);
+    draw.post_keys(&[0, 1, 2]);
+    assert_eq!(draw.phase(), Phase::Keys);
+
+    draw.enter(1);
+    assert_eq!(draw.phase(), Phase::Stalled);
+    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
+        .assert_success();
+    draw.env.advance_block();
+    assert_eq!(draw.phase(), Phase::Canceled);
+    for i in everyone {
+        draw.call(&draw.members[i].account, |c| c.withdraw())
+            .assert_success();
+    }
+    draw.env.advance_block();
+    assert_eq!(draw.balance(&draw.address()), 0);
+}
+
 #[test]
 fn a_bad_setup_is_refused() {
     let env = TestEnvironment::no_cost();
     let code = ContractHash::<SecretSantaClient>::of_mock(&register_mock_contract(&env));
     let ann = ContractAddress::named("ann");
     let bob = ContractAddress::named("bob");
+    let cat = ContractAddress::named("cat");
+    let dan = ContractAddress::named("dan");
     let cases = [
-        (vec![ann, bob], WINDOW),
-        (vec![ann, bob, ann], WINDOW),
-        (
-            vec![ann, bob, ContractAddress::named("cat")],
-            TimeSpan::ZERO,
-        ),
+        (vec![ann, bob, cat], WINDOW),
+        (vec![ann, bob, cat, ann], WINDOW),
+        (vec![ann, bob, cat, dan], TimeSpan::ZERO),
     ];
     for (nonce, (invitees, window)) in cases.into_iter().enumerate() {
         let invitees = Invitees::try_from(invitees).unwrap();

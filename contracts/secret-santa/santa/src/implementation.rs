@@ -54,8 +54,9 @@ use thruput_sdk::*;
 /// with the draw, and checking a revealed post grows with its square.
 pub const MAX_MEMBERS: u32 = 16;
 
-/// The fewest members a run needs. With two, each would know whom the other gives to.
-pub const MIN_MEMBERS: u32 = 3;
+/// The fewest members a run needs. With three, a member who learns whom they give to knows who
+/// gives to them too: the one left.
+pub const MIN_MEMBERS: u32 = 4;
 
 /// How many runs a draw may take before it is called off. Each failed run is a fresh start, and
 /// costs whoever failed it their bond, but a run nobody decodes costs nobody anything; this bounds
@@ -197,7 +198,7 @@ pub struct Letter {
 pub enum SantaError {
     /// `initialize` was called twice.
     AlreadyInitialized = 1,
-    /// Fewer than three invitees or more than sixteen, an invitee twice, or a window of zero or
+    /// Fewer than four invitees or more than sixteen, an invitee twice, or a window of zero or
     /// longer than thirty days.
     BadSetup = 2,
     /// The caller has no seat, or no longer a place in the draw.
@@ -539,8 +540,9 @@ impl SecretSanta {
     /// Restart a stalled run, ejecting the members who held it up: in a run that stalled while
     /// mixing, those who posted keys but did not mix; in one that stalled after revealing, those
     /// who did not reveal; and, if everyone revealed a circle that was decoded, those who did not
-    /// accept it, since it held every member's pseudonym. They forfeit their bonds. With too few
-    /// members left, or too many runs gone, the draw is called off instead. Anyone may call this.
+    /// accept it, since it held every member's pseudonym. They forfeit their bonds. The draw is
+    /// called off instead if the run's keys closed with too few members, if too few are left, or
+    /// if too many runs are gone. Anyone may call this.
     pub fn restart(&mut self) {
         ensure(self.phase() == Phase::Stalled, SantaError::WrongPhase);
         let mut run = self.run.get();
@@ -579,7 +581,9 @@ impl SecretSanta {
             }
         }
 
-        if self.active_count() < MIN_MEMBERS || run.number >= MAX_RUNS {
+        // A run whose keys closed with too few members ejects nobody, and another would most
+        // likely find the same few, so it calls the draw off rather than keep the bonds waiting.
+        if keyed < MIN_MEMBERS || self.active_count() < MIN_MEMBERS || run.number >= MAX_RUNS {
             run.outcome = Outcome::Canceled;
         } else {
             run = Run {
