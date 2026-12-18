@@ -54,18 +54,18 @@ fn pseudonym() -> (Scalar, Point) {
 pub struct Member {
     pub account: ContractAddress,
     exchange: Scalar,
-    secret: Scalar,
+    pseudonym_secret: Scalar,
     pub pseudonym: Point,
     salt: Point,
 }
 
 impl Member {
     pub fn new(name: &str) -> Self {
-        let (secret, pseudonym) = pseudonym();
+        let (pseudonym_secret, pseudonym) = pseudonym();
         Self {
             account: ContractAddress::named(name),
             exchange: random_scalar(),
-            secret,
+            pseudonym_secret,
             pseudonym,
             salt: random_bytes(),
         }
@@ -83,7 +83,7 @@ impl Member {
     /// Use `other`'s pseudonym, as two colluders might, to jam a run with posts that are each
     /// well formed.
     pub fn copy_pseudonym_of(&mut self, other: &Member) {
-        self.secret = other.secret;
+        self.pseudonym_secret = other.pseudonym_secret;
         self.pseudonym = other.pseudonym;
     }
 
@@ -183,7 +183,7 @@ impl Member {
         let nonce_point = public(&nonce);
         let c = challenge(draw, &self.account, santa, &nonce_point, &self.pseudonym);
         body[64..96].copy_from_slice(&nonce_point);
-        body[96..].copy_from_slice(&(nonce + c * self.secret).to_bytes());
+        body[96..].copy_from_slice(&(nonce + c * self.pseudonym_secret).to_bytes());
         body
     }
 
@@ -202,7 +202,7 @@ impl Member {
             .filter(|(_, to, _)| *to as usize == place)
             .filter_map(|(from, _, sealed)| {
                 // A letter from a dishonest member may not even be a ciphertext: skip it.
-                let body = unseal(&self.secret, sealed)?;
+                let body = unseal(&self.pseudonym_secret, sealed)?;
                 let nonce_point: Point = body[64..96].try_into().unwrap();
                 let response = Option::<Scalar>::from(Scalar::from_canonical_bytes(
                     body[96..].try_into().unwrap(),

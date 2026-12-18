@@ -229,8 +229,8 @@ fn a_jammer_is_found_and_left_out() {
         }
         // Cat adds one to her last value.
         let mut values = post.to_vec();
-        let last = curve25519_dalek::scalar::Scalar::from_canonical_bytes(values[4]).unwrap();
-        values[4] = (last + curve25519_dalek::scalar::Scalar::ONE).to_bytes();
+        let last = Scalar::from_canonical_bytes(values[4]).unwrap();
+        values[4] = (last + Scalar::ONE).to_bytes();
         Points::try_from(values).unwrap()
     });
     assert_eq!(draw.phase(), Phase::Decoding);

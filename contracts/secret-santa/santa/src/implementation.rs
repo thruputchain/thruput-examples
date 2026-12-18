@@ -164,7 +164,8 @@ pub struct Keys {
 }
 
 /// A member of the current run, as clients need them to compute their pads: a seat, and the
-/// exchange key posted for it. A member finds their own seat by their own key.
+/// exchange key posted for it. A member finds their own seat by their account, with
+/// [`seat_of`](SecretSanta::seat_of), not by this key: two seats can post the same one.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Member {
@@ -331,15 +332,7 @@ impl SecretSanta {
             SantaError::BadEncoding,
         );
 
-        ensure(
-            self.keys
-                .at(&run.number)
-                .at(index)
-                .try_get()
-                .none_if_missing()
-                .is_none(),
-            SantaError::AlreadyDone,
-        );
+        ensure(!self.has_keys(run.number, index), SantaError::AlreadyDone);
         self.keys
             .at_mut(&run.number)
             .at_mut(index)
@@ -373,15 +366,7 @@ impl SecretSanta {
             scalars.push(scalar(value).or_throw(SantaError::BadEncoding));
         }
 
-        ensure(
-            self.posts
-                .at(&run.number)
-                .at(index)
-                .try_get()
-                .none_if_missing()
-                .is_none(),
-            SantaError::AlreadyDone,
-        );
+        ensure(!self.has_posted(run.number, index), SantaError::AlreadyDone);
         self.posts
             .at_mut(&run.number)
             .at_mut(index)
@@ -438,12 +423,7 @@ impl SecretSanta {
         );
         let index = self.caller_in_run(run.number);
         ensure(
-            self.accepts
-                .at(&run.number)
-                .at(index)
-                .try_get()
-                .none_if_missing()
-                .is_none(),
+            !self.has_accepted(run.number, index),
             SantaError::AlreadyDone,
         );
         self.accepts
@@ -462,23 +442,18 @@ impl SecretSanta {
         let index = self.caller_in_run(run.number);
         let keys = self.keys.at(&run.number).at(index).get();
         ensure(
-            self.revealed
-                .at(&run.number)
-                .at(index)
-                .try_get()
-                .none_if_missing()
-                .is_none(),
+            !self.has_revealed(run.number, index),
             SantaError::AlreadyDone,
         );
 
-        let e = scalar(&secret).or_throw(SantaError::BadEncoding);
+        let exchange_secret = scalar(&secret).or_throw(SantaError::BadEncoding);
         let message = scalar(&pseudonym).or_throw(SantaError::BadEncoding);
         ensure(
             multiply(&Scalar::ONE, &pseudonym).is_some(),
             SantaError::BadEncoding,
         );
         ensure(
-            multiply(&e, &BASEPOINT) == Some(keys.exchange)
+            multiply(&exchange_secret, &BASEPOINT) == Some(keys.exchange)
                 && commitment(
                     hash,
                     &get_current_address(),
@@ -496,7 +471,8 @@ impl SecretSanta {
         for member in self.members_of(run.number).iter() {
             if member.seat != index {
                 peers.push(Peer {
-                    shared: multiply(&e, &member.exchange).or_throw(SantaError::BadEncoding),
+                    shared: multiply(&exchange_secret, &member.exchange)
+                        .or_throw(SantaError::BadEncoding),
                     adds: index < member.seat,
                 });
             }
@@ -556,19 +532,9 @@ impl SecretSanta {
         if keyed >= MIN_MEMBERS {
             for member in self.members_of(run.number).iter() {
                 let failed = if mixed < keyed {
-                    self.posts
-                        .at(&run.number)
-                        .at(member.seat)
-                        .try_get()
-                        .none_if_missing()
-                        .is_none()
+                    !self.has_posted(run.number, member.seat)
                 } else if everyone_revealed && run.outcome == Outcome::Decoded {
-                    self.accepts
-                        .at(&run.number)
-                        .at(member.seat)
-                        .try_get()
-                        .none_if_missing()
-                        .is_none()
+                    !self.has_accepted(run.number, member.seat)
                 } else {
                     !self.has_revealed(run.number, member.seat)
                 };
@@ -637,13 +603,7 @@ impl SecretSanta {
         ensure(seat.status == Status::Joined, SantaError::NotInvited);
         if phase == Phase::Drawn {
             let run = self.run.get().number;
-            let in_draw = self
-                .keys
-                .at(&run)
-                .at(index)
-                .try_get()
-                .none_if_missing()
-                .is_some();
+            let in_draw = self.has_keys(run, index);
             let sent = self.letters_sent.at(index).try_get().none_if_missing() == Some(true);
             ensure(!in_draw || sent, SantaError::LettersFirst);
         }
@@ -782,6 +742,34 @@ impl SecretSanta {
         self.accepted.at(&run).get() as u32
     }
 
+    // Whether `seat` has posted keys in `run`, and so is a member of it.
+    fn has_keys(&self, run: u32, seat: u32) -> bool {
+        self.keys
+            .at(&run)
+            .at(seat)
+            .try_get()
+            .none_if_missing()
+            .is_some()
+    }
+
+    fn has_posted(&self, run: u32, seat: u32) -> bool {
+        self.posts
+            .at(&run)
+            .at(seat)
+            .try_get()
+            .none_if_missing()
+            .is_some()
+    }
+
+    fn has_accepted(&self, run: u32, seat: u32) -> bool {
+        self.accepts
+            .at(&run)
+            .at(seat)
+            .try_get()
+            .none_if_missing()
+            .is_some()
+    }
+
     fn has_revealed(&self, run: u32, seat: u32) -> bool {
         self.revealed
             .at(&run)
@@ -804,15 +792,7 @@ impl SecretSanta {
     // The caller's seat, if they posted keys in `run`.
     fn caller_in_run(&self, run: u32) -> u32 {
         let (index, _) = self.caller_seat();
-        ensure(
-            self.keys
-                .at(&run)
-                .at(index)
-                .try_get()
-                .none_if_missing()
-                .is_some(),
-            SantaError::NotInRun,
-        );
+        ensure(self.has_keys(run, index), SantaError::NotInRun);
         index
     }
 

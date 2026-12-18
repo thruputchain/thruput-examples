@@ -157,7 +157,7 @@ pub fn sums_match(messages: &[Scalar], sums: &[Scalar]) -> bool {
 pub fn split(scalar: &Scalar) -> [u128; LIMBS] {
     let bytes = scalar.to_bytes();
     let mut limbs = [0u128; LIMBS];
-    for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks(12)) {
+    for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks(LIMB_BITS as usize / 8)) {
         let mut wide = [0u8; 16];
         wide[..chunk.len()].copy_from_slice(chunk);
         *limb = u128::from_le_bytes(wide);
@@ -195,7 +195,7 @@ pub fn solve(sums: &[Scalar]) -> Option<Vec<Scalar>> {
         let mut acc = Scalar::ZERO;
         for i in 1..=k {
             let term = e[k - i] * sums[i - 1];
-            if i % 2 == 1 {
+            if !i.is_multiple_of(2) {
                 acc += term;
             } else {
                 acc -= term;
