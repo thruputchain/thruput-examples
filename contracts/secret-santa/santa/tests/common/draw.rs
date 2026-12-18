@@ -187,6 +187,18 @@ impl Draw {
         .assert_success();
         self.env.advance_block();
     }
+
+    /// Every member in `who` finds their pseudonym on the decoded circle, and accepts it, in one
+    /// block.
+    pub fn accept(&self, who: &[usize]) {
+        let circle = self.view(|c| c.circle()).to_vec();
+        for &i in who {
+            assert!(self.members[i].accepts(&circle), "on the circle");
+            self.call(&self.members[i].account, |c| c.accept())
+                .assert_success();
+        }
+        self.env.advance_block();
+    }
 }
 
 /// The contract error a refused call threw.

@@ -49,7 +49,10 @@ fn rv32_a_draw_of_sixteen() {
     report("decode", draw.cost(&bystander, |c| c.decode(pseudonyms)));
     draw.env.advance_block();
 
-    let circle = draw.view(|c| c.draw()).to_vec();
+    report("accept", draw.cost(&first.account, |c| c.accept()));
+    draw.accept(&rest);
+
+    let circle = draw.view(|c| c.circle()).to_vec();
     let letters = first.letters(&draw.address(), &circle, "a scarf");
     report(
         "send_letters",

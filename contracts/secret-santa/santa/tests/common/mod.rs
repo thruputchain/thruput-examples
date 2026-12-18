@@ -32,9 +32,10 @@ fn public(secret: &Scalar) -> Point {
     (secret * RISTRETTO_BASEPOINT_POINT).compress().to_bytes()
 }
 
-fn dh(secret: &Scalar, point: &Point) -> [u8; 32] {
-    let point = CompressedRistretto(*point).decompress().expect("a point");
-    (secret * point).compress().to_bytes()
+// The Diffie–Hellman secret of `secret` and `point`; `None` if `point` is not a point.
+fn dh(secret: &Scalar, point: &Point) -> Option<[u8; 32]> {
+    let point = CompressedRistretto(*point).decompress()?;
+    Some((secret * point).compress().to_bytes())
 }
 
 /// A Ristretto255 key whose public encoding is also a scalar's (below the group order, as about
@@ -105,7 +106,8 @@ impl Member {
             .iter()
             .filter(|member| member.seat != seat)
             .map(|member| Peer {
-                shared: dh(&self.exchange, &member.exchange),
+                // `post_keys` refuses an exchange key that is not a point.
+                shared: dh(&self.exchange, &member.exchange).expect("a point"),
                 adds: seat < member.seat,
             })
             .collect();
@@ -134,6 +136,12 @@ impl Member {
             .find(|member| member.exchange == exchange)
             .expect("a member of the run")
             .seat
+    }
+
+    /// Whether this member's pseudonym is on a decoded circle: what a wallet checks before it
+    /// accepts the circle.
+    pub fn accepts(&self, circle: &[Point]) -> bool {
+        circle.contains(&self.pseudonym)
     }
 
     /// Where this member's pseudonym stands on the circle.
@@ -189,7 +197,8 @@ impl Member {
             .iter()
             .filter(|(_, to, _)| *to as usize == place)
             .filter_map(|(from, _, sealed)| {
-                let body = unseal(&self.secret, sealed);
+                // A letter from a dishonest member may not even be a ciphertext: skip it.
+                let body = unseal(&self.secret, sealed)?;
                 let nonce_point: Point = body[64..96].try_into().unwrap();
                 let response = Option::<Scalar>::from(Scalar::from_canonical_bytes(
                     body[96..].try_into().unwrap(),
@@ -242,14 +251,15 @@ fn keystream(shared: &[u8; 32]) -> [u8; 128] {
 // Diffie–Hellman secret. Without the recipient's key, the body looks random, real or decoy.
 fn seal(recipient: &Point, body: [u8; 128]) -> Sealed {
     let ephemeral = random_scalar();
-    let stream = keystream(&dh(&ephemeral, recipient));
+    // `decode` refuses a circle with anything but points on it.
+    let stream = keystream(&dh(&ephemeral, recipient).expect("a point"));
     Sealed {
         ephemeral: public(&ephemeral),
         body: core::array::from_fn(|i| body[i] ^ stream[i]),
     }
 }
 
-fn unseal(secret: &Scalar, sealed: &Sealed) -> [u8; 128] {
-    let stream = keystream(&dh(secret, &sealed.ephemeral));
-    core::array::from_fn(|i| sealed.body[i] ^ stream[i])
+fn unseal(secret: &Scalar, sealed: &Sealed) -> Option<[u8; 128]> {
+    let stream = keystream(&dh(secret, &sealed.ephemeral)?);
+    Some(core::array::from_fn(|i| sealed.body[i] ^ stream[i]))
 }

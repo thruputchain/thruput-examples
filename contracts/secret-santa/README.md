@@ -56,14 +56,16 @@ cargo test -p dcnet --locked
 cargo test -p secret-santa --locked --test test
 ```
 
-Expected: **2 tests pass**, then **7 tests pass**. In the first test five
-friends draw names. Each phase's posts land in one block, and anyone solves the
-sums. Each friend then opens the letters to their place. Exactly one is real,
-from the friend they give to, and the gifts go once round the circle. Other
-tests show a second post by one member in one block failing, a member who never
-mixes being dropped, and a jammer and two colluders being found. They also
-cover calling off a draw that is too small, and refusing a bad setup. Expected
-exceptions appear in the output. The final result decides success.
+Expected: **2 tests pass**, then **9 tests pass**. In the first test five
+friends draw names. Each phase's posts land in one block, anyone solves the
+sums, and every friend accepts the circle. Each friend then opens the letters
+to their place. Exactly one is real, from the friend they give to, and the
+gifts go once round the circle. Other tests show a second post by one member in
+one block failing, and a member who never mixes being dropped. They show a
+jammer, two colluders, a forged circle and a member who refuses a fair circle
+being found. They also cover calling off a draw that is too small, and refusing
+a bad setup. Expected exceptions appear in the output. The final result decides
+success.
 
 To measure the contract as it runs on chain, with sixteen members, the most a
 draw allows:
@@ -83,10 +85,16 @@ a run lasts one window, and some end early.
 | --- | --- | --- |
 | Keys | each member | `post_keys`: a fresh exchange key for this run, and a commitment to a fresh pseudonym. Ends early once everyone has posted. |
 | Mixing | each member | `mix`: the powers of their pseudonym, masked. Ends early once everyone has mixed. |
-| Decoding | anyone | `decode`: the pseudonyms the sums solve to. The contract checks them, and the draw is made. |
+| Decoding | anyone | `decode`: the pseudonyms the sums solve to. The contract checks them against the sums. |
+| Accepting | each member | `accept`: once the member has found their own pseudonym on the circle. When everyone has accepted, the draw is made. |
 | Drawn | each member | `send_letters`, then `withdraw` the bond. |
 
-A run can fail in two ways. Each time the run starts again without whoever
+The sums alone cannot be trusted. The last member to mix sees the total of
+everyone else's posts. They could post whatever makes the sums solve to a
+circle of their own choosing, so the circle counts only once every member has
+found themselves on it.
+
+A run can fail in three ways. Each time the run starts again without whoever
 failed it:
 
 - **A member never mixes.** The masks cancel only when every member has
@@ -98,6 +106,10 @@ failed it:
   against them, and a jammer's post does not open. After the window, `restart`
   ejects whoever did not reveal. Revealing unmasks the run, so a revealed run
   is never drawn, and members make new secrets for the next run.
+- **Not everyone accepts the circle.** When the accepting window closes, the
+  run is revealed in the same way. A forged circle is found because the
+  forger's post does not open. If every post opens, the circle held every
+  member's pseudonym. In that case `restart` ejects whoever did not accept it.
 
 Some draws are called off. A run of fewer than three members is too small:
 with two, each would know the other's Santa. A draw may also take eight runs at
@@ -143,8 +155,9 @@ recipient's letter from a forgery.
   | Call | Gas |
   | --- | --- |
   | `post_keys` | 251 thousand |
-  | `mix` | 467 thousand |
-  | `send_letters` | 280 thousand |
+  | `mix` | 468 thousand |
+  | `accept` | 247 thousand |
+  | `send_letters` | 358 thousand |
   | `reveal` | 3.4 million |
   | `decode` | 3.8 million |
 
@@ -159,6 +172,11 @@ recipient's letter from a forgery.
   Copying an honest member's pseudonym fails too: the copier would have to post
   powers of a pseudonym other than the one they committed to, and their reveal
   would not open.
+- **Forging the circle does not pay.** A circle that leaves out an honest
+  member's pseudonym is never accepted. When the run is revealed, the forger's
+  post does not open, and the forger is ejected.
+- **Refusing a fair circle does not pay.** Refusing stops the draw, but when
+  the run is revealed every post opens. The refuser is then ejected.
 - **Undecoded runs are limited.** If everyone is honest and nobody decodes, the
   run is revealed and restarts with nobody ejected. A draw is called off after
   eight runs, and members get their bonds back.
@@ -178,9 +196,10 @@ recipient's letter from a forgery.
   between them: whom that member gives to, and who gives to them.
 - Friends who agree to give to each other can pick neighboring pseudonyms. That
   is no more than two friends swapping names after any draw. The last member to
-  mix can compute the other members' pseudonyms a block early. That member can
-  choose their own place on the circle, but cannot learn who stands at any
-  other place.
+  mix can compute the other members' pseudonyms a block early, and post the
+  powers of a different pseudonym of their own. That member chooses their own
+  place on the circle, and everyone still accepts it. They cannot change anyone
+  else's place, or learn who stands there.
 - A Santa learns whom they give to, by design. The recipient learns nothing
   about their Santa.
 - This is a teaching example. Its cryptography has not been audited.

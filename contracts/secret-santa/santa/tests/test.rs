@@ -8,6 +8,7 @@
 mod common;
 
 use common::{BOND, Draw, FUNDS, Member, WINDOW, error, sha256};
+use curve25519_dalek::scalar::Scalar;
 use secret_santa::*;
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::*;
@@ -51,8 +52,11 @@ fn everyone_learns_whom_they_give_to() {
     })
     .assert_success();
     draw.decode();
+    // Every friend finds their pseudonym on the circle, and accepts it, in one block.
+    assert_eq!(draw.phase(), Phase::Accepting);
+    draw.accept(&everyone);
     assert_eq!(draw.phase(), Phase::Drawn);
-    let circle = draw.view(|c| c.draw()).to_vec();
+    let circle = draw.view(|c| c.circle()).to_vec();
     assert_eq!(circle, expected);
 
     // A member who has not sent their letters cannot take the bond back yet.
@@ -78,6 +82,14 @@ fn everyone_learns_whom_they_give_to() {
     }
     draw.env.advance_block();
     assert_eq!(letters.len(), 25);
+    // A dishonest member's decoy need not even be a ciphertext. Wallets skip it.
+    let garbage = Sealed {
+        ephemeral: [0xff; 32],
+        body: [0; 128],
+    };
+    for place in 0..5 {
+        letters.push((draw.members[0].account, place, garbage));
+    }
 
     // Each Santa opens the five letters to their place. One is real, and it comes from whoever
     // holds the next place: the person they give to.
@@ -143,6 +155,7 @@ fn a_second_post_in_one_block_does_not_land() {
     .assert_success();
     draw.mix(&[2], |_, post| post);
     draw.decode();
+    draw.accept(&[0, 1, 2]);
     assert_eq!(draw.phase(), Phase::Drawn);
 }
 
@@ -189,7 +202,8 @@ fn a_member_who_does_not_mix_is_left_out() {
     assert_eq!(draw.phase(), Phase::Mixing);
     draw.mix(&[0, 1, 2], |_, post| post);
     draw.decode();
-    assert_eq!(draw.view(|c| c.draw()).len(), 3);
+    draw.accept(&[0, 1, 2]);
+    assert_eq!(draw.view(|c| c.circle()).len(), 3);
 
     // The ejected member's bond stays in the contract.
     draw.call(&draw.members[3].account, |c| {
@@ -265,6 +279,7 @@ fn a_jammer_is_found_and_left_out() {
     draw.post_keys(&[0, 1, 3]);
     draw.mix(&[0, 1, 3], |_, post| post);
     draw.decode();
+    draw.accept(&[0, 1, 3]);
     assert_eq!(draw.phase(), Phase::Drawn);
 }
 
@@ -305,6 +320,124 @@ fn a_pseudonym_is_revealed_once() {
         .assert_success();
     draw.env.advance_block();
     assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
+}
+
+// The last member to mix sees everyone else's total. Posting the difference between the power
+// sums of a circle of their own and that total makes the sums solve to it, and it decodes. But
+// nobody else finds their pseudonym on it, so nobody else accepts it. The run is revealed, every
+// other post opens, the forger's does not, and the forger is ejected.
+#[test]
+fn the_last_to_mix_cannot_forge_the_circle() {
+    let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
+    let everyone = [0, 1, 2, 3];
+    draw.join(&everyone);
+    draw.enter(0);
+    draw.post_keys(&everyone);
+    draw.mix(&[0, 1, 2], |_, post| post);
+
+    // Dan makes up four pseudonyms, and posts what turns the others' total into their power sums.
+    let mut forged: Vec<Point> = (0..4)
+        .map(|i| Member::new(&format!("forged {i}")).pseudonym)
+        .collect();
+    forged.sort();
+    let scalars: Vec<Scalar> = forged
+        .iter()
+        .map(|p| Scalar::from_canonical_bytes(*p).unwrap())
+        .collect();
+    let totals = draw.view(|c| c.sums());
+    let post: Vec<Point> = totals
+        .iter()
+        .enumerate()
+        .map(|(slot, total)| {
+            let target: Scalar = scalars
+                .iter()
+                .map(|m| dcnet::powers(*m, slot + 1).last().unwrap())
+                .sum();
+            (target - Scalar::from_canonical_bytes(*total).unwrap()).to_bytes()
+        })
+        .collect();
+    let post = Points::try_from(post).unwrap();
+    draw.call(&draw.members[3].account, |c| c.mix(post))
+        .assert_success();
+    draw.env.advance_block();
+
+    // The forged circle checks out against the sums.
+    assert_eq!(draw.solve().unwrap().to_vec(), forged);
+    draw.decode();
+    assert_eq!(draw.phase(), Phase::Accepting);
+    let circle = draw.view(|c| c.circle()).to_vec();
+    for i in [0, 1, 2] {
+        assert!(!draw.members[i].accepts(&circle));
+    }
+    draw.call(&draw.members[3].account, |c| c.accept())
+        .assert_success();
+
+    // Not everyone accepted, so the run is revealed.
+    draw.enter(4);
+    assert_eq!(draw.phase(), Phase::Revealing);
+    for i in [0, 1, 2] {
+        let (secret, pseudonym, salt) = draw.members[i].reveal();
+        draw.call(&draw.members[i].account, |c| {
+            c.reveal(secret, pseudonym, salt)
+        })
+        .assert_success();
+    }
+    let (secret, pseudonym, salt) = draw.members[3].reveal();
+    draw.call(&draw.members[3].account, |c| {
+        assert_eq!(
+            error(c.try_reveal(secret, pseudonym, salt)),
+            Some(SantaError::Mismatch)
+        );
+    })
+    .assert_success();
+    draw.env.advance_block();
+
+    draw.enter(5);
+    assert_eq!(draw.phase(), Phase::Stalled);
+    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
+        .assert_success();
+    draw.env.advance_block();
+    assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
+    for i in [0, 1, 2] {
+        assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
+    }
+}
+
+// A member who refuses a fair circle spoils the run, but not for free. When the run is revealed,
+// every post opens, so the circle held every member's pseudonym, and the one who did not accept it
+// is ejected.
+#[test]
+fn a_member_who_refuses_a_fair_circle_is_left_out() {
+    let draw = Draw::native(&["ann", "bob", "cat", "dan"]);
+    let everyone = [0, 1, 2, 3];
+    draw.join(&everyone);
+    draw.enter(0);
+    draw.post_keys(&everyone);
+    draw.mix(&everyone, |_, post| post);
+    draw.decode();
+    draw.accept(&[0, 1, 2]);
+    assert_eq!(draw.phase(), Phase::Accepting);
+
+    draw.enter(4);
+    assert_eq!(draw.phase(), Phase::Revealing);
+    for i in everyone {
+        let (secret, pseudonym, salt) = draw.members[i].reveal();
+        draw.call(&draw.members[i].account, |c| {
+            c.reveal(secret, pseudonym, salt)
+        })
+        .assert_success();
+    }
+    draw.env.advance_block();
+
+    draw.enter(5);
+    draw.call(&ContractAddress::named("anyone"), |c| c.restart())
+        .assert_success();
+    draw.env.advance_block();
+    assert_eq!(draw.view(|c| c.seat(3)).unwrap().status, Status::Ejected);
+    for i in [0, 1, 2] {
+        assert_eq!(draw.view(|c| c.seat(i)).unwrap().status, Status::Joined);
+    }
+    assert_eq!(draw.run().number, 2);
 }
 
 // With fewer than three members, nobody's draw would be secret. The run stalls, the draw is called

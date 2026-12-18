@@ -20,15 +20,22 @@
 //!    only increase, so every member can post in the same block. The pads cancel in the totals,
 //!    which leave the power sums of the pseudonyms.
 //! 3. **Decoding.** Anyone solves the power sums for the pseudonyms off chain, and posts them. The
-//!    contract checks them against the sums: the draw is made.
+//!    contract checks them against the sums.
+//! 4. **Accepting.** Each member checks that their own pseudonym is on the circle, and accepts it.
+//!    Once every member has, the draw is made. The sums alone cannot be trusted: the last member
+//!    to mix sees everyone else's total, and could post whatever makes the sums solve to a circle
+//!    of their choosing.
 //!
 //! A member who does not mix holds the run up; a member who posts something other than the powers
-//! of one pseudonym (a *jammer*) makes the sums unsolvable. Either way the run fails, and is
-//! restarted without whoever failed it, who forfeits their bond:
+//! of one pseudonym (a *jammer*) makes the sums unsolvable, or solve to a circle someone does not
+//! accept. Either way the run fails, and is restarted without whoever failed it, who forfeits their
+//! bond:
 //!
-//! 4. **Revealing.** If nobody decodes the run, each member reveals their exchange secret and
-//!    pseudonym, and the contract checks that member's post. The jammer cannot reveal. Revealing
-//!    unmasks the run, which is why a revealed run is never drawn: the next run starts afresh.
+//! 5. **Revealing.** If nobody decodes the run, or not everyone accepts it, each member reveals
+//!    their exchange secret and pseudonym, and the contract checks that member's post. The jammer
+//!    cannot reveal. If every post opens, the circle held everyone, and whoever refused it is the
+//!    one at fault. Revealing unmasks the run, which is why a revealed run is never drawn: the next
+//!    run starts afresh.
 //!
 //! Each member puts up a bond, and gets it back once they have sent their letters (or the draw is
 //! called off). Bonds forfeited by members who failed a run stay in the contract: paying them to
@@ -81,21 +88,26 @@ pub enum Phase {
     Mixing = 2,
     /// Anyone posts the pseudonyms that the sums solve to.
     Decoding = 3,
-    /// Nobody decoded the run: members reveal their secrets, so whoever jammed it stands out.
-    Revealing = 4,
+    /// Each member who finds their pseudonym on the decoded circle accepts it. Ends early once
+    /// every member has: the draw is made.
+    Accepting = 4,
+    /// Nobody decoded the run, or not everyone accepted it: members reveal their secrets, so
+    /// whoever spoiled it stands out.
+    Revealing = 5,
     /// The run cannot finish. Anyone may restart it, without whoever held it up.
-    Stalled = 5,
+    Stalled = 6,
     /// The draw is made. Members send their letters, then take back their bonds.
-    Drawn = 6,
+    Drawn = 7,
     /// Too few members are left, or too many runs failed. Members take back their bonds.
-    Canceled = 7,
+    Canceled = 8,
 }
 
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Open = 0,
-    Drawn = 1,
+    /// A circle with the run's power sums was posted, for the members to accept.
+    Decoded = 1,
     Canceled = 2,
 }
 
@@ -229,12 +241,14 @@ pub struct SecretSanta {
     mixed: Map<u32, Balance>,
     // A run's power sums, slot by slot, limb by limb.
     sums: Map<u32, Array<Array<Balance, LIMBS>, SEATS>>,
+    accepts: Map<u32, Array<Value<bool>, SEATS>>,
+    accepted: Map<u32, Balance>,
     revealed: Map<u32, Array<Value<Point>, SEATS>>,
     // Who revealed each pseudonym, so that two members cannot both claim one.
     claimed: Map<u32, Map<Point, Value<u32>>>,
 
-    // The sorted pseudonyms, once drawn: the circle.
-    draw: Value<Points>,
+    // The sorted pseudonyms, once decoded: the circle.
+    circles: Map<u32, Value<Points>>,
     letters_sent: Array<Value<bool>, SEATS>,
 }
 
@@ -385,7 +399,7 @@ impl SecretSanta {
 
     /// Post the pseudonyms of the run, sorted by their encodings, ascending. Anyone may: the
     /// contract checks that they are points with the run's power sums, and no other set of
-    /// pseudonyms has those. This makes the draw.
+    /// pseudonyms has those. The members then accept them.
     pub fn decode(&mut self, pseudonyms: Points) {
         ensure(self.phase() == Phase::Decoding, SantaError::WrongPhase);
         let mut run = self.run.get();
@@ -405,9 +419,37 @@ impl SecretSanta {
             SantaError::Mismatch,
         );
 
-        self.draw.set_exclusive(&pseudonyms);
-        run.outcome = Outcome::Drawn;
+        self.circles.at_mut(&run.number).set_exclusive(&pseudonyms);
+        run.outcome = Outcome::Decoded;
         self.run.set_exclusive(&run);
+    }
+
+    /// Accept the decoded circle. A member's wallet accepts only a circle with the member's own
+    /// pseudonym on it. Once every member of the run has accepted, the draw is made.
+    ///
+    /// Reads no count, so the members' accepts merge, as their posts do.
+    pub fn accept(&mut self) {
+        let run = self.run.get();
+        ensure(
+            run.outcome == Outcome::Decoded
+                && block::get_block_timepoint() < run.start + self.window() * 4,
+            SantaError::WrongPhase,
+        );
+        let index = self.caller_in_run(run.number);
+        ensure(
+            self.accepts
+                .at(&run.number)
+                .at(index)
+                .try_get()
+                .none_if_missing()
+                .is_none(),
+            SantaError::AlreadyDone,
+        );
+        self.accepts
+            .at_mut(&run.number)
+            .at_mut(index)
+            .set_exclusive(&true);
+        self.accepted.at_mut(&run.number).lazy_increase(1);
     }
 
     /// Reveal this run's exchange `secret`, and the `pseudonym` and `salt` the member committed
@@ -489,14 +531,19 @@ impl SecretSanta {
 
     /// Restart a stalled run, ejecting the members who held it up: in a run that stalled while
     /// mixing, those who posted keys but did not mix; in one that stalled after revealing, those
-    /// who did not reveal. They forfeit their bonds. With too few members left, or too many runs
-    /// gone, the draw is called off instead. Anyone may call this.
+    /// who did not reveal; and, if everyone revealed a circle that was decoded, those who did not
+    /// accept it, since it held every member's pseudonym. They forfeit their bonds. With too few
+    /// members left, or too many runs gone, the draw is called off instead. Anyone may call this.
     pub fn restart(&mut self) {
         ensure(self.phase() == Phase::Stalled, SantaError::WrongPhase);
         let mut run = self.run.get();
         let keyed = self.keyed_count(run.number);
         let mixed = self.mixed_count(run.number);
 
+        let everyone_revealed = self
+            .members_of(run.number)
+            .iter()
+            .all(|member| self.has_revealed(run.number, member.seat));
         if keyed >= MIN_MEMBERS {
             for member in self.members_of(run.number).iter() {
                 let failed = if mixed < keyed {
@@ -506,13 +553,15 @@ impl SecretSanta {
                         .try_get()
                         .none_if_missing()
                         .is_none()
-                } else {
-                    self.revealed
+                } else if everyone_revealed && run.outcome == Outcome::Decoded {
+                    self.accepts
                         .at(&run.number)
                         .at(member.seat)
                         .try_get()
                         .none_if_missing()
                         .is_none()
+                } else {
+                    !self.has_revealed(run.number, member.seat)
                 };
                 if failed {
                     let mut seat = self.seats.at(member.seat).get();
@@ -547,7 +596,7 @@ impl SecretSanta {
             SantaError::AlreadyDone,
         );
         ensure(
-            letters.len() == self.draw.get().len(),
+            letters.len() == self.circles.at(&run.number).get().len(),
             SantaError::WrongLength,
         );
         let from = get_caller();
@@ -596,9 +645,13 @@ impl SecretSanta {
     pub fn phase(&self) -> Phase {
         let run = self.run.get();
         match run.outcome {
-            Outcome::Drawn => return Phase::Drawn,
             Outcome::Canceled => return Phase::Canceled,
-            Outcome::Open => {}
+            // Every member accepted the circle: the draw is made. Checked first, so that the calls
+            // made once it is drawn read only the two counts.
+            Outcome::Decoded if self.accepted_count(run.number) == self.keyed_count(run.number) => {
+                return Phase::Drawn;
+            }
+            _ => {}
         }
         let now = block::get_block_timepoint();
         let window = self.window();
@@ -621,9 +674,17 @@ impl SecretSanta {
                 Phase::Stalled
             };
         }
-        if now < at(3) {
+        // A decoded run waits for every member's accept; an undecoded one, for a decoding. Either
+        // way, when its window closes, the run is revealed.
+        let waiting = if run.outcome == Outcome::Decoded {
+            Phase::Accepting
+        } else {
             Phase::Decoding
-        } else if now < at(4) {
+        };
+        let reveal_from = at(if waiting == Phase::Accepting { 4 } else { 3 });
+        if now < reveal_from {
+            waiting
+        } else if now < reveal_from + window {
             Phase::Revealing
         } else {
             Phase::Stalled
@@ -662,9 +723,14 @@ impl SecretSanta {
         Points::try_from(sums).unwrap_or_default()
     }
 
-    /// The circle: the pseudonyms, sorted. Each gives to the next, and the last to the first.
-    pub fn draw(&self) -> Points {
-        self.draw.try_get().none_if_missing().unwrap_or_default()
+    /// The current run's circle, once decoded: the pseudonyms, sorted. Each gives to the next, and
+    /// the last to the first.
+    pub fn circle(&self) -> Points {
+        self.circles
+            .at(&self.run.get().number)
+            .try_get()
+            .none_if_missing()
+            .unwrap_or_default()
     }
 }
 
@@ -689,6 +755,19 @@ impl SecretSanta {
 
     fn mixed_count(&self, run: u32) -> u32 {
         self.mixed.at(&run).get() as u32
+    }
+
+    fn accepted_count(&self, run: u32) -> u32 {
+        self.accepted.at(&run).get() as u32
+    }
+
+    fn has_revealed(&self, run: u32, seat: u32) -> bool {
+        self.revealed
+            .at(&run)
+            .at(seat)
+            .try_get()
+            .none_if_missing()
+            .is_some()
     }
 
     fn caller_seat(&self) -> (u32, Seat) {
