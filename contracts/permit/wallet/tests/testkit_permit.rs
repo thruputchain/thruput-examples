@@ -232,7 +232,7 @@ fn spender() -> Agent {
         // us, valid for `HORIZON` blocks. In practice this arrives from Alice
         // out of band; here we hold her test-only key.
         let network = network_hash(&ctx).await;
-        let expiry = *ctx.network().chain_tip().await?.block_height + HORIZON;
+        let expiry = ctx.network().chain_tip().await?.block_height.as_blocks() + HORIZON;
         let request = WalletRequest::Permit(PermitRequest {
             token: sdk_address(&cfg.token),
             spender: sdk_address(&me),

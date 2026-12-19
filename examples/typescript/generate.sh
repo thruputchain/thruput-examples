@@ -10,11 +10,7 @@ if [[ $# -gt 1 || ! "$target" =~ ^(counter|permit|all)$ ]]; then
   exit 1
 fi
 
-minimum=0.49.0
-if [[ "$target" != counter ]]; then
-  minimum=0.49.1 # Generic SignedOp bindings.
-fi
-bash scripts/check-thruput-version.sh "$("$cli" --version)" "$minimum"
+bash scripts/check-thruput-version.sh "$("$cli" --version)"
 mkdir -p examples/typescript/generated
 
 generate() {

@@ -25,7 +25,7 @@ Run all commands below from the repository root. Install the toolchain with
 | `bash scripts/build-guest.sh` | Build all guest artifacts | Rust, CLI, `jq`; writes `target/thruput/` |
 | `bash scripts/check-contracts.sh` | Native tests, guest builds/tests, RPC tests, Clippy, rustfmt | Full Rust/CLI/runtime toolchain; starts temporary nodes; expensive compared with one contract test |
 | `bash scripts/integration-tests.sh` | Counter and ERC20 RPC tests | CLI and matching runtime; builds artifacts and uses ephemeral nodes |
-| `bash contracts/counter-live/run.sh` | Beginner Counter Testkit example: deploy, increment, and check | CLI 0.49.0 and its installed runtime; builds Counter and starts a temporary node |
+| `bash contracts/counter-live/run.sh` | Beginner Counter Testkit example: deploy, increment, and check | CLI 0.50.0-rc.1 and its installed runtime; builds Counter and starts a temporary node |
 | `bash scripts/check-thruput-version.test.sh` | Check CLI minimum-version parsing | Bash only; no node |
 | `bash contracts/swap/test-guest.sh` | Build Swap artifacts and run guest tests | Rust and CLI; no external RPC required |
 
@@ -111,7 +111,7 @@ workspace-wide Rust checks. Ignored live/guest tests need their own commands.
 `CHROMIUM_PATH` if it is not at `/usr/bin/chromium`, or install it with
 `npx --no-install playwright-core install chromium` and use the installed path.
 
-For live checks on Linux, use CLI 0.49.1 or newer to generate the TypeScript
+For live checks on Linux, use CLI 0.50.0-rc.1 or newer to generate the TypeScript
 examples. The checks require process groups and `/proc`.
 
 ```sh

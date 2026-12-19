@@ -373,7 +373,7 @@ impl Harness {
     ) -> Result<SubmissionOutcome, SubmissionError> {
         let client = self.client()?;
         let tip = self.chain_tip().await?;
-        let block_expiry_height = expiry_height(*tip.block_height, options.expiry);
+        let block_expiry_height = expiry_height(tip.block_height.as_blocks(), options.expiry);
 
         let tx = build_default_wallet_call_transaction(BuildDefaultWalletCallTransaction {
             account: &self.account,
@@ -453,7 +453,7 @@ impl Harness {
             )?;
 
             let tip = self.chain_tip().await?;
-            let expired = *tip.block_height >= block_expiry_height;
+            let expired = tip.block_height.as_blocks() >= block_expiry_height;
             let timed_out = deadline.is_some_and(|deadline| Instant::now() >= deadline);
             if (expired || matches!(status, TransactionStatus::Dropped { .. }))
                 && let Some(receipt) = known(

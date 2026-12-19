@@ -297,7 +297,7 @@ async fn indexed_created_events(
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    panic!("event index did not reach block {}", *height)
+    panic!("event index did not reach block {}", height.as_blocks())
 }
 
 fn spec_names<'a>(value: &'a serde_json::Value, key: &str) -> Vec<&'a str> {
@@ -763,7 +763,7 @@ fn creator_agent() -> Agent {
             unavailable_receipt.transaction_hash,
             underfunded_receipt.transaction_hash,
             creation_receipt.transaction_hash,
-            *creation_receipt.block_height,
+            creation_receipt.block_height.as_blocks(),
             indexed.len(),
             fee_creation.transaction_hash,
         );
