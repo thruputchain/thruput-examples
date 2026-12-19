@@ -16,6 +16,7 @@ pub enum Error {
     Healthy = 7,
     Slippage = 8,
     InsufficientCash = 9,
+    Repricing = 10,
 }
 
 pub fn down(a: u128, b: u128, d: u128) -> u128 {

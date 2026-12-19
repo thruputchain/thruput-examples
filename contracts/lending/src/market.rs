@@ -1,4 +1,4 @@
-use crate::accounting::{Error, Index, ONE, down, rate_bps};
+use crate::accounting::{Error, Index, ONE, down, rate_bps, up};
 use crate::oracle::{self, OracleClient};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::storage::{Balance, CapacityConstraint, Map, Value, deletable::Deletable};
@@ -33,6 +33,7 @@ pub struct Market {
     pub shares: u128,
     pub units: u128,
     pub rate_bps: u128,
+    pub losses: u128,
 }
 
 impl Market {
@@ -48,6 +49,22 @@ impl Market {
     }
 }
 
+#[contract_type]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Health {
+    pub debt: u128,
+    pub borrow_limit: u128,
+    pub liquidation_limit: u128,
+}
+
+#[contract_type]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settlement {
+    pub paid: u128,
+    pub seized: u64,
+    pub loss: u128,
+}
+
 #[storage]
 pub struct Lending {
     config: Value<Config>,
@@ -57,6 +74,8 @@ pub struct Lending {
     cash: CapacityConstraint,
     shares: Balance,
     units: Balance,
+    share_pricing: Value<(u64, bool)>,
+    losses: Balance,
 }
 
 fn amount(n: u128) -> i128 {
@@ -85,6 +104,17 @@ impl Lending {
         let m = self.market();
         self.index.set(&m.index);
         m
+    }
+
+    // A loss changes the price of every share. Allow many write-offs or many
+    // share trades in a block, never both. Equal sets merge across transactions.
+    // Check the previous mode too, for two calls in the same transaction.
+    fn price_shares(&mut self, loss: bool) {
+        let height = get_block_height().as_blocks() as u64;
+        if let Some((block, writing_off)) = self.share_pricing.try_get().none_if_missing() {
+            ensure(block != height || writing_off == loss, Error::Repricing);
+        }
+        self.share_pricing.set(&(height, loss));
     }
 
     fn save(&mut self, owner: &ContractAddress, p: Position) {
@@ -201,12 +231,14 @@ impl Lending {
             units,
             debt,
             rate_bps: rate_bps(cash, debt),
+            losses: self.losses.get() as u128,
         }
     }
 
     /// Deposit base atoms, minting a proportional claim on cash and loans.
     pub fn supply(&mut self, n: u128, min_shares: u128) -> u128 {
         let cfg = self.config.get();
+        self.price_shares(false);
         let m = self.checkpoint();
         let owner = get_caller();
         let mut p = self.position(&owner);
@@ -226,6 +258,7 @@ impl Lending {
     /// Redeem shares for base atoms. Deposits are never pledged.
     pub fn withdraw(&mut self, shares: u128, min_amount: u128) -> u128 {
         let cfg = self.config.get();
+        self.price_shares(false);
         let m = self.checkpoint();
         let owner = get_caller();
         let mut p = self.position(&owner);
@@ -283,5 +316,63 @@ impl Lending {
         self.save(&owner, p);
         self.receive(&cfg, paid);
         paid
+    }
+
+    /// Limits and current payoff in base atoms. Equality is healthy.
+    pub fn health(&self, owner: &ContractAddress) -> Health {
+        let p = self.position(owner);
+        let (base, quotes) = Self::prices(&self.config.get(), &p);
+        Health {
+            debt: self.market().index.debt(p.units),
+            borrow_limit: Self::limit(&p, base, quotes, 70),
+            liquidation_limit: Self::limit(&p, base, quotes, 80),
+        }
+    }
+
+    /// Pay at most maximum base atoms and take collateral i with a 5% bonus.
+    pub fn liquidate(
+        &mut self,
+        owner: &ContractAddress,
+        i: u32,
+        maximum: u128,
+        min_seized: u64,
+    ) -> Settlement {
+        let cfg = self.config.get();
+        let i = asset(i);
+        let m = self.checkpoint();
+        let mut p = self.position(owner);
+        ensure(p.pledged[i] > 0, Error::InvalidAmount);
+        let (base, quotes) = Self::prices(&cfg, &p);
+        ensure(
+            m.index.debt(p.units) > Self::limit(&p, base, quotes, 80),
+            Error::Healthy,
+        );
+
+        // Round the cost of taking the entire lot up, and partial seizures down.
+        let available = u128::from(p.pledged[i]);
+        let cost = up(available, quotes[i] * 100, base * 105);
+        let (paid, burned) = m.index.repay(p.units, maximum.min(cost));
+        let seized = down(paid, base * 105, quotes[i] * 100).min(available) as u64;
+        ensure(seized > 0, Error::InvalidAmount);
+        ensure(seized >= min_seized, Error::Slippage);
+        p.pledged[i] -= seized;
+        p.units -= burned;
+        self.units.decrease(amount(burned));
+
+        // Exhausting the final collateral removes the uncollectible receivable.
+        // The next block's share price already reflects this loss.
+        let mut loss = 0;
+        if p.pledged == [0, 0] && p.units > 0 {
+            self.price_shares(true);
+            loss = m.index.book(p.units);
+            self.losses
+                .increase(i128::try_from(loss).or_throw(Error::Overflow));
+            self.units.decrease(amount(p.units));
+            p.units = 0;
+        }
+        self.save(owner, p);
+        self.receive(&cfg, paid);
+        push(&cfg.collateral[i], seized.into());
+        Settlement { paid, seized, loss }
     }
 }
