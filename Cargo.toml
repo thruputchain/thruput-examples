@@ -67,8 +67,8 @@ thruput-signing = { version = "=0.50.0-rc.1" }
 thruput-testkit = { version = "=0.50.0-rc.1" }
 
 # from thruput-protocol-rs (now on crates.io)
-thruput-xdr = { version = "=0.80.0", features = ["serde", "xdrs"] }
-thruput-trace = { version = "=0.80.0" }
+thruput-xdr = { version = "=0.81.0", features = ["serde", "xdrs"] }
+thruput-trace = { version = "=0.81.0" }
 
 # from crates.io:
 xdrs = { package = "thruput-xdrs", version = "0.19.1", features = ["alloc"] }
