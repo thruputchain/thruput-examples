@@ -45,12 +45,26 @@ THRUPUT_TESTKIT_ARTIFACT_ROOT="$PWD/target/thruput" \
 | `payment` | `payment(asset, to, amount)`: an ERC20 transfer. The native token is the ERC20 at the precompile address. |
 | `create_account` with starting balance | `create_account(factory, G, starting_balance)`: pays the balance to the predicted address, then the factory deploys and initializes. hogd charges deployment storage to the deployed address, which is why the balance is required. |
 | Any other operation | `invoke(target, entrypoint, gas_limit, calldata)`: raw passthrough. |
+| ERC20 permit for an application | `invoke_with_permit(target, entrypoint, gas_limit, authorization_payload, permit)`: one signed application authorization with a nested token grant. |
 
 Signer and threshold changes are high threshold; everything else is medium; low is stored but
 unused by any shipped operation. A change that would leave the summed weights below any of the
 three thresholds, or any threshold below 1, is refused (`WouldLockOut`). `low` matters most: it is
 the chain-enforced required weight, so above the total weight it would keep the chain from
 admitting any transaction for the account again.
+
+The medium-threshold signature covers the application target, entrypoint, payload, token,
+spender, and maximum amount in `invoke_with_permit`. The account mints the authorization for
+the application in the executing block and invokes its entrypoint with empty calldata and
+one authorization handle. The [test application's](account/tests/account.rs) entrypoint
+is `spend(intent: Signed<PaymentIntent>)`. Encode `recipient` and `amount` with CXS for the
+application payload (up to 256 bytes). The wallet supplies the nested `Signed<PermitGrant>`
+field. The application consumes the intent and checks its recipient and operation rules.
+
+The token checks the calling spender and the amount on `transfer_from_signed`. That method
+spends once without creating an allowance. Where the token supports `increase_allowance_signed`,
+the application holding the grant can submit it to create a standing allowance for the named
+spender. Sign only for an application and spender you trust.
 
 Every operation must be the transaction's root invocation. The auth claim is verified against the
 invoked address's registration, so a claim observed from another contract's frame says nothing

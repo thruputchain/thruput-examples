@@ -1,7 +1,7 @@
 # Swap
 
 Create pools, swap tokens, and manage liquidity through
-[Thruput Freighter](https://www.thruput.network/docs/tools/wallet-extension/).
+[a Thruput wallet](https://www.thruput.network/docs/tools/wallets/).
 Wallet keys stay in the wallet. Read the [Voting app](../voting/README.md) first:
 Swap uses its transaction pattern.
 
@@ -34,7 +34,7 @@ npm run dev --workspace apps/swap
 ```
 
 Open **http://127.0.0.1:5174**.
-Use the same endpoint in Freighter and request test native tokens before submitting writes.
+Use the same endpoint in your wallet and request test native tokens before submitting writes.
 
 Setup builds artifacts/bindings and deploys fresh empty infrastructure. It
 writes `.env.local` and hash-named immutable public code assets. App

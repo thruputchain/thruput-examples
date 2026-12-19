@@ -49,7 +49,7 @@ pub struct Thresholds {
     /// Stored for fidelity; no shipped operation uses it. Also the
     /// chain-enforced required weight.
     pub low: u32,
-    /// `payment`, `create_account`, `invoke`.
+    /// `payment`, `create_account`, `invoke`, `invoke_with_permit`.
     pub medium: u32,
     /// `set_signer`, `remove_signer`, `set_master_weight`, `set_thresholds`.
     pub high: u32,
@@ -104,6 +104,9 @@ pub enum AccountError {
     /// reporting a created address other than the one derived locally).
     #[cfg_attr(feature = "dev", error("Invoked call faulted"))]
     CallFaulted = 6,
+    /// The application call or its permit exceeds the accepted bounds.
+    #[cfg_attr(feature = "dev", error("Invalid application permit call"))]
+    InvalidPermitCall = 7,
 }
 
 /// A slot's registration changed; `weight` 0 means it was removed.

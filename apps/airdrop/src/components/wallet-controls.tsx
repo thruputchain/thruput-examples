@@ -34,10 +34,10 @@ export function WalletInstallBanner() {
       className="bg-signal px-4 py-2 text-center text-sm text-primary-foreground"
     >
       <a
-        href="https://www.thruput.network/docs/tools/wallet-extension/"
+        href="https://www.thruput.network/docs/tools/wallets/"
         className="underline underline-offset-4"
       >
-        Install or enable Thruput Freighter to use this app
+        Install or enable a Thruput wallet to use this app
       </a>
     </div>
   );

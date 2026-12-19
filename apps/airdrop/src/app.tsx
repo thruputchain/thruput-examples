@@ -97,7 +97,7 @@ export function App({ config }: { config: PublicConfig }) {
     if (state.data?.claimed)
       return { tone: "success", text: "Airdrop claimed." };
     if (!wallet.provider)
-      return { tone: "info", text: "Install Thruput Freighter to claim." };
+      return { tone: "info", text: "Install a Thruput wallet to claim." };
     if (!connected)
       return { tone: "info", text: "Connect your wallet to claim." };
     if (state.data && !state.data.eligible)

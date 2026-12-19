@@ -111,7 +111,8 @@ workspace-wide Rust checks. Ignored live/guest tests need their own commands.
 `CHROMIUM_PATH` if it is not at `/usr/bin/chromium`, or install it with
 `npx --no-install playwright-core install chromium` and use the installed path.
 
-For live checks on Linux (process groups and `/proc` are required):
+For live checks on Linux, use CLI 0.49.1 or newer to generate the TypeScript
+examples. The checks require process groups and `/proc`.
 
 ```sh
 export THRUPUT_CLI="$(command -v thruput)"
@@ -153,7 +154,7 @@ node. Alice provides liquidity and Bob swaps. Carol's swap fails on slippage
 without moving her tokens, and her duplicate pair creation is recorded as a
 failed transaction.
 Seeding checks fresh assets on rerun, balances, reserves, and indexing. Batching
-checks atomic rollback, storage top-ups, and pool operations. Freighter browser
+checks atomic rollback, storage top-ups, and pool operations. Browser wallet
 approval flows require separate acceptance testing.
 
 CI installs everything from crates.io and the public npm registry; no registry

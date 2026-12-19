@@ -5,9 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { hashFromBase58 } from "@thruputchain/client";
 import { OwnedProcessGroups } from "./helpers/process-groups.mjs";
 
-assert.ok(process.env.THRUPUT_CLI, "Set THRUPUT_CLI to CLI 0.49.0 or newer");
+assert.ok(
+  process.env.THRUPUT_CLI,
+  "Set THRUPUT_CLI as shown in scripts/README.md",
+);
 assert.ok(
   process.env.THRUPUT_DEVNODE_BINARY,
   "Set THRUPUT_DEVNODE_BINARY to the matching runtime",
@@ -80,7 +84,11 @@ try {
     }
   }
   assert.equal(startup.ok, true, node.stderr());
-  assert.equal(typeof startup.data.rpcUrl, "string", "Missing isolated RPC URL");
+  assert.equal(
+    typeof startup.data.rpcUrl,
+    "string",
+    "Missing isolated RPC URL",
+  );
 
   async function run(name, settings = {}, expectedCode = 0) {
     const command = spawn(
@@ -117,6 +125,17 @@ try {
   assert.equal(batch.before, "47");
   assert.equal(batch.after, "50");
   assert.equal(batch.afterRollback, "50");
+  const permit = await run("permit");
+  assert.equal(permit.drawn, "100");
+  assert.equal(permit.revoked, true);
+  assert.equal(permit.transferred, "100");
+  const hashes = [
+    permit.permitHash,
+    permit.revocationHash,
+    permit.transferHash,
+  ];
+  for (const hash of hashes) hashFromBase58(hash);
+  assert.equal(new Set(hashes).size, 3);
   assert.match(
     await run("view-native-token-balance", { THRUPUT_ADDRESS: "" }, 1),
     /Set THRUPUT_ADDRESS/,
@@ -130,7 +149,7 @@ try {
     /loopback HTTP/,
   );
   console.log(
-    "PASS published-SDK examples: reads, transfer, ML-DSA-65 account, deployment, events, batch, and rollback",
+    "PASS published-SDK examples: reads, transfer, ML-DSA-65 account, deployment, events, batch, rollback, and permit",
   );
 } finally {
   clearTimeout(watchdog);

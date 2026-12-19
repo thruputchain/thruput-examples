@@ -30,7 +30,7 @@ npm run dev --workspace apps/voting
 ```
 
 Open **http://127.0.0.1:5176**. Connect
-[Thruput Freighter](https://www.thruput.network/docs/tools/wallet-extension/) to the same localnode
+[a Thruput wallet](https://www.thruput.network/docs/tools/wallets/) to the same local node
 and request test native tokens in the wallet. Public browsing needs no wallet.
 
 Setup builds the contract and bindings, creates a named Voting Deployer and bound
@@ -201,7 +201,7 @@ For production, supply those values as server environment variables, run
 The server binds to `0.0.0.0`; generated environments set `PORT=3000`.
 Without an explicit `PORT`, the server defaults to 5176.
 `/api/config` supplies public settings and `/healthz` checks configuration readiness.
-The RPC proxy allows reads and simulations; wallet writes go through Freighter.
+The RPC proxy allows reads and simulations; wallet writes go through the browser wallet.
 
 Set `APP_BASE_PATH=/voting/` at build time when serving behind the
 [shared gateway](../gateway/README.md). Leave it unset for standalone local use.

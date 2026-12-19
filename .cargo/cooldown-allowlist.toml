@@ -12,13 +12,6 @@ version = "0.4.5"
 crate = "tokio"
 version = "1.53.3"
 
-# Security fix for RUSTSEC-2026-0620 (scalar multiplication bug in the
-# AVX-512 backend, fixed in curve25519-dalek 5.1.0). Remove once it is past
-# the cooldown (2026-12-07).
-[[allow.exact]]
-crate = "curve25519-dalek"
-version = "5.1.0"
-
 # Security fix for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (serde_json RawValue
 # validation and stack depth, fixed in 1.0.157). Remove once it is past the
 # cooldown (2026-12-15).
@@ -26,281 +19,183 @@ version = "5.1.0"
 crate = "serde_json"
 version = "1.0.157"
 
-# Security fix for RUSTSEC-2026-0592 (stack overflow in `Url::origin()` on
-# nested `blob:` URLs, fixed in url 2.5.9, which requires form_urlencoded
-# 1.2.3). Remove once both are past the cooldown (2026-11-29).
-[[allow.exact]]
-crate = "url"
-version = "2.5.9"
-
-[[allow.exact]]
-crate = "form_urlencoded"
-version = "1.2.3"
-
-# Grandfathered versions ... (can remove after 2026 Nov 9)
-
-[[allow.exact]]
-crate = "indoc"
-version = "2.0.8"
-
-[[allow.exact]]
-crate = "rustls"
-version = "0.23.46"
-
-[[allow.exact]]
-crate = "rustls-webpki"
-version = "0.103.16"
-
-[[allow.exact]]
-crate = "toml"
-version = "1.1.8+spec-1.1.0"
-
-[[allow.exact]]
-crate = "toml_parser"
-version = "1.1.5+spec-1.1.0"
-
-[[allow.exact]]
-crate = "webpki-root-certs"
-version = "1.0.10"
-
-[[allow.exact]]
-crate = "zstd-sys"
-version = "2.1.1+zstd.1.5.7"
-
-# Exemptions for first-party crates (`thruput` and `thruput-*`).
-
+# BEGIN first-party crates: written by habitrail from this workspace's
+# Cargo.lock. We publish them, so they skip the cooldown.
 [[allow.package]]
 crate = "thruput"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-access-control-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-build-info"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-bundle-identity"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-cli-macros"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-client"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-contract-spec"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-contract-util"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-db-gateway"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-domain-separator"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-encoding"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-erc20-controls-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-erc20-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-erc20-metadata-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-erc20-pausable-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-erc20-permit-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-event"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-exn"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-hogd-backend"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-indexer"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-json-rpc-api"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-json-rpc-client"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-json-rpc-server"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-json-rpc-types"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-macros"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-native-exec"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-node-rpc"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-node-supervisor"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-node-types"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-open-rpc"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-open-rpc-macros"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-rpc-api"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-rpc-driver"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-rv32-artifact"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-rv32-lower"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-rv32-runtime"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-scp"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-sdk"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-signed-op"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-signed-op-if"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-signing"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-spec"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-spec-tool"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-storage-cost"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-sys"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-syscall"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-testkit"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-toolchain"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-trace"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-tx-validation"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-u256"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-view"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-x23-transport"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-xdr"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-xdr-common"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-xdr-derive"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-xdr-macros"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-xdr-repr"
 minutes = 0
-
 [[allow.package]]
 crate = "thruput-xdrs"
 minutes = 0
+# END first-party crates
