@@ -398,11 +398,17 @@ export const spec: __gh_client_contract.ContractSpec = {
         fields: [
           {
             name: __gh_s("title"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.String },
+            ty: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 160n,
+            },
           },
           {
             name: __gh_s("description"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.String },
+            ty: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 512n,
+            },
           },
           {
             name: __gh_s("questions"),
@@ -460,11 +466,17 @@ export const spec: __gh_client_contract.ContractSpec = {
           },
           {
             name: __gh_s("title"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.String },
+            ty: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 160n,
+            },
           },
           {
             name: __gh_s("description"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.String },
+            ty: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 512n,
+            },
           },
           {
             name: __gh_s("question_count"),
@@ -486,14 +498,20 @@ export const spec: __gh_client_contract.ContractSpec = {
         fields: [
           {
             name: __gh_s("title"),
-            ty: { v: __gh_contract_spec.ContractTypeKind.String },
+            ty: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 160n,
+            },
           },
           {
             name: __gh_s("options"),
             ty: {
               v: __gh_contract_spec.ContractTypeKind.Vector,
               vector: {
-                element: { v: __gh_contract_spec.ContractTypeKind.String },
+                element: {
+                  v: __gh_contract_spec.ContractTypeKind.String,
+                  max_len: 96n,
+                },
                 max_len: 6n,
               },
             },
