@@ -5,3 +5,7 @@ thruput_sdk::declare_mock_contract!();
 
 pub mod accounting;
 pub mod oracle;
+
+mod market;
+pub use accounting::Error;
+pub use market::*;

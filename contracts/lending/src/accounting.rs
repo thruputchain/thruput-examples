@@ -64,7 +64,7 @@ impl Index {
         let elapsed = now.checked_sub(self.seconds).or_throw(Error::Overflow);
         if units == 0 {
             return Self {
-                value: ONE,
+                value: self.value,
                 seconds: now,
             };
         }
