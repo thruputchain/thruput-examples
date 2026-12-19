@@ -1,0 +1,31 @@
+[package]
+name = "versus"
+version = "0.1.0"
+description = "A contest judged two entries at a time, by judges who do not choose which two, and ranked on chain by Colley's method"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "versus"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+
+[dev-dependencies]
+versus = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
