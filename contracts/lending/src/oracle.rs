@@ -11,7 +11,7 @@ pub struct Quote {
 
 #[contract]
 pub trait Oracle {
-    fn price(&self, asset: &ContractAddress) -> Quote;
+    fn price(&self, asset: &ContractAddress) -> Option<Quote>;
 }
 
 pub fn now() -> u64 {
@@ -21,7 +21,7 @@ pub fn now() -> u64 {
 }
 
 pub fn read(oracle: &Address<OracleClient>, asset: &ContractAddress, max_age: u64) -> u128 {
-    let q = oracle.client().price(asset);
+    let q = oracle.client().price(asset).or_throw(Error::InvalidPrice);
     ensure(
         q.asset == *asset
             && q.micros > 0

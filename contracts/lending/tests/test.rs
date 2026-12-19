@@ -54,8 +54,6 @@ fn closing_releases_a_slot_in_the_next_block() {
     .assert_success();
 }
 
-use lending::{Error, Settlement};
-
 #[test]
 fn competing_liquidators_and_repayment() {
     crash(false);
@@ -149,8 +147,6 @@ fn base_price_and_collateral_limits_are_enforced() {
     })
     .assert_success();
 }
-
-// Real transactions sharing one block-start snapshot. No threads or node required.
 
 // Keep time fixed so one atom is exactly ONE shares. This independent ledger
 // needs only integer additions. Compare both commit orders after every block.
@@ -262,4 +258,144 @@ fn concurrent_final_redemptions_leave_dust_for_the_pool() {
     t.block(later);
     t.tx(CAROL, |_, c| assert_eq!(c.withdraw(10 * ONE, 0), 10))
         .assert_success();
+}
+
+#[test]
+fn missing_wrong_zero_and_future_quotes_fail_closed() {
+    let t = loan(false);
+    for case in 0..5 {
+        t.tx(ADMIN, |s, _| {
+            let asset = *s.tokens[1];
+            let publisher = PricesClient::at(&s.feed);
+            match case {
+                0 => publisher.remove(&asset),
+                1 => publisher.publish(
+                    &asset,
+                    lending::oracle::Quote {
+                        asset: *s.tokens[0],
+                        micros: 10_000_000,
+                        seconds: START,
+                    },
+                ),
+                2 => s.price(1, 0, START),
+                3 => s.price(1, 10_000_000, START + 1),
+                _ => s.price(1, 10_000_000, 0),
+            }
+        })
+        .assert_success();
+        t.block(START);
+        t.tx(BOB, |_, c| {
+            assert_eq!(
+                c.try_borrow(1).unwrap_err().try_as(),
+                Some(Error::InvalidPrice)
+            );
+            assert_eq!(c.position(&BOB).units, 6300 * ONE);
+        })
+        .assert_success();
+    }
+}
+
+#[test]
+fn repayment_cannot_finance_another_transaction_until_next_block() {
+    let t = loan(false);
+    t.tx(CAROL, |_, c| c.pledge(0, 1000)).assert_success();
+    t.block(START);
+    t.tx(BOB, |_, c| assert_eq!(c.repay(2000), 2000))
+        .assert_success();
+    t.tx(BOB, |_, c| {
+        c.repay(2000);
+    })
+    .assert_commit_failed_nondeterministically();
+    t.tx(ALICE, |_, c| {
+        c.withdraw(3000 * ONE, 0);
+    })
+    .assert_success();
+    t.tx(CAROL, |_, c| c.borrow(1000))
+        .assert_commit_failed_nondeterministically();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!((c.market().cash, c.market().debt), (2700, 4300));
+        c.borrow(1000);
+    })
+    .assert_success();
+}
+
+#[test]
+fn failed_transfer_cannot_mint_shares_and_donations_do_not_inflate_them() {
+    let t = loan(false);
+    let outsider = ContractAddress::named("no allowance");
+    t.tx(outsider, |_, c| {
+        c.supply(100, 0);
+    })
+    .assert_abort();
+    t.tx(ALICE, |s, _| s.tokens[0].client().transfer(&s.pool, 1000))
+        .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.position(&outsider), Position::default());
+        assert_eq!((c.market().shares, c.market().cash), (10000 * ONE, 3700));
+        assert_eq!(c.supply(100, 0), 100 * ONE);
+    })
+    .assert_success();
+}
+
+#[test]
+fn reject_reset_overflow_empty_and_duplicate_withdrawal() {
+    let t = loan(false);
+    t.tx(ALICE, |_, c| {
+        assert_eq!(
+            c.try_initialize(c.config()).unwrap_err().try_as(),
+            Some(Error::AlreadyInitialized)
+        );
+        assert_eq!(
+            c.try_supply(u128::MAX, 0).unwrap_err().try_as(),
+            Some(Error::Overflow)
+        );
+        assert_eq!(
+            c.try_supply(0, 0).unwrap_err().try_as(),
+            Some(Error::InvalidAmount)
+        );
+        assert_eq!(
+            c.try_pledge(2, 1).unwrap_err().try_as(),
+            Some(Error::InvalidConfiguration)
+        );
+        assert_eq!(
+            c.try_withdraw(4000 * ONE, 0).unwrap_err().try_as(),
+            Some(Error::InsufficientCash)
+        );
+        assert_eq!(
+            c.try_withdraw(ONE, 2).unwrap_err().try_as(),
+            Some(Error::Slippage)
+        );
+        c.withdraw(10 * ONE, 0);
+    })
+    .assert_success();
+    t.tx(ALICE, |_, c| {
+        c.withdraw(10 * ONE, 0);
+    })
+    .assert_commit_failed_nondeterministically();
+    t.block(START);
+    t.tx(ADMIN, |_, c| {
+        assert_eq!((c.market().cash, c.market().shares), (3690, 9990 * ONE))
+    })
+    .assert_success();
+}
+
+#[test]
+fn position_storage_requires_funding() {
+    use thruput_sdk::storage::{Keypath, Value};
+    for grant in [0, 1_000_000] {
+        let env = TestEnvironment::new(None);
+        env.setup_grant_storage_tokens(&ADMIN, grant);
+        let r = env.transact(|tx| {
+            tx.call(&ADMIN).run(|| {
+                let mut entry: Value<Position> = Keypath::default().into();
+                entry.set_exclusive(&Position {
+                    shares: ONE,
+                    ..Position::default()
+                });
+            })
+        });
+        assert_eq!(r.is_success(), grant > 0);
+    }
 }

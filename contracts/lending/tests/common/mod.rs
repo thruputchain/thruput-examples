@@ -25,9 +25,15 @@ impl Prices {
     pub fn record_cash(&mut self, cash: u128) {
         self.serial.set_exclusive(&cash);
     }
-    pub fn price(&self, asset: &ContractAddress) -> Quote {
-        self.quotes.at(asset).get()
+    pub fn price(&self, asset: &ContractAddress) -> Option<Quote> {
+        self.quotes.at(asset).try_get().none_if_missing()
     }
+    pub fn remove(&mut self, asset: &ContractAddress) {
+        use thruput_sdk::storage::deletable::Deletable;
+        assert_eq!(get_caller(), ADMIN);
+        self.quotes.at_mut(asset).delete_exclusive();
+    }
+
     pub fn publish(&mut self, asset: &ContractAddress, q: Quote) {
         assert_eq!(get_caller(), ADMIN);
         self.quotes.at_mut(asset).set_exclusive(&q);
@@ -166,7 +172,7 @@ impl Test {
     }
 }
 
-use lending::{Error, Settlement};
+pub use lending::{Error, Settlement};
 use std::time::Instant;
 pub fn users(n: u8) -> Vec<ContractAddress> {
     (0..n).map(|i| ContractAddress::new([10 + i; 32])).collect()
