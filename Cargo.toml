@@ -25,6 +25,7 @@ members = [
     "contracts/oracle-consumer",
     "contracts/speedex",
     "contracts/voting",
+    "contracts/vouch",
     "contracts/erc20/integration-test",
     "contracts/commitments/*",
     "contracts/permit/*",
