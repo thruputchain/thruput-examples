@@ -146,7 +146,7 @@ impl Fixture {
     }
 
     // Run `f` in a call frame, where the host answers SHA-256, and return what it returns.
-    fn within<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> T {
+    fn in_call_frame<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> T {
         let out = Arc::new(Mutex::new(None));
         let sink = Arc::clone(&out);
         self.env
@@ -411,7 +411,7 @@ fn a_judge_cannot_pick_their_pair() {
 #[test]
 fn a_retry_in_a_later_block_is_refused() {
     let f = Fixture::open(2, 8, 4, &[1]);
-    let (k, m) = f.within(|| {
+    let (k, m) = f.in_call_frame(|| {
         (0..8)
             .map(|k| (k, matchup(&seed(), &judge(k), 0, 2)))
             .find(|(k, m)| {
@@ -438,7 +438,7 @@ fn matchups_cover_every_pair_alike() {
     let entries = 8u32;
     let draws = 28_000u32;
     let f = Fixture::new(2, 1, 1, &[1]);
-    let (counts, first_lower) = f.within(move || {
+    let (counts, first_lower) = f.in_call_frame(move || {
         let mut counts = [[0u32; 8]; 8];
         let mut first_lower = 0u32;
         for d in 0..draws {
@@ -612,12 +612,12 @@ fn tied_entries_share_the_places_they_span() {
     let mut values = [0; colley::MAX_ENTRIES];
     values[..4].copy_from_slice(&[high, low, high, low]);
     let ratings = colley::Ratings { values, steps: 0 };
-    let standings = standings(&ratings, 4, 0);
+    let standings = standings_from(&ratings, 4, 0);
     assert_eq!(standings.order[..4], [0, 2, 1, 3]);
     assert_eq!(standings.place[..4], [0, 2, 0, 2]);
 
     let terms = terms(f.currency, &[4, 3, 2, 1], 1);
-    let prizes = f.within(move || prizes(&terms, 4, &standings));
+    let prizes = f.in_call_frame(move || prizes(&terms, 4, &standings));
     assert_eq!(prizes[..4], [350_000, 150_000, 350_000, 150_000]);
     assert!(prizes[4..].iter().all(|&p| p == 0));
 }
@@ -628,7 +628,7 @@ fn tied_entries_share_the_places_they_span() {
 #[test]
 fn equal_ratings_that_round_apart_still_tie() {
     let f = Fixture::new(2, 1, 1, &[1]);
-    let ratings = f.within(|| {
+    let ratings = f.in_call_frame(|| {
         let mut table = colley::Table::new(4);
         table.add(0, 1, 2);
         table.add(2, 3, 5);
@@ -641,11 +641,11 @@ fn equal_ratings_that_round_apart_still_tie() {
         assert!((ratings.values[entry] - five_eighths).abs() <= 1 << 8);
     }
 
-    let standings = standings(&ratings, 4, 4);
+    let standings = standings_from(&ratings, 4, 4);
     assert_eq!(standings.order[..2], [0, 2]);
     assert_eq!(standings.place[..4], [0, 2, 0, 2]);
     let terms = terms(f.currency, &[1], 1);
-    let prizes = f.within(move || prizes(&terms, 4, &standings));
+    let prizes = f.in_call_frame(move || prizes(&terms, 4, &standings));
     assert_eq!(prizes[..4], [PRIZE / 2, 0, PRIZE / 2, 0]);
 }
 

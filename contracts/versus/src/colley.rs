@@ -142,8 +142,8 @@ impl Table {
         assert!(from != to && from < self.n && to < self.n, "no such pair");
         self.won[from] += half_points;
         self.lost[to] += half_points;
-        let pair = self.pair(from, to);
-        self.played[pair] += half_points;
+        let at = self.pair_index(from, to);
+        self.played[at] += half_points;
     }
 
     /// Half-points entry `i` won and lost.
@@ -157,7 +157,7 @@ impl Table {
     }
 
     // Where pair `{i, j}` is in `played`.
-    fn pair(&self, i: usize, j: usize) -> usize {
+    fn pair_index(&self, i: usize, j: usize) -> usize {
         let (i, j) = if i < j { (i, j) } else { (j, i) };
         // The rows before `i` hold `n - 1`, `n - 2`, ..., `n - i` pairs.
         i * (2 * self.n - i - 1) / 2 + (j - i - 1)

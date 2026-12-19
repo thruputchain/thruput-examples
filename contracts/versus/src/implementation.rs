@@ -232,7 +232,7 @@ pub fn matchup(seed: &SHA256Hash, judge: &ContractAddress, step: u32, entries: u
 ///
 /// Highest rating first. Runs of ratings each within [`TIE`] of the one before are tied: they
 /// share a place, and are listed in the order the entries were added.
-pub fn standings(ratings: &Ratings, entries: u32, verdicts: u32) -> Standings {
+pub fn standings_from(ratings: &Ratings, entries: u32, verdicts: u32) -> Standings {
     let n = entries as usize;
     let rating = |entry: u8| i128::from(ratings.values[entry as usize]);
 
@@ -314,7 +314,7 @@ fn cell(a: u32, b: u32) -> u32 {
 }
 
 // What giving `winner` `half_points` from `other` adds to their pair's cell.
-fn side(winner: u32, other: u32, half_points: i128) -> i128 {
+fn packed_side(winner: u32, other: u32, half_points: i128) -> i128 {
     if winner < other {
         half_points << SIDE_SHIFT
     } else {
@@ -323,7 +323,7 @@ fn side(winner: u32, other: u32, half_points: i128) -> i128 {
 }
 
 // A cell's two sides: what the lower entry took from the higher, and the higher from the lower.
-fn sides(value: i128) -> (u32, u32) {
+fn unpack_sides(value: i128) -> (u32, u32) {
     ((value >> SIDE_SHIFT) as u32, value as u32)
 }
 
@@ -366,7 +366,7 @@ impl Versus {
         contest
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         let currency = terms.currency;
         let total: u64 = terms.weights.iter().map(|&w| u64::from(w)).sum();
         currency != ContractAddress::default()
@@ -383,7 +383,7 @@ impl Versus {
         let mut table = Table::new(entries as usize);
         for i in 0..entries {
             for j in i + 1..entries {
-                let (i_took, j_took) = sides(self.points.at(cell(i, j)).get());
+                let (i_took, j_took) = unpack_sides(self.points.at(cell(i, j)).get());
                 if i_took > 0 {
                     table.add(i as usize, j as usize, i_took);
                 }
@@ -397,7 +397,7 @@ impl Versus {
 
     fn rank(&self, contest: &Contest) -> Standings {
         let table = self.table(contest.entries);
-        standings(&table.ratings(), contest.entries, table.verdicts())
+        standings_from(&table.ratings(), contest.entries, table.verdicts())
     }
 
     // Pay each entry its prize, and the organizer what rounding leaves.
@@ -445,7 +445,7 @@ impl Versus {
             self.contest.try_get().none_if_missing().is_none(),
             VersusError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), VersusError::InvalidTerms);
+        ensure(Self::is_valid(&terms), VersusError::InvalidTerms);
         let organizer = get_caller();
         terms
             .currency
@@ -576,9 +576,9 @@ impl Versus {
 
         // Additions merge: verdicts from any number of judges, on any pairs, land in one block.
         let add = match verdict {
-            Verdict::First => side(first, second, 2),
-            Verdict::Second => side(second, first, 2),
-            Verdict::Tie => side(first, second, 1) + side(second, first, 1),
+            Verdict::First => packed_side(first, second, 2),
+            Verdict::Second => packed_side(second, first, 2),
+            Verdict::Tie => packed_side(first, second, 1) + packed_side(second, first, 1),
         };
         self.points.at_mut(cell(first, second)).lazy_increase(add);
 
@@ -652,7 +652,7 @@ impl Versus {
         if winner == loser {
             return 0;
         }
-        let (lower_took, higher_took) = sides(self.points.at(cell(winner, loser)).get());
+        let (lower_took, higher_took) = unpack_sides(self.points.at(cell(winner, loser)).get());
         if winner < loser {
             lower_took
         } else {

@@ -14,7 +14,7 @@ use versus::*;
 const PRIZE: i128 = 1_000_000;
 
 // The guest's stack: 30 KiB of its 64, by default.
-const STACK: u32 = 30 * 1024;
+const MAX_STACK: u32 = 30 * 1024;
 
 const ENTRIES: u32 = colley::MAX_ENTRIES as u32;
 
@@ -195,7 +195,7 @@ fn what_judging_and_closing_cost() {
         "standings, {} verdicts, {} steps: {solved:?}; about {per_step} gas a step",
         live.verdicts, live.steps
     );
-    assert!(solved.stack < STACK);
+    assert!(solved.stack < MAX_STACK);
 
     // The close: the standings, and a payment for each place.
     f.env.advance_block_at(start() + TimeSpan::from_secs(3_600));
@@ -203,7 +203,7 @@ fn what_judging_and_closing_cost() {
     f.env.advance_block();
     assert_eq!(closed, live);
     println!("close: {closing:?}");
-    assert!(closing.stack < STACK);
+    assert!(closing.stack < MAX_STACK);
 
     // The most a close can cost: reading a table with every cell set, and the solver's every
     // step, with a payment to every entry if all 64 tie.
