@@ -285,7 +285,7 @@ fn chain(participants: Vec<&'static str>, ledger: SharedLedger) -> Agent {
             network.produce_block().await?;
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        let mut height = network.chain_tip().await?.block_height.into_inner();
+        let mut height = network.chain_tip().await?.block_height.as_blocks();
         lock(&ledger).tip = height;
 
         let mut active = participants;
@@ -371,7 +371,7 @@ async fn observe_block(ctx: &AgentContext, ledger: &SharedLedger, height: i64) -
 // Read a committed transaction's outcome from its receipt, along with the
 // requests it served (by id, and whether each succeeded).
 fn read_receipt(kind: Kind, receipt: &TransactionReceipt) -> (Outcome, Vec<([u8; 32], bool)>) {
-    let height = receipt.block_height.into_inner();
+    let height = receipt.block_height.as_blocks();
     if !matches!(receipt.execution, ReceiptExecution::Return { .. }) {
         return (Outcome::Reverted { height }, Vec::new());
     }

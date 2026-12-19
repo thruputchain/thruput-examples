@@ -121,7 +121,7 @@ async fn account_tx<A: xdrs::WriteXDR>(
         entrypoint: entrypoint_id(ACCOUNT_IF.0, ACCOUNT_IF.1, method),
         calldata: xdrs::cxs::encode(args).expect("encode args"),
         gas_limit: GAS_LIMIT,
-        block_expiry_height: *tip.block_height + HORIZON,
+        block_expiry_height: tip.block_height.as_blocks() + HORIZON,
         nonce,
         auth_claim: source_claim(required_weight),
     });

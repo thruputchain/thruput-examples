@@ -234,7 +234,7 @@ pub fn chain_accepts_signatures(
         entrypoint: ContractEntrypointID::from([0x5A; 8]),
         calldata: vec![],
         gas_limit: 1_000_000,
-        block_expiry_height: *height + 100,
+        block_expiry_height: height.as_blocks() + 100,
         nonce: 1,
         auth_claim: claim(required_weight),
     });

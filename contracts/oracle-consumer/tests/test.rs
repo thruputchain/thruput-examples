@@ -93,7 +93,8 @@ fn age_counts_whole_seconds_of_the_block_time() {
     let (oracle, consumer) = setup(&env, hash);
     // A block just short of a whole second past `NOW`.
     const NOW: u64 = 3_000_000_000;
-    let block = TimePoint::UNIX_EPOCH + TimeSpan::from_secs(NOW) + TimeSpan::new(999_999_999);
+    let block =
+        TimePoint::UNIX_EPOCH + TimeSpan::from_secs(NOW) + TimeSpan::from_nanos(999_999_999);
     env.advance_block_at(block);
     env.transact(|tx| {
         tx.call(&ContractAddress::named("reader")).run(|| {

@@ -9,8 +9,8 @@ the packages installed by this repository.
 
 ## Setup
 
-Follow [Setup](../../README.md#setup) for the CLI. Counter needs CLI 0.49.0
-or newer. Permit needs 0.49.1 or newer for its generic request type.
+Follow [Setup](../../README.md#setup) for the CLI. Both examples need CLI
+0.50.0-rc.1 or newer.
 Run `npm run examples:generate` without arguments to build both examples.
 Run everything here from the repository root.
 For the [hosted firehose consumer](#8-consume-the-hosted-firehose), only the

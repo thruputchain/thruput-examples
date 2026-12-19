@@ -163,6 +163,15 @@ minutes = 0
 crate = "thruput-testkit"
 minutes = 0
 [[allow.package]]
+crate = "thruput-token-if"
+minutes = 0
+[[allow.package]]
+crate = "thruput-token-pausable-if"
+minutes = 0
+[[allow.package]]
+crate = "thruput-token-permit-if"
+minutes = 0
+[[allow.package]]
 crate = "thruput-toolchain"
 minutes = 0
 [[allow.package]]
@@ -188,9 +197,6 @@ crate = "thruput-xdr-common"
 minutes = 0
 [[allow.package]]
 crate = "thruput-xdr-derive"
-minutes = 0
-[[allow.package]]
-crate = "thruput-xdr-macros"
 minutes = 0
 [[allow.package]]
 crate = "thruput-xdr-repr"

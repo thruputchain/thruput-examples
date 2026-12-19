@@ -209,14 +209,20 @@ export const spec: __gh_client_contract.ContractSpec = {
               name: __gh_s("name"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Option,
-                option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
+                option_inner: {
+                  v: __gh_contract_spec.ContractTypeKind.String,
+                  max_len: 100n,
+                },
               },
             },
             {
               name: __gh_s("symbol"),
               ty: {
                 v: __gh_contract_spec.ContractTypeKind.Option,
-                option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
+                option_inner: {
+                  v: __gh_contract_spec.ContractTypeKind.String,
+                  max_len: 12n,
+                },
               },
             },
             {
@@ -417,14 +423,20 @@ export const spec: __gh_client_contract.ContractSpec = {
           name: __gh_s("name"),
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Option,
-            option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
+            option_inner: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 100n,
+            },
           },
         },
         {
           name: __gh_s("symbol"),
           ty: {
             v: __gh_contract_spec.ContractTypeKind.Option,
-            option_inner: { v: __gh_contract_spec.ContractTypeKind.String },
+            option_inner: {
+              v: __gh_contract_spec.ContractTypeKind.String,
+              max_len: 12n,
+            },
           },
         },
         {
