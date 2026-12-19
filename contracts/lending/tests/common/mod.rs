@@ -16,10 +16,15 @@ pub const CAROL: ContractAddress = ContractAddress::new([4; 32]);
 #[storage(domain = "lending-test-oracle")]
 struct Prices {
     quotes: Map<ContractAddress, Value<Quote>>,
+    serial: Value<u128>,
 }
 
 #[contract(interface = "Oracle", client = PricesClient)]
 impl Prices {
+    // Benchmark control only. Force an exclusive shared cash write in the same transaction.
+    pub fn record_cash(&mut self, cash: u128) {
+        self.serial.set_exclusive(&cash);
+    }
     pub fn price(&self, asset: &ContractAddress) -> Quote {
         self.quotes.at(asset).get()
     }
@@ -37,6 +42,9 @@ pub struct Setup {
 }
 
 impl Setup {
+    pub fn serialize(&self, cash: u128) {
+        PricesClient::at(&self.feed).record_cash(cash);
+    }
     pub fn price(&self, i: usize, micros: u64, seconds: u64) {
         let asset = *self.tokens[i];
         PricesClient::at(&self.feed).publish(

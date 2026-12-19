@@ -260,3 +260,6 @@ fn base_price_and_collateral_limits_are_enforced() {
     })
     .assert_success();
 }
+
+#[path = "workloads/mod.rs"]
+mod workloads;
