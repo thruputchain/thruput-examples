@@ -62,7 +62,7 @@ order, in three tiers:
   interfaces.
 - **Intermediate:** ERC20, Voting, Airdrop, and an oracle consumer.
 - **Advanced projects:** Token factory, Swap, Permit, Stellar account, Waitlist,
-  Canary, Speedex, and [Lending](contracts/lending/README.md). Swap and
+  Canary, Prediction market, Speedex, and [Lending](contracts/lending/README.md). Swap and
   Speedex include benchmarks.
 
 ## Applications
