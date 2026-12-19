@@ -69,18 +69,38 @@ fn at(seconds: u64) -> TimePoint {
 
 impl Test {
     pub fn new(guest: bool, slots: u32) -> Self {
-        let env = TestEnvironment::no_cost();
+        let env = TestEnvironment::new(None);
         env.advance_block_at(at(START));
         let token = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
         let prices = ContractHash::<(OracleClient, PricesClient)>::of_mock(
             &env.register_mock(Prices::__mock),
         );
-        let hash = if guest {
+        let hash: ContractHash<LendingClient> = if guest {
             let artifact = load_rv32_contract("../../target/thruput/lending.rv32a");
             ContractHash::new(env.setup_create_contract(&artifact))
         } else {
             ContractHash::of_mock(&env.register_mock(lending::Lending::__mock))
         };
+        // Storage belongs to the contract that writes it. Fund the predicted
+        // addresses before deployment, as in the swap examples.
+        let funding = 1_000_000_000;
+        env.setup_grant_storage_tokens(&ADMIN, funding);
+        let targets = env.transact(|tx| {
+            tx.call(&ADMIN).run(|| {
+                let nonce = |i| DeployNonce::new([i; 32].into());
+                [
+                    *token.deploy_address(&nonce(1)),
+                    *token.deploy_address(&nonce(2)),
+                    *token.deploy_address(&nonce(3)),
+                    *prices.deploy_address(&nonce(4)),
+                    *hash.deploy_address(&nonce(5)),
+                ]
+            })
+        });
+        targets.assert_success();
+        for addr in targets.assert_return_as::<[ContractAddress; 5]>() {
+            env.setup_grant_storage_tokens(&addr, funding);
+        }
         let r = env.transact(|tx| {
             tx.call(&ADMIN).run(|| {
                 let tokens = [1, 2, 3].map(|i| token.deploy(&DeployNonce::new([i; 32].into())));
@@ -144,4 +164,178 @@ impl Test {
         }
         self.block(START);
     }
+}
+
+use lending::{Error, Settlement};
+use std::time::Instant;
+pub fn users(n: u8) -> Vec<ContractAddress> {
+    (0..n).map(|i| ContractAddress::new([10 + i; 32])).collect()
+}
+
+pub fn lifecycle(guest: bool) {
+    let t = Test::new(guest, 10);
+    t.fund(&[ALICE, BOB]);
+    t.tx(ALICE, |_, c| {
+        assert_eq!(c.supply(200_000, 0), 200_000 * ONE)
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| {
+        c.pledge(0, 10_000);
+        c.pledge(1, 5_000);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(BOB, |_, c| c.borrow(100_000)).assert_success();
+    t.block(START + YEAR as u64);
+    t.tx(BOB, |_, c| {
+        let m = c.market();
+        assert_eq!((m.debt, m.cash, m.assets()), (111_000, 100_000, 211_000));
+        assert_eq!(c.repay(50_000), 50_000);
+        assert_eq!(c.repay(u128::MAX), 61_001);
+        c.release(0, 10_000);
+        c.release(1, 5_000);
+    })
+    .assert_success();
+    t.block(START + YEAR as u64);
+    t.tx(ALICE, |s, c| {
+        assert_eq!(c.position(&BOB), Position::default());
+        assert_eq!(c.withdraw(200_000 * ONE, 0), 211_001);
+        assert_eq!(s.tokens[0].client().get_balance_of(&ALICE), 1_011_001);
+        assert_eq!(c.market().assets(), 0);
+    })
+    .assert_success();
+}
+
+pub fn loan(guest: bool) -> Test {
+    let t = Test::new(guest, 10);
+    t.fund(&[ALICE, BOB, CAROL]);
+    t.tx(ALICE, |_, c| {
+        c.supply(10000, 0);
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| c.pledge(0, 1000)).assert_success();
+    t.block(START);
+    t.tx(BOB, |_, c| c.borrow(6300)).assert_success();
+    t.block(START);
+    t
+}
+
+pub fn crash(guest: bool) {
+    let t = loan(guest);
+    t.tx(ADMIN, |s, _| s.price(1, 7_500_000, START))
+        .assert_success();
+    // A separate transaction still sees the old price.
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.health(&BOB).liquidation_limit, 8000);
+        assert_eq!(
+            c.try_liquidate(&BOB, 0, 3000, 0).unwrap_err().try_as(),
+            Some(Error::Healthy)
+        );
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.health(&BOB).liquidation_limit, 6000);
+        assert_eq!(
+            c.try_liquidate(&BOB, 0, 3000, 421).unwrap_err().try_as(),
+            Some(Error::Slippage)
+        );
+        assert_eq!(
+            c.liquidate(&BOB, 0, 3000, 420),
+            Settlement {
+                paid: 3000,
+                seized: 420,
+                loss: 0
+            }
+        );
+    })
+    .assert_success();
+    t.tx(ALICE, |_, c| {
+        c.liquidate(&BOB, 0, 3000, 0);
+    })
+    .assert_commit_failed_nondeterministically();
+    t.tx(BOB, |_, c| {
+        c.repay(6300);
+    })
+    .assert_commit_failed_nondeterministically();
+    t.block(START);
+    t.tx(ADMIN, |s, c| {
+        assert_eq!(c.market().debt, 3300);
+        assert_eq!(c.market().cash, 6700);
+        assert_eq!(c.position(&BOB).pledged, [580, 0]);
+        assert_eq!(s.tokens[1].client().get_balance_of(&CAROL), 1_000_420);
+        assert_eq!(s.tokens[1].client().get_balance_of(&s.pool), 580);
+        assert_eq!(s.tokens[0].client().get_balance_of(&CAROL), 997_000);
+        assert_eq!(c.health(&BOB).liquidation_limit, 3480);
+    })
+    .assert_success();
+}
+
+pub fn storm(guest: bool, n: u8, serial: bool) {
+    let t = Test::new(guest, u32::from(n) + 1);
+    let owners = users(n);
+    t.fund(&owners);
+    t.fund(&[ALICE, CAROL]);
+    let total = u128::from(n) * 6300;
+    t.tx(ALICE, |_, c| {
+        c.supply(total, 0);
+    })
+    .assert_success();
+    for &who in &owners {
+        t.tx(who, |_, c| c.pledge(0, 1000)).assert_success();
+    }
+    t.block(START);
+    for &who in &owners {
+        t.tx(who, |_, c| c.borrow(6300)).assert_success();
+    }
+    t.block(START);
+    t.tx(ADMIN, |s, _| s.price(1, 7_500_000, START))
+        .assert_success();
+    t.block(START);
+    let start = Instant::now();
+    let mut committed = 0u128;
+    let mut gas = 0u64;
+    let mut peak = 0;
+    for who in &owners {
+        let s = t.setup;
+        let r = t.env.transact(|tx| {
+            tx.call(&CAROL).run(|| {
+                let before = stats::gas_remaining();
+                let fill = s.pool.client().liquidate(who, 0, 3000, 420);
+                assert_eq!(fill.seized, 420);
+                let used = before - stats::gas_remaining();
+                if serial {
+                    s.serialize(fill.paid);
+                }
+                used
+            })
+        });
+        gas += r.assert_return_as::<u64>();
+        for record in r.rv32_stack_usage_records() {
+            peak = peak.max(record.bytes_used().unwrap_or(0));
+        }
+        if r.is_success() {
+            committed += 1;
+        } else {
+            r.assert_commit_failed_nondeterministically();
+        }
+    }
+    println!(
+        "exclusive={serial} guest={guest} committed={committed}/{n} elapsed={:?} gas_per_attempt={} peak_stack={peak}",
+        start.elapsed(),
+        gas / u64::from(n)
+    );
+    assert_eq!(committed, if serial { 1 } else { n.into() });
+    t.block(START);
+    t.tx(ADMIN, |s, c| {
+        let m = c.market();
+        assert_eq!(m.cash, 3000 * committed);
+        assert_eq!(m.assets(), total);
+        assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), m.cash as i128);
+        assert_eq!(
+            s.tokens[1].client().get_balance_of(&CAROL),
+            1_000_000 + 420 * committed as i128
+        );
+    })
+    .assert_success();
 }

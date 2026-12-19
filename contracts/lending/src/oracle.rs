@@ -1,4 +1,4 @@
-//! One USD quote per whole token. Both ERC20s use the same token precision.
+//! One USD quote per whole token. All three ERC20s use the same token precision.
 use crate::accounting::Error;
 use thruput_sdk::*;
 

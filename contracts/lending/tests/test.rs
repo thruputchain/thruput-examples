@@ -1,49 +1,9 @@
 mod common;
 use common::*;
 
-fn lifecycle(guest: bool) {
-    let t = Test::new(guest, 10);
-    t.fund(&[ALICE, BOB]);
-    t.tx(ALICE, |_, c| {
-        assert_eq!(c.supply(200_000, 0), 200_000 * ONE)
-    })
-    .assert_success();
-    t.tx(BOB, |_, c| {
-        c.pledge(0, 10_000);
-        c.pledge(1, 5_000);
-    })
-    .assert_success();
-    t.block(START);
-    t.tx(BOB, |_, c| c.borrow(100_000)).assert_success();
-    t.block(START + YEAR as u64);
-    t.tx(BOB, |_, c| {
-        let m = c.market();
-        assert_eq!((m.debt, m.cash, m.assets()), (111_000, 100_000, 211_000));
-        assert_eq!(c.repay(50_000), 50_000);
-        assert_eq!(c.repay(u128::MAX), 61_001);
-        c.release(0, 10_000);
-        c.release(1, 5_000);
-    })
-    .assert_success();
-    t.block(START + YEAR as u64);
-    t.tx(ALICE, |s, c| {
-        assert_eq!(c.position(&BOB), Position::default());
-        assert_eq!(c.withdraw(200_000 * ONE, 0), 211_001);
-        assert_eq!(s.tokens[0].client().get_balance_of(&ALICE), 1_011_001);
-        assert_eq!(c.market().assets(), 0);
-    })
-    .assert_success();
-}
-
 #[test]
 fn earn_interest_and_close() {
     lifecycle(false);
-}
-
-#[test]
-#[ignore = "requires thruput build -p lending"]
-fn guest_lifecycle() {
-    lifecycle(true);
 }
 
 #[test]
@@ -96,80 +56,9 @@ fn closing_releases_a_slot_in_the_next_block() {
 
 use lending::{Error, Settlement};
 
-fn loan(guest: bool) -> Test {
-    let t = Test::new(guest, 10);
-    t.fund(&[ALICE, BOB, CAROL]);
-    t.tx(ALICE, |_, c| {
-        c.supply(10000, 0);
-    })
-    .assert_success();
-    t.tx(BOB, |_, c| c.pledge(0, 1000)).assert_success();
-    t.block(START);
-    t.tx(BOB, |_, c| c.borrow(6300)).assert_success();
-    t.block(START);
-    t
-}
-
-fn crash(guest: bool) {
-    let t = loan(guest);
-    t.tx(ADMIN, |s, _| s.price(1, 7_500_000, START))
-        .assert_success();
-    // A separate transaction still sees the old price.
-    t.tx(CAROL, |_, c| {
-        assert_eq!(c.health(&BOB).liquidation_limit, 8000);
-        assert_eq!(
-            c.try_liquidate(&BOB, 0, 3000, 0).unwrap_err().try_as(),
-            Some(Error::Healthy)
-        );
-    })
-    .assert_success();
-    t.block(START);
-    t.tx(CAROL, |_, c| {
-        assert_eq!(c.health(&BOB).liquidation_limit, 6000);
-        assert_eq!(
-            c.try_liquidate(&BOB, 0, 3000, 421).unwrap_err().try_as(),
-            Some(Error::Slippage)
-        );
-        assert_eq!(
-            c.liquidate(&BOB, 0, 3000, 420),
-            Settlement {
-                paid: 3000,
-                seized: 420,
-                loss: 0
-            }
-        );
-    })
-    .assert_success();
-    t.tx(ALICE, |_, c| {
-        c.liquidate(&BOB, 0, 3000, 0);
-    })
-    .assert_commit_failed_nondeterministically();
-    t.tx(BOB, |_, c| {
-        c.repay(6300);
-    })
-    .assert_commit_failed_nondeterministically();
-    t.block(START);
-    t.tx(ADMIN, |s, c| {
-        assert_eq!(c.market().debt, 3300);
-        assert_eq!(c.market().cash, 6700);
-        assert_eq!(c.position(&BOB).pledged, [580, 0]);
-        assert_eq!(s.tokens[1].client().get_balance_of(&CAROL), 1_000_420);
-        assert_eq!(s.tokens[1].client().get_balance_of(&s.pool), 580);
-        assert_eq!(s.tokens[0].client().get_balance_of(&CAROL), 997_000);
-        assert_eq!(c.health(&BOB).liquidation_limit, 3480);
-    })
-    .assert_success();
-}
-
 #[test]
 fn competing_liquidators_and_repayment() {
     crash(false);
-}
-
-#[test]
-#[ignore = "requires thruput build -p lending"]
-fn guest_crash() {
-    crash(true);
 }
 
 #[test]
@@ -261,5 +150,116 @@ fn base_price_and_collateral_limits_are_enforced() {
     .assert_success();
 }
 
-#[path = "workloads/mod.rs"]
-mod workloads;
+// Real transactions sharing one block-start snapshot. No threads or node required.
+
+// Keep time fixed so one atom is exactly ONE shares. This independent ledger
+// needs only integer additions. Compare both commit orders after every block.
+fn mixed(reverse: bool) {
+    let t = Test::new(false, 8);
+    let mut owners = users(8);
+    t.fund(&owners);
+    for &owner in &owners {
+        t.tx(owner, |_, c| {
+            c.supply(2000, 0);
+            c.pledge(0, 1000);
+        })
+        .assert_success();
+    }
+    t.block(START);
+    for &owner in &owners {
+        t.tx(owner, |_, c| c.borrow(1000)).assert_success();
+    }
+    t.block(START);
+    if reverse {
+        owners.reverse();
+    }
+    let mut seed = 12345u32;
+    let mut deposits = [2000u128; 8];
+    let mut debt = [1000u128; 8];
+    for round in 0..16 {
+        let amounts: [u128; 8] = std::array::from_fn(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            u128::from(1 + seed % 100)
+        });
+        for (j, &owner) in owners.iter().enumerate() {
+            let i = if reverse { 7 - j } else { j };
+            let n = amounts[i];
+            let op = (i + round) % 4;
+            t.tx(owner, |_, c| match op {
+                0 => assert_eq!(c.supply(n, 0), n * ONE),
+                1 => assert_eq!(c.withdraw(n * ONE, 0), n),
+                2 => c.borrow(n),
+                _ => assert_eq!(c.repay(n), n),
+            })
+            .assert_success();
+            match op {
+                0 => deposits[i] += n,
+                1 => deposits[i] -= n,
+                2 => debt[i] += n,
+                _ => debt[i] -= n,
+            }
+        }
+        t.block(START);
+        t.tx(ADMIN, |s, c| {
+            let m = c.market();
+            assert_eq!(m.assets(), deposits.iter().sum::<u128>());
+            assert_eq!(m.debt, debt.iter().sum::<u128>());
+            assert_eq!(m.shares, m.assets() * ONE);
+            assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), m.cash as i128);
+            for (i, who) in users(8).iter().enumerate() {
+                let p = c.position(who);
+                assert_eq!((p.shares, p.units), (deposits[i] * ONE, debt[i] * ONE));
+                assert_eq!(
+                    s.tokens[0].client().get_balance_of(who),
+                    (1_000_000 + debt[i] - deposits[i]) as i128
+                );
+            }
+        })
+        .assert_success();
+    }
+}
+
+#[test]
+fn mixed_blocks_match_the_same_ledger_in_both_orders() {
+    mixed(false);
+    mixed(true);
+}
+
+#[test]
+fn independent_liquidations_share_one_liquidator() {
+    storm(false, 8, true);
+    storm(false, 8, false);
+}
+
+#[test]
+fn concurrent_final_redemptions_leave_dust_for_the_pool() {
+    let t = Test::new(false, 3);
+    t.fund(&[ALICE, BOB, CAROL]);
+    for who in [ALICE, BOB] {
+        t.tx(who, |_, c| {
+            c.supply(5, 0);
+        })
+        .assert_success();
+    }
+    t.tx(CAROL, |_, c| c.pledge(0, 10)).assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| c.borrow(5)).assert_success();
+    let later = START + YEAR as u64;
+    t.block(later);
+    t.tx(CAROL, |_, c| assert_eq!(c.repay(10), 6))
+        .assert_success();
+    t.block(later);
+    for who in [ALICE, BOB] {
+        t.tx(who, |_, c| assert_eq!(c.withdraw(5 * ONE, 5), 5))
+            .assert_success();
+    }
+    t.block(later);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.market().reserve_shares, ONE);
+        assert_eq!(c.supply(10, 0), 10 * ONE);
+    })
+    .assert_success();
+    t.block(later);
+    t.tx(CAROL, |_, c| assert_eq!(c.withdraw(10 * ONE, 0), 10))
+        .assert_success();
+}

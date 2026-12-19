@@ -30,7 +30,9 @@ pub struct Market {
     pub index: Index,
     pub cash: u128,
     pub debt: u128,
+    /// Total shares, including the unowned rounding reserve.
     pub shares: u128,
+    pub reserve_shares: u128,
     pub units: u128,
     pub rate_bps: u128,
     pub losses: u128,
@@ -73,6 +75,7 @@ pub struct Lending {
     slots: CapacityConstraint,
     cash: CapacityConstraint,
     shares: Balance,
+    reserve_shares: Value<u128>,
     units: Balance,
     share_pricing: Value<(u64, bool)>,
     losses: Balance,
@@ -220,11 +223,24 @@ impl Lending {
 
     pub fn market(&self) -> Market {
         let cash = self.cash.get_remaining_capacity() as u128;
-        let shares = self.shares.get() as u128;
+        let supplied = self.shares.get() as u128;
         let units = self.units.get() as u128;
         let index = self.index.get().accrue(oracle::now(), cash, units);
         let debt = index.book(units);
+        // Concurrent final redemptions each round down. When nobody owns
+        // shares, assign any remainder to the pool before pricing new deposits.
+        let reserve_shares = if supplied == 0 {
+            cash.checked_add(debt)
+                .and_then(|n| n.checked_mul(ONE))
+                .or_throw(Error::Overflow)
+        } else {
+            self.reserve_shares.get()
+        };
+        let shares = supplied
+            .checked_add(reserve_shares)
+            .or_throw(Error::Overflow);
         Market {
+            reserve_shares,
             index,
             cash,
             shares,
@@ -242,6 +258,9 @@ impl Lending {
         let m = self.checkpoint();
         let owner = get_caller();
         let mut p = self.position(&owner);
+        if m.shares == m.reserve_shares {
+            self.reserve_shares.set(&m.reserve_shares);
+        }
         let shares = if m.shares == 0 {
             n.checked_mul(ONE).or_throw(Error::Overflow)
         } else {
