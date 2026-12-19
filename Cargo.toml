@@ -27,6 +27,7 @@ members = [
     "contracts/voting",
     "contracts/erc20/integration-test",
     "contracts/commitments/*",
+    "contracts/hunch/*",
     "contracts/permit/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",
@@ -96,4 +97,9 @@ opt-level = "z"
 # The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
+opt-level = "s"
+
+# Hunch's contract is 65,828 bytes of code at opt-level 3, just over the 64 KiB cap, and 46 KiB
+# optimized for size.
+[profile.release.package.hunch]
 opt-level = "s"
