@@ -4738,6 +4738,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "truss"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "truss",
+]
+
+[[package]]
 name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
