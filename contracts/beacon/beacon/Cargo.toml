@@ -1,0 +1,36 @@
+[package]
+name = "beacon"
+version = "0.1.0"
+description = "A randomness beacon: commit-reveal contributions, then a Wesolowski VDF on RSA-2048 that the contract verifies"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+
+[[bin]]
+name = "beacon"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+remote = ["thruput-sdk/remote"]
+
+[dependencies]
+thruput-sdk = { workspace = true }
+thruput-erc20-if = { workspace = true }
+
+[target.'cfg(not(target_arch = "riscv32"))'.dependencies]
+sha2 = { workspace = true }
+
+[dev-dependencies]
+beacon = { path = ".", features = ["dev"] }
+sha2.workspace = true

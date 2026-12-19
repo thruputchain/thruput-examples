@@ -1,0 +1,35 @@
+[package]
+name = "sortition"
+version = "0.1.0"
+description = "Draw a committee by lot from an enrolled pool, with the beacon's randomness and Ethereum's swap-or-not shuffle"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+
+[[bin]]
+name = "sortition"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+default = ["dev"]
+dev = ["thruput-sdk/dev"]
+remote = ["thruput-sdk/remote"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if = { workspace = true }
+beacon = { path = "../beacon", default-features = false }
+
+[dev-dependencies]
+sortition = { path = ".", features = ["dev"] }
+beacon = { path = "../beacon", features = ["dev"] }
+sha2.workspace = true
