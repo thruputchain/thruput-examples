@@ -36,7 +36,7 @@ These combine several concepts. Read a basic example first.
 | [ERC20](erc20/README.md) | Token balances, allowances, metadata, and permits |
 | [Voting](voting/README.md) | Admin permissions, a poll lifecycle, and mergeable vote totals |
 | [Airdrop](airdrop/README.md) | Atomic token claims with optional address eligibility |
-| [Versus](versus/README.md) | A contest judged two entries at a time: verdicts that merge in one block, a ranking their order cannot change, and exclusive writes where equal ones would not conflict |
+| [Versus](versus/README.md) | Pairwise judging that merges in one block, ranked so order cannot matter |
 
 The [Voting](../apps/voting/README.md) and [Airdrop](../apps/airdrop/README.md)
 apps run on these contracts.

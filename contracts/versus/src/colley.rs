@@ -72,7 +72,7 @@ pub const MAX_ENTRIES: usize = 64;
 /// The most half-points a table holds: two for each of 65,536 verdicts.
 pub const MAX_HALF_POINTS: u32 = 1 << 17;
 
-/// A rating of one, in the fixed point ratings are given in: a rating `r` is `r * 2^48`.
+/// A rating of one, in the fixed point ratings are given in: a rating `r` is `r * 2^FRAC`.
 pub const RATING_ONE: i64 = 1 << FRAC;
 
 /// Fractional bits in a rating.
@@ -87,9 +87,9 @@ pub const TOLERANCE: i128 = 1 << (FRAC - 37);
 ///
 /// Rounding can leave two entries whose exact ratings are equal a few bits apart, when their
 /// records are not mirror images (see `equal_ratings_that_round_apart_still_tie` in the contest's
-/// tests). The solver stops
-/// with every rating within `2^-40` of the exact one, so two equal ones come out within `2^-39` of
-/// each other: well inside this. Ratings that really differ by less than it are not told apart.
+/// tests). The solver stops with every rating within `2^-40` of the exact one, so two equal ones
+/// come out within `2^-39` of each other: well inside this. Ratings that really differ by less
+/// than it are not told apart.
 pub const TIE: i64 = 1 << (FRAC - 32);
 
 /// The most steps the method takes: twice what exact arithmetic needs.

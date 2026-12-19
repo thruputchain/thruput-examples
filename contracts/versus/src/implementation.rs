@@ -28,7 +28,7 @@ pub const MATCHUP_DOMAIN: &[u8] = b"thruput-examples/versus/matchup";
 // half-points in one mergeable integer: what `i` took from `j` above bit 32, and what `j` took from
 // `i` below it. Each side is at most `MAX_HALF_POINTS`, `2^17`, so neither carries into the other.
 const CELLS: usize = MAX_ENTRIES * MAX_ENTRIES;
-const SIDE: u32 = 32;
+const SIDE_SHIFT: u32 = 32;
 
 /// How a contest runs. Fixed when it starts.
 #[contract_type]
@@ -316,7 +316,7 @@ fn cell(a: u32, b: u32) -> u32 {
 // What giving `winner` `half_points` from `other` adds to their pair's cell.
 fn side(winner: u32, other: u32, half_points: i128) -> i128 {
     if winner < other {
-        half_points << SIDE
+        half_points << SIDE_SHIFT
     } else {
         half_points
     }
@@ -324,7 +324,7 @@ fn side(winner: u32, other: u32, half_points: i128) -> i128 {
 
 // A cell's two sides: what the lower entry took from the higher, and the higher from the lower.
 fn sides(value: i128) -> (u32, u32) {
-    ((value >> SIDE) as u32, value as u32)
+    ((value >> SIDE_SHIFT) as u32, value as u32)
 }
 
 /// A contest judged two entries at a time, by judges who do not choose which two, and ranked by

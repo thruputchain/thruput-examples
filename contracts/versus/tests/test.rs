@@ -1,5 +1,6 @@
 use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
+use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
 use versus::*;
 
@@ -59,15 +60,7 @@ impl Fixture {
 
         // The organizer lets the contest take the prize, and deploys and starts it in one
         // transaction, so nobody can start it first.
-        let mut all = [0; MAX_PLACES];
-        all[..weights.len()].copy_from_slice(weights);
-        let terms = Terms {
-            currency: Address::new(currency),
-            prize: PRIZE,
-            weights: all,
-            votes_per_judge: votes,
-            end: start() + JUDGING,
-        };
+        let terms = terms(currency, weights, votes);
         let mut versus = organizer;
         env.transact(|tx| {
             tx.call(&organizer).run(AssertUnwindSafe(|| {
@@ -150,8 +143,8 @@ impl Fixture {
 
     // Run `f` in a call frame, where the host answers SHA-256, and return what it returns.
     fn within<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> T {
-        let out = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let sink = std::sync::Arc::clone(&out);
+        let out = Arc::new(Mutex::new(None));
+        let sink = Arc::clone(&out);
         self.env
             .transact(|tx| {
                 tx.call(&addr("tester"))
@@ -190,15 +183,16 @@ impl Fixture {
     }
 }
 
-// Terms for a prize split by `weights`, in `currency`.
-fn terms(currency: ContractAddress, weights: &[u32]) -> Terms {
+// Terms for a prize in `currency`, split by `weights`, with `votes` verdicts a judge, judged
+// for a minute from `start()`.
+fn terms(currency: ContractAddress, weights: &[u32], votes: u32) -> Terms {
     let mut all = [0; MAX_PLACES];
     all[..weights.len()].copy_from_slice(weights);
     Terms {
         currency: Address::new(currency),
         prize: PRIZE,
         weights: all,
-        votes_per_judge: 1,
+        votes_per_judge: votes,
         end: start() + JUDGING,
     }
 }
@@ -618,7 +612,7 @@ fn tied_entries_share_the_places_they_span() {
     assert_eq!(standings.order[..4], [0, 2, 1, 3]);
     assert_eq!(standings.place[..4], [0, 2, 0, 2]);
 
-    let terms = terms(f.currency, &[4, 3, 2, 1]);
+    let terms = terms(f.currency, &[4, 3, 2, 1], 1);
     let prizes = f.within(move || prizes(&terms, 4, &standings));
     assert_eq!(prizes[..4], [350_000, 150_000, 350_000, 150_000]);
     assert!(prizes[4..].iter().all(|&p| p == 0));
@@ -646,7 +640,7 @@ fn equal_ratings_that_round_apart_still_tie() {
     let standings = standings(&ratings, 4, 4);
     assert_eq!(standings.order[..2], [0, 2]);
     assert_eq!(standings.place[..4], [0, 2, 0, 2]);
-    let terms = terms(f.currency, &[1]);
+    let terms = terms(f.currency, &[1], 1);
     let prizes = f.within(move || prizes(&terms, 4, &standings));
     assert_eq!(prizes[..4], [PRIZE / 2, 0, PRIZE / 2, 0]);
 }
@@ -668,13 +662,7 @@ fn rounding_goes_back_to_the_organizer() {
 fn terms_must_make_sense() {
     let env = TestEnvironment::no_cost();
     let code = register_mock_contract(&env);
-    let good = Terms {
-        currency: Address::new(addr("currency")),
-        prize: PRIZE,
-        weights: [1, 0, 0, 0, 0, 0, 0, 0],
-        votes_per_judge: 4,
-        end: start() + JUDGING,
-    };
+    let good = terms(addr("currency"), &[1], 4);
     env.advance_block_at(start());
     let bad = [
         Terms { prize: 0, ..good },
