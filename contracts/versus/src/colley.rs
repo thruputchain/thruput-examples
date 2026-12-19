@@ -241,7 +241,8 @@ fn dot(a: &[i128; MAX_ENTRIES], b: &[i128; MAX_ENTRIES], n: usize) -> I256 {
     sum
 }
 
-// `num / den` in 64-bit fixed point, or `None` if it is not positive and finite, or does not fit.
+// `num / den` in 64-bit fixed point, or `None` when the denominator is not positive, the numerator
+// is negative, or the result does not fit.
 fn ratio(num: I256, den: I256) -> Option<i128> {
     if !den.is_positive() || num.is_negative() {
         return None;

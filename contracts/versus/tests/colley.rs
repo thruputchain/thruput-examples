@@ -22,7 +22,7 @@ fn rate(table: Table) -> Ratings {
     Arc::into_inner(out).unwrap().into_inner().unwrap().unwrap()
 }
 
-/// A rating as a float, for comparing.
+// A rating as a float, for comparing.
 fn real(rating: i64) -> f64 {
     rating as f64 / RATING_ONE as f64
 }

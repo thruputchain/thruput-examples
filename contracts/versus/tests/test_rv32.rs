@@ -64,7 +64,7 @@ fn run<T: Send + 'static>(
             let before = stats::gas_remaining();
             let value = (*f)();
             let used = before - stats::gas_remaining();
-            *Arc::clone(&out).lock().unwrap() = Some((value, used));
+            *out.lock().unwrap() = Some((value, used));
         })
     });
     result.assert_success();

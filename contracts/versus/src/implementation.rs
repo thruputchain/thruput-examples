@@ -383,12 +383,12 @@ impl Versus {
         let mut table = Table::new(entries as usize);
         for i in 0..entries {
             for j in i + 1..entries {
-                let (won, lost) = sides(self.points.at(cell(i, j)).get());
-                if won > 0 {
-                    table.add(i as usize, j as usize, won);
+                let (i_took, j_took) = sides(self.points.at(cell(i, j)).get());
+                if i_took > 0 {
+                    table.add(i as usize, j as usize, i_took);
                 }
-                if lost > 0 {
-                    table.add(j as usize, i as usize, lost);
+                if j_took > 0 {
+                    table.add(j as usize, i as usize, j_took);
                 }
             }
         }
@@ -545,7 +545,7 @@ impl Versus {
     /// refused once the first has landed, even when the next matchup happens to be the same pair.
     ///
     /// [`next_matchup`]: VersusClient::next_matchup
-    pub fn vote(&mut self, matchup: Matchup, verdict: Verdict) {
+    pub fn vote(&mut self, claimed: Matchup, verdict: Verdict) {
         let contest = self.load();
         ensure(contest.phase == Phase::Open, VersusError::WrongPhase);
         ensure(
@@ -564,10 +564,10 @@ impl Versus {
             VersusError::NoVotesLeft,
         );
         ensure(
-            matchup == self::matchup(&contest.seed, &judge, step, contest.entries),
+            claimed == matchup(&contest.seed, &judge, step, contest.entries),
             VersusError::NotYourMatchup,
         );
-        let Matchup { first, second, .. } = matchup;
+        let Matchup { first, second, .. } = claimed;
 
         // Exclusive. Two verdicts from one judge in one block would both read this step and both
         // write the next. Equal writes to a key do not conflict, so without the lock both would

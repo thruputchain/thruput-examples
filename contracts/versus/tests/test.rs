@@ -21,8 +21,12 @@ fn entry(k: u32) -> ContractAddress {
     addr(&format!("entry-{k}"))
 }
 
-fn judge(k: u32) -> String {
+fn judge_name(k: u32) -> String {
     format!("judge-{k}")
+}
+
+fn judge(k: u32) -> ContractAddress {
+    addr(&judge_name(k))
 }
 
 fn seed() -> SHA256Hash {
@@ -71,7 +75,7 @@ impl Fixture {
                     VersusClient::new(&versus).add_entry(entry(k));
                 }
                 for k in 0..judges {
-                    VersusClient::new(&versus).add_judge(addr(&judge(k)));
+                    VersusClient::new(&versus).add_judge(judge(k));
                 }
             }))
         })
@@ -128,7 +132,7 @@ impl Fixture {
     }
 
     fn next_matchup(&self, k: u32) -> Option<Matchup> {
-        let judge = addr(&judge(k));
+        let judge = judge(k);
         self.call("viewer", move |c| c.next_matchup(judge))
             .assert_return_as::<Option<Matchup>>()
     }
@@ -137,7 +141,7 @@ impl Fixture {
     fn vote(&self, k: u32, decide: impl Fn(u32, u32) -> Verdict) -> Matchup {
         let m = self.next_matchup(k).expect("a matchup");
         let verdict = decide(m.first, m.second);
-        self.call(&judge(k), move |c| c.vote(m, verdict));
+        self.call(&judge_name(k), move |c| c.vote(m, verdict));
         m
     }
 
@@ -284,7 +288,7 @@ fn every_judge_votes_in_one_block() {
     for k in 0..judges {
         let m = f.next_matchup(k).unwrap();
         let verdict = decide(m.first, m.second);
-        txs.push(f.pending(&judge(k), move |c| c.vote(m, verdict)));
+        txs.push(f.pending(&judge_name(k), move |c| c.vote(m, verdict)));
     }
     for tx in &mut txs {
         assert_eq!(tx.try_commit_transaction(), TryCommitResult::Ok);
@@ -308,8 +312,8 @@ fn every_judge_votes_in_one_block() {
 fn a_judge_votes_once_a_block() {
     let f = Fixture::open(5, 1, 4, &[1]);
     let m = f.next_matchup(0).unwrap();
-    let mut first = f.pending(&judge(0), move |c| c.vote(m, Verdict::First));
-    let mut again = f.pending(&judge(0), move |c| c.vote(m, Verdict::First));
+    let mut first = f.pending(&judge_name(0), move |c| c.vote(m, Verdict::First));
+    let mut again = f.pending(&judge_name(0), move |c| c.vote(m, Verdict::First));
     assert_eq!(first.try_commit_transaction(), TryCommitResult::Ok);
     assert!(
         conflicts(again.try_commit_transaction()).contains(&DbConflictCode::ExclusiveLockDenied)
@@ -318,7 +322,7 @@ fn a_judge_votes_once_a_block() {
     f.env.advance_block();
 
     assert_eq!(f.standings().verdicts, 1);
-    let judge0 = addr(&judge(0));
+    let judge0 = judge(0);
     let given = f
         .call("viewer", move |c| c.judge(judge0))
         .assert_return_as::<Option<u32>>();
@@ -392,11 +396,11 @@ fn a_judge_cannot_pick_their_pair() {
         },
         Matchup { step: 1, ..m },
     ] {
-        f.refused(&judge(0), VersusError::NotYourMatchup, move |c| {
+        f.refused(&judge_name(0), VersusError::NotYourMatchup, move |c| {
             c.try_vote(wrong, Verdict::First).unwrap_err()
         });
     }
-    f.call(&judge(0), move |c| c.vote(m, Verdict::Tie));
+    f.call(&judge_name(0), move |c| c.vote(m, Verdict::Tie));
     f.env.advance_block();
     assert_eq!(f.next_matchup(0).unwrap().step, 1);
 }
@@ -409,19 +413,19 @@ fn a_retry_in_a_later_block_is_refused() {
     let f = Fixture::open(2, 8, 4, &[1]);
     let (k, m) = f.within(|| {
         (0..8)
-            .map(|k| (k, matchup(&seed(), &addr(&judge(k)), 0, 2)))
+            .map(|k| (k, matchup(&seed(), &judge(k), 0, 2)))
             .find(|(k, m)| {
-                let next = matchup(&seed(), &addr(&judge(*k)), 1, 2);
+                let next = matchup(&seed(), &judge(*k), 1, 2);
                 (next.first, next.second) == (m.first, m.second)
             })
             .unwrap()
     });
-    f.call(&judge(k), move |c| c.vote(m, Verdict::First));
+    f.call(&judge_name(k), move |c| c.vote(m, Verdict::First));
     f.env.advance_block();
 
     let next = f.next_matchup(k).unwrap();
     assert_eq!((next.step, next.first, next.second), (1, m.first, m.second));
-    f.refused(&judge(k), VersusError::NotYourMatchup, move |c| {
+    f.refused(&judge_name(k), VersusError::NotYourMatchup, move |c| {
         c.try_vote(m, Verdict::First).unwrap_err()
     });
     f.env.advance_block();
@@ -438,7 +442,7 @@ fn matchups_cover_every_pair_alike() {
         let mut counts = [[0u32; 8]; 8];
         let mut first_lower = 0u32;
         for d in 0..draws {
-            let judge = addr(&judge(d / 100));
+            let judge = judge(d / 100);
             let m = matchup(&seed(), &judge, d % 100, entries);
             assert!(m.first != m.second && m.first < entries && m.second < entries);
             counts[m.first.min(m.second) as usize][m.first.max(m.second) as usize] += 1;
@@ -470,7 +474,7 @@ fn only_judges_vote_and_only_as_many_times_as_they_have() {
     f.vote(0, by_number(0));
     f.env.advance_block();
     assert_eq!(f.next_matchup(0), None);
-    f.refused(&judge(0), VersusError::NoVotesLeft, |c| {
+    f.refused(&judge_name(0), VersusError::NoVotesLeft, |c| {
         c.try_vote(
             Matchup {
                 step: 0,
@@ -492,7 +496,7 @@ fn judging_ends_at_the_end() {
     });
     f.env.advance_block_at(start() + JUDGING);
     assert_eq!(f.next_matchup(0), None);
-    f.refused(&judge(0), VersusError::Ended, move |c| {
+    f.refused(&judge_name(0), VersusError::Ended, move |c| {
         c.try_vote(m, Verdict::First).unwrap_err()
     });
 }
@@ -509,10 +513,10 @@ fn the_roster_is_the_organizers_until_sealed() {
         c.try_seal(seed()).unwrap_err()
     });
     f.refused("organizer", VersusError::AlreadyAJudge, |c| {
-        c.try_add_judge(addr(&judge(0))).unwrap_err()
+        c.try_add_judge(judge(0)).unwrap_err()
     });
     assert_eq!(f.next_matchup(0), None);
-    f.refused(&judge(0), VersusError::WrongPhase, |c| {
+    f.refused(&judge_name(0), VersusError::WrongPhase, |c| {
         c.try_vote(
             Matchup {
                 step: 0,
