@@ -59,7 +59,7 @@ a node or npm:
 cargo test -p versus --locked
 ```
 
-Expected: **27 tests pass**, and 2 RV32 tests are ignored.
+Expected: **29 tests pass**, and 2 RV32 tests are ignored.
 
 [`tests/colley.rs`](tests/colley.rs) (9) checks the method. The solver agrees
 with Gaussian elimination in floats to within `10^-9` on tables of 2 to 64
@@ -69,15 +69,17 @@ win over a weak one. Two entries with mirror-image records tie to the last bit.
 Elo, given two verdicts one each way, puts whoever won last ahead; Colley ties
 them. The most lopsided tables stay in range.
 
-[`tests/test.rs`](tests/test.rs) (18) runs the contest. Eight entries are
+[`tests/test.rs`](tests/test.rs) (20) runs the contest. Eight entries are
 ranked in the order twelve judges prefer, and the top three paid 50%, 30% and
 20%. All 64 judges' verdicts land in one block. A judge's two verdicts in one
 block conflict, and one lands; so do two closes, and the prize is paid once.
 The same verdicts in three orders close alike. A judge cannot vote on any pair
-but their own, nor on it shown the other way round. Matchups cover every pair
-alike. Only judges vote, as often as they may, until the end. Only the
-organizer sets the roster, and only until it is sealed. Tied entries share
-what the places they span are worth.
+but their own, nor on it shown the other way round, nor for another step, so a
+retry that lands a block after the verdict it repeats is refused. Matchups
+cover every pair alike. Only judges vote, as often as they may, until the end.
+Only the organizer sets the roster, and only until it is sealed. Tied entries
+share what the places they span are worth, including two whose equal ratings
+the solver's rounding left a bit apart.
 
 Expected exceptions can appear in the output; the final result is what
 determines success.
@@ -104,7 +106,7 @@ RV32 guest:
 A solver step costs about half a million gas. At its cap of 128 steps, and
 paying 64 tied entries, a close would cost about 150 million: `CLOSE_GAS` is
 200 million. The second test checks that the guest's ratings are the host's,
-bit for bit. The deepest stack a call reaches is 7.4 KiB of the guest's 30.
+bit for bit. The deepest stack a call reaches is 7.5 KiB of the guest's 30.
 
 ## Colley's method
 
@@ -130,10 +132,13 @@ none.
 The solver is conjugate gradients, in fixed point with 48 fractional bits. The
 matrix's entries are integers, so applying it is exact; the only rounding is
 where a vector is scaled by one of the method's two scalars, which treats every
-entry alike. That is why mirror-image records tie exactly, and why a tie in the
-standings means equal ratings, not ratings that happen to round together.
-[`colley.rs`](src/colley.rs) gives the bounds that keep every value within
-`i128`, with inner products in `I256`.
+entry alike. That is why mirror-image records tie exactly. Equal ratings can
+still come out a few bits apart when the records behind them are not mirror
+images: one win over an entry that met nobody else is worth 5/8, and so are two
+wins and a tie over another such entry. The solver gets every rating to within
+`2^-40`, so the contest counts ratings within `2^-32` of each other (`TIE`) as
+a tie. [`colley.rs`](src/colley.rs) gives the bounds that keep every value
+within `i128`, with inner products in `I256`.
 
 Colley rates results, adjusted for whom each entry met. It is not a bracket.
 In `a_rating_follows_the_whole_record_not_one_meeting`, every verdict goes one
@@ -154,8 +159,11 @@ strong ones. A drawn pair leaves a judge one choice, the verdict.
 
 The organizer reveals the seed when sealing the roster. Before then, nobody
 knows anyone's pairs, so nobody could have chosen to judge as an address whose
-pairs suited them. A verdict names its pair, in the order shown, so a verdict
-meant for one matchup is never counted for another.
+pairs suited them. A verdict names its matchup, as `next_matchup` gave it: the
+judge's step, and the pair in the order shown. So a verdict meant for one
+matchup is never counted for another. A retry the judge sent in case the first
+was lost is refused once the first lands, even when the judge's next matchup is
+the same pair: with two entries, it always is.
 
 ## One block, many judges
 
@@ -176,10 +184,11 @@ key: one of the two lands. Different judges never touch each other's counts.
 ## The close
 
 After the end, anyone may close. The close reads the table, solves for the
-ratings, and orders the entries by rating, equal ratings in the order the
-entries were added. Place `k` is worth `prize * weights[k] / sum(weights)`.
-Entries with equal ratings share what the places they span are worth, equally.
-What rounding leaves goes back to the organizer.
+ratings, and orders the entries by rating. Runs of ratings each within `TIE` of
+the one before are tied, and listed in the order the entries were added. Place
+`k` is worth `prize * weights[k] / sum(weights)`. Tied entries share what the
+places they span are worth, equally. What rounding leaves goes back to the
+organizer.
 
 Two closes in one block would both find the contest open, and write the same
 standings and the same phase. The standings are written with `set_exclusive`,
@@ -196,14 +205,14 @@ simulate for free.
 | Concern | Design | Test |
 | --- | --- | --- |
 | A judge choosing pairs to rig a ranking | Pairs are drawn, from a seed revealed only once the roster is fixed; a verdict must name the judge's own pair | `a_judge_cannot_pick_their_pair`, `matchups_cover_every_pair_alike` |
-| A judge voting twice on one matchup | The judge's count is written exclusively | `a_judge_votes_once_a_block` |
+| A judge voting twice on one matchup | The judge's count is written exclusively, and a verdict names the step it is for | `a_judge_votes_once_a_block`, `a_retry_in_a_later_block_is_refused` |
 | The proposer reordering verdicts | Ratings depend on the table alone | `the_order_of_the_verdicts_does_not_matter`, `elo_depends_on_the_order_colley_does_not` |
 | Paying the prize twice | The standings are written exclusively | `two_closes_in_one_block_pay_once` |
 | The organizer withdrawing the prize | It is taken at the start, and returned only by `cancel`, before the roster is sealed | `the_organizer_can_call_it_off_before_sealing` |
 | Unbounded storage or work | At most 64 entries, 256 judges and 256 verdicts a judge. A verdict stores nothing new but the first one on a pair; the table is at most 2,016 cells | `only_judges_vote_and_only_as_many_times_as_they_have` |
 | Overflow | 65,536 verdicts at most: `2^17` half-points a side. Ratings stay below `2^15`; the solver's vectors fit `i128`, its inner products `I256` | `the_most_lopsided_tables_stay_in_range` |
 | A close too costly to run | 150 million gas at the solver's cap, under `CLOSE_GAS` and a sixth of a transaction's limit | `what_judging_and_closing_cost` (RV32) |
-| Ties decided by rounding | The solver rounds every entry alike; equal records give equal ratings, which share their places | `mirror_images_tie_to_the_last_bit`, `entries_that_tie_every_verdict_share_every_place` |
+| Ties decided by rounding | The solver rounds every entry alike, and ratings within `2^-32` tie and share their places | `mirror_images_tie_to_the_last_bit`, `equal_ratings_that_round_apart_still_tie`, `entries_that_tie_every_verdict_share_every_place` |
 
 On a network that prices storage, the contract pays for its own items: send its
 address native tokens before deploying it, for the contest, an item for each

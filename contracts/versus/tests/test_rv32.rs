@@ -151,9 +151,7 @@ impl Fixture {
                 .0
                 .unwrap();
             let verdict = decide(&m, k);
-            let (_, cost) = run(&self.env, &judge, || {
-                self.client().vote(m.first, m.second, verdict)
-            });
+            let (_, cost) = run(&self.env, &judge, || self.client().vote(m, verdict));
             costliest = costliest.max(cost.gas);
         }
         self.env.advance_block();

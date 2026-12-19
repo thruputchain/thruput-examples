@@ -144,7 +144,7 @@ impl Fixture {
     fn vote(&self, k: u32, decide: impl Fn(u32, u32) -> Verdict) -> Matchup {
         let m = self.next_matchup(k).expect("a matchup");
         let verdict = decide(m.first, m.second);
-        self.call(&judge(k), move |c| c.vote(m.first, m.second, verdict));
+        self.call(&judge(k), move |c| c.vote(m, verdict));
         m
     }
 
@@ -187,6 +187,19 @@ impl Fixture {
             ERC20Client::new(&currency).get_balance_of(&who)
         })
         .assert_return_as::<i128>()
+    }
+}
+
+// Terms for a prize split by `weights`, in `currency`.
+fn terms(currency: ContractAddress, weights: &[u32]) -> Terms {
+    let mut all = [0; MAX_PLACES];
+    all[..weights.len()].copy_from_slice(weights);
+    Terms {
+        currency: Address::new(currency),
+        prize: PRIZE,
+        weights: all,
+        votes_per_judge: 1,
+        end: start() + JUDGING,
     }
 }
 
@@ -277,7 +290,7 @@ fn every_judge_votes_in_one_block() {
     for k in 0..judges {
         let m = f.next_matchup(k).unwrap();
         let verdict = decide(m.first, m.second);
-        txs.push(f.pending(&judge(k), move |c| c.vote(m.first, m.second, verdict)));
+        txs.push(f.pending(&judge(k), move |c| c.vote(m, verdict)));
     }
     for tx in &mut txs {
         assert_eq!(tx.try_commit_transaction(), TryCommitResult::Ok);
@@ -301,12 +314,8 @@ fn every_judge_votes_in_one_block() {
 fn a_judge_votes_once_a_block() {
     let f = Fixture::open(5, 1, 4, &[1]);
     let m = f.next_matchup(0).unwrap();
-    let mut first = f.pending(&judge(0), move |c| {
-        c.vote(m.first, m.second, Verdict::First)
-    });
-    let mut again = f.pending(&judge(0), move |c| {
-        c.vote(m.first, m.second, Verdict::First)
-    });
+    let mut first = f.pending(&judge(0), move |c| c.vote(m, Verdict::First));
+    let mut again = f.pending(&judge(0), move |c| c.vote(m, Verdict::First));
     assert_eq!(first.try_commit_transaction(), TryCommitResult::Ok);
     assert!(
         conflicts(again.try_commit_transaction()).contains(&DbConflictCode::ExclusiveLockDenied)
@@ -374,21 +383,55 @@ fn the_order_of_the_verdicts_does_not_matter() {
 /////////////////////// Matchups //////////////////////////////////////////////////////////////////
 
 // A judge cannot pick their pair: a verdict on any pair but their next matchup, or on it shown the
-// other way round, is refused.
+// other way round, or for another step, is refused.
 #[test]
 fn a_judge_cannot_pick_their_pair() {
     let f = Fixture::open(6, 1, 4, &[1]);
     let m = f.next_matchup(0).unwrap();
     let other = (0..6).find(|&e| e != m.first && e != m.second).unwrap();
-    f.refused(&judge(0), VersusError::NotYourMatchup, move |c| {
-        c.try_vote(m.first, other, Verdict::First).unwrap_err()
-    });
-    f.refused(&judge(0), VersusError::NotYourMatchup, move |c| {
-        c.try_vote(m.second, m.first, Verdict::Second).unwrap_err()
-    });
-    f.call(&judge(0), move |c| c.vote(m.first, m.second, Verdict::Tie));
+    for wrong in [
+        Matchup { second: other, ..m },
+        Matchup {
+            first: m.second,
+            second: m.first,
+            ..m
+        },
+        Matchup { step: 1, ..m },
+    ] {
+        f.refused(&judge(0), VersusError::NotYourMatchup, move |c| {
+            c.try_vote(wrong, Verdict::First).unwrap_err()
+        });
+    }
+    f.call(&judge(0), move |c| c.vote(m, Verdict::Tie));
     f.env.advance_block();
     assert_eq!(f.next_matchup(0).unwrap().step, 1);
+}
+
+// A judge's retry, landing in a later block after the verdict it repeats, is refused, even when
+// the judge's next matchup is the same pair shown the same way. With two entries, every matchup is
+// the one pair, so this judge's first two are alike half the time.
+#[test]
+fn a_retry_in_a_later_block_is_refused() {
+    let f = Fixture::open(2, 8, 4, &[1]);
+    let (k, m) = f.within(|| {
+        (0..8)
+            .map(|k| (k, matchup(&seed(), &addr(&judge(k)), 0, 2)))
+            .find(|(k, m)| {
+                let next = matchup(&seed(), &addr(&judge(*k)), 1, 2);
+                (next.first, next.second) == (m.first, m.second)
+            })
+            .unwrap()
+    });
+    f.call(&judge(k), move |c| c.vote(m, Verdict::First));
+    f.env.advance_block();
+
+    let next = f.next_matchup(k).unwrap();
+    assert_eq!((next.step, next.first, next.second), (1, m.first, m.second));
+    f.refused(&judge(k), VersusError::NotYourMatchup, move |c| {
+        c.try_vote(m, Verdict::First).unwrap_err()
+    });
+    f.env.advance_block();
+    assert_eq!(f.standings().verdicts, 1);
 }
 
 // Matchups cover every pair alike, and show each side first about half the time.
@@ -426,7 +469,7 @@ fn only_judges_vote_and_only_as_many_times_as_they_have() {
     let f = Fixture::open(4, 1, 2, &[1]);
     let m = f.next_matchup(0).unwrap();
     f.refused("stranger", VersusError::NotAJudge, move |c| {
-        c.try_vote(m.first, m.second, Verdict::First).unwrap_err()
+        c.try_vote(m, Verdict::First).unwrap_err()
     });
     f.vote(0, by_number(0));
     f.env.advance_block();
@@ -434,7 +477,15 @@ fn only_judges_vote_and_only_as_many_times_as_they_have() {
     f.env.advance_block();
     assert_eq!(f.next_matchup(0), None);
     f.refused(&judge(0), VersusError::NoVotesLeft, |c| {
-        c.try_vote(0, 1, Verdict::First).unwrap_err()
+        c.try_vote(
+            Matchup {
+                step: 0,
+                first: 0,
+                second: 1,
+            },
+            Verdict::First,
+        )
+        .unwrap_err()
     });
 }
 
@@ -448,7 +499,7 @@ fn judging_ends_at_the_end() {
     f.env.advance_block_at(start() + JUDGING);
     assert_eq!(f.next_matchup(0), None);
     f.refused(&judge(0), VersusError::Ended, move |c| {
-        c.try_vote(m.first, m.second, Verdict::First).unwrap_err()
+        c.try_vote(m, Verdict::First).unwrap_err()
     });
 }
 
@@ -468,7 +519,15 @@ fn the_roster_is_the_organizers_until_sealed() {
     });
     assert_eq!(f.next_matchup(0), None);
     f.refused(&judge(0), VersusError::WrongPhase, |c| {
-        c.try_vote(0, 1, Verdict::First).unwrap_err()
+        c.try_vote(
+            Matchup {
+                step: 0,
+                first: 0,
+                second: 1,
+            },
+            Verdict::First,
+        )
+        .unwrap_err()
     });
 
     f.call("organizer", |c| c.seal(seed()));
@@ -544,34 +603,52 @@ fn entries_that_tie_every_verdict_share_every_place() {
     }
 }
 
-// Tied entries share what the places they span are worth. Entries 2 and 0 tie for first and
+// Tied entries share what the places they span are worth. Entries 0 and 2 tie for first and
 // second, and 1 and 3 for third and fourth: with 4, 3, 2 and 1 tenths, the first two get 3.5
 // tenths each and the others 1.5.
 #[test]
 fn tied_entries_share_the_places_they_span() {
     let f = Fixture::new(2, 1, 1, &[1]);
-    let mut weights = [0; MAX_PLACES];
-    weights[..4].copy_from_slice(&[4, 3, 2, 1]);
-    let terms = Terms {
-        currency: Address::new(f.currency),
-        prize: PRIZE,
-        weights,
-        votes_per_judge: 1,
-        end: start() + JUDGING,
-    };
-    let mut ratings = [0; colley::MAX_ENTRIES];
-    ratings[..4].copy_from_slice(&[700, 300, 700, 300]);
-    let mut order = [0; colley::MAX_ENTRIES];
-    order[..4].copy_from_slice(&[0, 2, 1, 3]);
-    let standings = Standings {
-        ratings,
-        order,
-        verdicts: 0,
-        steps: 0,
-    };
+    let high = 3 * colley::RATING_ONE / 4;
+    let low = colley::RATING_ONE / 4;
+    let mut values = [0; colley::MAX_ENTRIES];
+    values[..4].copy_from_slice(&[high, low, high, low]);
+    let ratings = colley::Ratings { values, steps: 0 };
+    let standings = standings(&ratings, 4, 0);
+    assert_eq!(standings.order[..4], [0, 2, 1, 3]);
+    assert_eq!(standings.place[..4], [0, 2, 0, 2]);
+
+    let terms = terms(f.currency, &[4, 3, 2, 1]);
     let prizes = f.within(move || prizes(&terms, 4, &standings));
     assert_eq!(prizes[..4], [350_000, 150_000, 350_000, 150_000]);
     assert!(prizes[4..].iter().all(|&p| p == 0));
+}
+
+// Entries 0 and 2 both have an exact Colley rating of 5/8: 0 won its one verdict, and 2 won two
+// and tied one against an entry that met nobody else. Their records are not mirror images, and
+// the solver's rounding leaves them a bit apart. They still tie, and share first place.
+#[test]
+fn equal_ratings_that_round_apart_still_tie() {
+    let f = Fixture::new(2, 1, 1, &[1]);
+    let ratings = f.within(|| {
+        let mut table = colley::Table::new(4);
+        table.add(0, 1, 2);
+        table.add(2, 3, 5);
+        table.add(3, 2, 1);
+        table.ratings()
+    });
+    let five_eighths = 5 * colley::RATING_ONE / 8;
+    assert_ne!(ratings.values[0], ratings.values[2]);
+    for entry in [0, 2] {
+        assert!((ratings.values[entry] - five_eighths).abs() <= 1 << 8);
+    }
+
+    let standings = standings(&ratings, 4, 4);
+    assert_eq!(standings.order[..2], [0, 2]);
+    assert_eq!(standings.place[..4], [0, 2, 0, 2]);
+    let terms = terms(f.currency, &[1]);
+    let prizes = f.within(move || prizes(&terms, 4, &standings));
+    assert_eq!(prizes[..4], [PRIZE / 2, 0, PRIZE / 2, 0]);
 }
 
 // What rounding leaves of the prize goes back to the organizer.

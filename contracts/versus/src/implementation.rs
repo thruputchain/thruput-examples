@@ -1,4 +1,4 @@
-use crate::colley::{MAX_ENTRIES, Table};
+use crate::colley::{MAX_ENTRIES, Ratings, TIE, Table};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::crypto::sha256;
 use thruput_sdk::storage::{Array, Balance, Map, Value};
@@ -107,9 +107,12 @@ pub struct Standings {
     /// [`RATING_ONE`](crate::colley::RATING_ONE) is a rating of 1. Entries past the contest's
     /// are zero.
     pub ratings: [i64; MAX_ENTRIES],
-    /// The entries from first place down. Entries with equal ratings are tied, and listed in the
-    /// order they were added.
+    /// The entries from first place down. Tied entries are listed in the order they were added.
     pub order: [u8; MAX_ENTRIES],
+    /// Each entry's place, from 0 for first. Tied entries share the place of the first of them:
+    /// two entries tie when their ratings are within [`TIE`], or when each is within it of the
+    /// next between them.
+    pub place: [u8; MAX_ENTRIES],
     /// The verdicts counted.
     pub verdicts: u32,
     /// The steps the solver took.
@@ -133,7 +136,8 @@ pub enum VersusError {
     NotAJudge = 10,
     /// The judge has given every verdict they have.
     NoVotesLeft = 11,
-    /// The pair voted on is not the judge's next matchup.
+    /// The matchup voted on is not the judge's next one: another pair, the pair shown the other
+    /// way round, or a step the judge has already voted on.
     NotYourMatchup = 12,
     /// Judging has ended.
     Ended = 13,
@@ -224,11 +228,59 @@ pub fn matchup(seed: &SHA256Hash, judge: &ContractAddress, step: u32, entries: u
     }
 }
 
+/// The standings of a contest of `entries` entries, from their ratings.
+///
+/// Highest rating first. Runs of ratings each within [`TIE`] of the one before are tied: they
+/// share a place, and are listed in the order the entries were added.
+pub fn standings(ratings: &Ratings, entries: u32, verdicts: u32) -> Standings {
+    let n = entries as usize;
+    let rating = |entry: u8| i128::from(ratings.values[entry as usize]);
+
+    // An insertion sort: 64 entries at most.
+    let mut order: [u8; MAX_ENTRIES] = core::array::from_fn(|k| k as u8);
+    for k in 1..n {
+        let mut at = k;
+        while at > 0 && rating(order[at - 1]) < rating(order[at]) {
+            order.swap(at - 1, at);
+            at -= 1;
+        }
+    }
+
+    let mut place = [0u8; MAX_ENTRIES];
+    let mut start = 0;
+    while start < n {
+        let mut end = start + 1;
+        while end < n && rating(order[end - 1]) - rating(order[end]) <= i128::from(TIE) {
+            end += 1;
+        }
+        // In entry order: an insertion sort, as above, which takes less code than `sort`.
+        for k in start + 1..end {
+            let mut at = k;
+            while at > start && order[at - 1] > order[at] {
+                order.swap(at - 1, at);
+                at -= 1;
+            }
+        }
+        for &entry in &order[start..end] {
+            place[entry as usize] = start as u8;
+        }
+        start = end;
+    }
+
+    Standings {
+        ratings: ratings.values,
+        order,
+        place,
+        verdicts,
+        steps: ratings.steps,
+    }
+}
+
 /// Each entry's prize, by the standings of a contest of `entries` entries.
 ///
-/// Place `k` is worth `prize * weights[k] / sum(weights)`, rounded down. A run of entries with
-/// equal ratings shares what the places it spans are worth, equally, rounded down. What rounding
-/// leaves is not anybody's prize: the contest returns it to the organizer.
+/// Place `k` is worth `prize * weights[k] / sum(weights)`, rounded down. Tied entries share what
+/// the places they span are worth, equally, rounded down. What rounding leaves is not anybody's
+/// prize: the contest returns it to the organizer.
 pub fn prizes(terms: &Terms, entries: u32, standings: &Standings) -> [i128; MAX_ENTRIES] {
     let total = terms.weights.iter().map(|&w| i128::from(w)).sum::<i128>();
     let worth = |place: usize| {
@@ -237,14 +289,14 @@ pub fn prizes(terms: &Terms, entries: u32, standings: &Standings) -> [i128; MAX_
             .get(place)
             .map_or(0, |&w| mul_div_i128(terms.prize, i128::from(w), total))
     };
-    let rating = |place: usize| standings.ratings[standings.order[place] as usize];
+    let place = |at: usize| standings.place[standings.order[at] as usize] as usize;
 
     let mut prizes = [0; MAX_ENTRIES];
     let n = entries as usize;
     let mut start = 0;
     while start < n {
         let mut end = start + 1;
-        while end < n && rating(end) == rating(start) {
+        while end < n && place(end) == start {
             end += 1;
         }
         let each = (start..end).map(worth).sum::<i128>() / (end - start) as i128;
@@ -344,29 +396,8 @@ impl Versus {
     }
 
     fn rank(&self, contest: &Contest) -> Standings {
-        let n = contest.entries as usize;
         let table = self.table(contest.entries);
-        let ratings = table.ratings();
-
-        // Highest rating first; equal ratings in entry order. An insertion sort, which keeps
-        // equal ratings in the order they start in.
-        let mut order: [u8; MAX_ENTRIES] = core::array::from_fn(|k| k as u8);
-        for k in 1..n {
-            let mut at = k;
-            while at > 0
-                && ratings.values[order[at - 1] as usize] < ratings.values[order[at] as usize]
-            {
-                order.swap(at - 1, at);
-                at -= 1;
-            }
-        }
-
-        Standings {
-            ratings: ratings.values,
-            order,
-            verdicts: table.verdicts(),
-            steps: ratings.steps,
-        }
+        standings(&table.ratings(), contest.entries, table.verdicts())
     }
 
     // Pay each entry its prize, and the organizer what rounding leaves.
@@ -507,14 +538,14 @@ impl Versus {
             .then(|| matchup(&contest.seed, &judge, step, contest.entries))
     }
 
-    /// Give the verdict on the caller's next matchup: `first` and `second` as [`next_matchup`]
-    /// gave them, in that order.
+    /// Give the verdict on the caller's next matchup, as [`next_matchup`] gave it.
     ///
-    /// The pair is named so that a verdict meant for one matchup is never counted for another: a
-    /// judge who sent two verdicts on one pair, say, finds the second refused.
+    /// The matchup is named, step and pair, so that a verdict meant for one matchup is never
+    /// counted for another. A judge who sent a verdict twice, a retry say, finds the second
+    /// refused once the first has landed, even when the next matchup happens to be the same pair.
     ///
     /// [`next_matchup`]: VersusClient::next_matchup
-    pub fn vote(&mut self, first: u32, second: u32, verdict: Verdict) {
+    pub fn vote(&mut self, matchup: Matchup, verdict: Verdict) {
         let contest = self.load();
         ensure(contest.phase == Phase::Open, VersusError::WrongPhase);
         ensure(
@@ -532,11 +563,11 @@ impl Versus {
             step < contest.terms.votes_per_judge,
             VersusError::NoVotesLeft,
         );
-        let expected = matchup(&contest.seed, &judge, step, contest.entries);
         ensure(
-            (expected.first, expected.second) == (first, second),
+            matchup == self::matchup(&contest.seed, &judge, step, contest.entries),
             VersusError::NotYourMatchup,
         );
+        let Matchup { first, second, .. } = matchup;
 
         // Exclusive. Two verdicts from one judge in one block would both read this step and both
         // write the next. Equal writes to a key do not conflict, so without the lock both would

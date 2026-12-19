@@ -42,8 +42,9 @@
 //! fixed point with 48 fractional bits, from every rating at 1/2. The matrix's entries are exact
 //! integers, so applying it is exact. The only rounding is where a vector is scaled by one of the
 //! method's two scalars, which treats every entry alike. So two entries whose records are mirror
-//! images get the same rating to the last bit, and tie (see the test
-//! `mirror_images_tie_to_the_last_bit`).
+//! images get the same rating to the last bit (see the test `mirror_images_tie_to_the_last_bit`).
+//! Two entries whose exact ratings are equal for other reasons can come out a few bits apart:
+//! [`TIE`] is how close the contest counts as equal.
 //!
 //! Conjugate gradients solve a system of `n` equations in at most `n` steps in exact arithmetic;
 //! here, with every eigenvalue of the scaled matrix at least 8, they reach the stopping point
@@ -81,6 +82,15 @@ const FRAC: u32 = 48;
 /// rating is then within `2^-40` of the exact solution, since the scaled matrix's inverse has
 /// norm `1/8`. A single verdict moves a rating by about `1 / (2 + g_i)`: at least `2^-17`.
 pub const TOLERANCE: i128 = 1 << (FRAC - 37);
+
+/// Ratings this close are a tie: `2^-32`, in fixed point.
+///
+/// Rounding can leave two entries whose exact ratings are equal a few bits apart, when their
+/// records are not mirror images (see `equal_ratings_that_round_apart_still_tie` in the contest's
+/// tests). The solver stops
+/// with every rating within `2^-40` of the exact one, so two equal ones come out within `2^-39` of
+/// each other: well inside this. Ratings that really differ by less than it are not told apart.
+pub const TIE: i64 = 1 << (FRAC - 32);
 
 /// The most steps the method takes: twice what exact arithmetic needs.
 pub const MAX_STEPS: u32 = 2 * MAX_ENTRIES as u32;
