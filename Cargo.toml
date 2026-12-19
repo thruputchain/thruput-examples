@@ -28,6 +28,7 @@ members = [
     "contracts/erc20/integration-test",
     "contracts/commitments/*",
     "contracts/permit/*",
+    "contracts/secret-santa/*",
     "contracts/stellar-account/*",
     "contracts/swap/*",
     "contracts/token-factory/*",
@@ -80,6 +81,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 serde_json = "1"
 hex = "0.4"
 ed25519-dalek = "3"
+curve25519-dalek = { version = "=5.1.0", default-features = false }
+getrandom = "0.4"
 
 [profile.release]
 trim-paths = "all" # unstable
@@ -97,3 +100,13 @@ opt-level = "z"
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
 opt-level = "s"
+
+# The Secret Santa contract's scalar arithmetic (the masks' 512-bit reductions, and the power sums
+# it checks) makes 89 KiB of code at opt-level 3, over the 64 KiB cap, and 60 KiB optimized for size.
+[profile.release.package.secret-santa]
+opt-level = "z"
+
+# The masks' reductions and the power sums are `dcnet`'s code, compiled into the contract, so it is
+# optimized for size too: at opt-level 3 it alone puts the contract back over the cap.
+[profile.release.package.dcnet]
+opt-level = "z"
