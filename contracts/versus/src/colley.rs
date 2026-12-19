@@ -207,6 +207,8 @@ impl Table {
         let mut rr = dot(&r, &r, n);
         let mut ap = [0i128; MAX_ENTRIES];
 
+        // The method's usual names: `x` the ratings, `r` the residual `b - A x`, `p` the search
+        // direction, `ap` its product `A p`, and `rr` the residual's squared length.
         let mut steps = 0;
         while steps < MAX_STEPS && r[..n].iter().any(|e| e.abs() > TOLERANCE) {
             self.apply(&p, &mut ap);
@@ -226,7 +228,8 @@ impl Table {
         }
 
         for i in 0..n {
-            values[i] = i64::try_from(x[i]).unwrap_or(if x[i] < 0 { i64::MIN } else { i64::MAX });
+            // Saturate rather than wrap. The bounds in the module docs keep a rating within `i64`.
+            values[i] = x[i].clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
         }
         Ratings { values, steps }
     }

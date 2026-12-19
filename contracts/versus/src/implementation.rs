@@ -201,11 +201,13 @@ pub struct Closed {
 /// other, to within `2^-52`, and either may be shown first: judges tend to favor one side, and
 /// this spreads that over every entry alike.
 pub fn matchup(seed: &SHA256Hash, judge: &ContractAddress, step: u32, entries: u32) -> Matchup {
-    let mut bytes = [0u8; MATCHUP_DOMAIN.len() + 68];
-    bytes[..MATCHUP_DOMAIN.len()].copy_from_slice(MATCHUP_DOMAIN);
-    bytes[MATCHUP_DOMAIN.len()..][..32].copy_from_slice(&**seed);
-    bytes[MATCHUP_DOMAIN.len() + 32..][..32].copy_from_slice(judge.as_ref());
-    bytes[MATCHUP_DOMAIN.len() + 64..].copy_from_slice(&step.to_be_bytes());
+    // The tag, then the seed (32 bytes), the judge (32) and the step (4).
+    const TAG: usize = MATCHUP_DOMAIN.len();
+    let mut bytes = [0u8; TAG + 32 + 32 + 4];
+    bytes[..TAG].copy_from_slice(MATCHUP_DOMAIN);
+    bytes[TAG..][..32].copy_from_slice(&**seed);
+    bytes[TAG + 32..][..32].copy_from_slice(judge.as_ref());
+    bytes[TAG + 64..].copy_from_slice(&step.to_be_bytes());
     let hash = sha256(&bytes);
 
     let n = u64::from(entries);
@@ -289,23 +291,24 @@ pub fn prizes(terms: &Terms, entries: u32, standings: &Standings) -> [i128; MAX_
             .get(place)
             .map_or(0, |&w| mul_div_i128(terms.prize, i128::from(w), total))
     };
-    let place = |at: usize| standings.place[standings.order[at] as usize] as usize;
+    // The place shared by the entry at position `at` from the top.
+    let place_at = |at: usize| standings.place[standings.order[at] as usize] as usize;
 
-    let mut prizes = [0; MAX_ENTRIES];
+    let mut per_entry = [0; MAX_ENTRIES];
     let n = entries as usize;
     let mut start = 0;
     while start < n {
         let mut end = start + 1;
-        while end < n && place(end) == start {
+        while end < n && place_at(end) == start {
             end += 1;
         }
         let each = (start..end).map(worth).sum::<i128>() / (end - start) as i128;
         for &entry in &standings.order[start..end] {
-            prizes[entry as usize] = each;
+            per_entry[entry as usize] = each;
         }
         start = end;
     }
-    prizes
+    per_entry
 }
 
 // Pair `{a, b}`'s cell.

@@ -18,6 +18,9 @@ const MAX_STACK: u32 = 30 * 1024;
 
 const ENTRIES: u32 = colley::MAX_ENTRIES as u32;
 
+// Judging runs for an hour.
+const JUDGING: TimeSpan = TimeSpan::from_secs(3_600);
+
 // Judges, and the verdicts each gives: enough that a verdict reaches nearly every ordered pair of
 // the 64 entries.
 const JUDGES: u32 = 128;
@@ -118,7 +121,7 @@ impl Fixture {
                 prize: PRIZE,
                 weights: [8, 7, 6, 5, 4, 3, 2, 1],
                 votes_per_judge: VOTES,
-                end: start() + TimeSpan::from_secs(3_600),
+                end: start() + JUDGING,
             });
             for k in 0..ENTRIES {
                 VersusClient::new(&versus).add_entry(addr(&format!("entry-{k}")));
@@ -198,7 +201,7 @@ fn what_judging_and_closing_cost() {
     assert!(solved.stack < MAX_STACK);
 
     // The close: the standings, and a payment for each place.
-    f.env.advance_block_at(start() + TimeSpan::from_secs(3_600));
+    f.env.advance_block_at(start() + JUDGING);
     let (closed, closing) = run(&f.env, &addr("closer"), || f.client().close());
     f.env.advance_block();
     assert_eq!(closed, live);
@@ -206,9 +209,11 @@ fn what_judging_and_closing_cost() {
     assert!(closing.stack < MAX_STACK);
 
     // The most a close can cost: reading a table with every cell set, and the solver's every
-    // step, with a payment to every entry if all 64 tie.
+    // step, with a payment to every entry if all 64 tie. This close paid `MAX_PLACES` entries, so
+    // paying all 64 costs `ENTRIES / MAX_PLACES` times as much.
     let payments = closing.gas - solved.gas;
-    let worst = read.gas + u64::from(colley::MAX_STEPS) * per_step + 8 * payments;
+    let all_paid = u64::from(ENTRIES) / MAX_PLACES as u64 * payments;
+    let worst = read.gas + u64::from(colley::MAX_STEPS) * per_step + all_paid;
     println!(
         "a close at the solver's {} steps: about {worst}; CLOSE_GAS: {CLOSE_GAS}",
         colley::MAX_STEPS
