@@ -399,3 +399,41 @@ fn position_storage_requires_funding() {
         assert_eq!(r.is_success(), grant > 0);
     }
 }
+
+#[test]
+fn concurrent_changes_checkpoint_once_then_reprice_the_next_interval() {
+    let t = Test::new(false, 4);
+    t.fund(&[ALICE, BOB, CAROL]);
+    t.tx(ALICE, |_, c| {
+        c.supply(200_000, 0);
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| c.pledge(0, 100_000)).assert_success();
+    t.block(START);
+    t.tx(BOB, |_, c| c.borrow(100_000)).assert_success();
+    let year = YEAR as u64;
+    t.block(START + year);
+    // One year at 11%. Two suppliers use exactly the same accrued price.
+    for who in [ALICE, CAROL] {
+        t.tx(who, |_, c| assert_eq!(c.supply(21100, 0), 20000 * ONE))
+            .assert_success();
+    }
+    t.block(START + year);
+    let rate = 200 + 1800 * 111000 / 253200;
+    t.tx(ADMIN, |_, c| {
+        let m = c.market();
+        assert_eq!(
+            (m.rate_bps, m.assets(), m.shares),
+            (rate, 253200, 240000 * ONE)
+        );
+    })
+    .assert_success();
+    t.block(START + 2 * year);
+    t.tx(ADMIN, |_, c| {
+        let m = c.market();
+        assert_eq!(m.debt, 111000 * (10000 + rate) / 10000);
+        assert_eq!(m.cash, 142200);
+        assert_eq!(m.claim(c.position(&CAROL).shares), m.assets() / 12);
+    })
+    .assert_success();
+}

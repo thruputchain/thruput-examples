@@ -1,6 +1,6 @@
 use crate::accounting::{Error, Index, ONE, down, rate_bps, up};
 use crate::oracle::{self, OracleClient};
-use thruput_erc20_if::ERC20Client;
+use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::{Balance, CapacityConstraint, Map, Value, deletable::Deletable};
 use thruput_sdk::*;
 
@@ -65,6 +65,23 @@ pub struct Settlement {
     pub paid: u128,
     pub seized: u64,
     pub loss: u128,
+}
+
+#[derive(Event, Clone, Debug, PartialEq, Eq)]
+pub struct PositionChanged<'a> {
+    #[topic]
+    pub owner: &'a ContractAddress,
+    pub position: Position,
+}
+
+#[derive(Event, Clone, Debug, PartialEq, Eq)]
+pub struct Liquidated<'a> {
+    #[topic]
+    pub owner: &'a ContractAddress,
+    #[topic]
+    pub liquidator: &'a ContractAddress,
+    pub collateral: u32,
+    pub settlement: Settlement,
 }
 
 #[storage]
@@ -136,6 +153,7 @@ impl Lending {
             // record one debt while paying out twice.
             slot.set_exclusive(&p);
         }
+        log_event(&PositionChanged { owner, position: p });
     }
 
     fn prices(cfg: &Config, p: &Position) -> (u128, [u128; 2]) {
@@ -180,7 +198,7 @@ impl Lending {
     }
 }
 
-#[contract(throws=Error)]
+#[contract(throws(Error, ERC20Error), emits(PositionChanged, Liquidated))]
 impl Lending {
     /// Deploy and initialize atomically. The three tokens have equal precision.
     pub fn initialize(&mut self, cfg: Config) {
@@ -290,6 +308,7 @@ impl Lending {
         n
     }
 
+    /// Escrow collateral 0 or 1. Neither earns base interest.
     pub fn pledge(&mut self, i: u32, n: u64) {
         let cfg = self.config.get();
         let i = asset(i);
@@ -300,6 +319,7 @@ impl Lending {
         pull(&cfg.collateral[i], n.into());
     }
 
+    /// Return collateral while maintaining the opening LTV.
     pub fn release(&mut self, i: u32, n: u64) {
         let cfg = self.config.get();
         let i = asset(i);
@@ -311,6 +331,7 @@ impl Lending {
         push(&cfg.collateral[i], n.into());
     }
 
+    /// Draw base atoms. Check the rounded payoff against the opening LTV.
     pub fn borrow(&mut self, n: u128) {
         let cfg = self.config.get();
         let m = self.checkpoint();
@@ -324,6 +345,7 @@ impl Lending {
         self.pay(&cfg, &m, n);
     }
 
+    /// Pull at most the payoff. Repayment remains available during an oracle outage.
     pub fn repay(&mut self, maximum: u128) -> u128 {
         let cfg = self.config.get();
         let m = self.checkpoint();
@@ -392,6 +414,13 @@ impl Lending {
         self.save(owner, p);
         self.receive(&cfg, paid);
         push(&cfg.collateral[i], seized.into());
-        Settlement { paid, seized, loss }
+        let settlement = Settlement { paid, seized, loss };
+        log_event(&Liquidated {
+            owner,
+            liquidator: &get_caller(),
+            collateral: i as u32,
+            settlement,
+        });
+        settlement
     }
 }

@@ -240,7 +240,7 @@ pub fn crash(guest: bool) {
     })
     .assert_success();
     t.block(START);
-    t.tx(CAROL, |_, c| {
+    let fill = t.tx(CAROL, |_, c| {
         assert_eq!(c.health(&BOB).liquidation_limit, 6000);
         assert_eq!(
             c.try_liquidate(&BOB, 0, 3000, 421).unwrap_err().try_as(),
@@ -254,8 +254,18 @@ pub fn crash(guest: bool) {
                 loss: 0
             }
         );
-    })
-    .assert_success();
+    });
+    fill.assert_success();
+    assert_eq!(
+        fill.filter_events::<lending::Liquidated>(&t.setup.pool)
+            .len(),
+        1
+    );
+    assert_eq!(
+        fill.filter_events::<lending::PositionChanged>(&t.setup.pool)
+            .len(),
+        1
+    );
     t.tx(ALICE, |_, c| {
         c.liquidate(&BOB, 0, 3000, 0);
     })
