@@ -956,6 +956,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferry"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "ferry",
+ "ferry-relay",
+ "hex",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
+name = "ferry-relay"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "ferry-relay",
+ "hex",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "ff"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
