@@ -98,6 +98,10 @@ pub const SWEEPS: u32 = 24;
 /// tests try: this only bounds the arithmetic on tables built to break it.
 pub const LIMIT: i64 = 4 * ONE;
 
+/// Spreads the notes' starting factors over (-1, 1): note `n` starts at `(n + 1) FACTOR_SEED`, as
+/// a signed 32-bit fraction. The golden ratio, as a 32-bit fraction, spreads them evenly.
+pub const FACTOR_SEED: u32 = 0x9E37_79B9;
+
 /// A note needs this many ratings to be helpful or not.
 pub const MIN_RATINGS: u32 = 5;
 
@@ -168,13 +172,13 @@ pub enum Status {
 /// factor smaller than [`HELPFUL_MAX_FACTOR`]. Not helpful when it has [`MIN_RATINGS`] and an
 /// intercept of at most [`NOT_HELPFUL_INTERCEPT`] less [`NOT_HELPFUL_FACTOR_SLOPE`] times its
 /// factor.
-pub fn status(note: Params, ratings: u32) -> Status {
-    let factor = note.factor.abs();
+pub fn status(params: Params, ratings: u32) -> Status {
+    let factor = params.factor.abs();
     if ratings < MIN_RATINGS {
         Status::NeedsMoreRatings
-    } else if note.intercept >= HELPFUL_INTERCEPT && factor < HELPFUL_MAX_FACTOR {
+    } else if params.intercept >= HELPFUL_INTERCEPT && factor < HELPFUL_MAX_FACTOR {
         Status::Helpful
-    } else if note.intercept <= NOT_HELPFUL_INTERCEPT - mul(NOT_HELPFUL_FACTOR_SLOPE, factor) {
+    } else if params.intercept <= NOT_HELPFUL_INTERCEPT - mul(NOT_HELPFUL_FACTOR_SLOPE, factor) {
         Status::NotHelpful
     } else {
         Status::NeedsMoreRatings
@@ -215,6 +219,13 @@ pub struct Fit {
     pub notes: Vec<Params>,
     /// Each note's ratings.
     pub ratings: Vec<u32>,
+}
+
+// Who a fit is over: the raters who rated something, the notes somebody rated, and the ratings.
+struct Shape {
+    raters: Vec<usize>,
+    notes: Vec<usize>,
+    ratings: i128,
 }
 
 // What the loss, multiplied through by the number of ratings, charges each rater (or each note)
@@ -394,7 +405,7 @@ impl Ratings {
         // ratio. A start of all zeros would stay there: no factor would ever be worth a penalty.
         fit.mean = (total / ratings) as i64;
         for &n in &shape.notes {
-            let spread = i64::from((n as u32 + 1).wrapping_mul(0x9E37_79B9) as i32);
+            let spread = i64::from((n as u32 + 1).wrapping_mul(FACTOR_SEED) as i32);
             fit.notes[n].factor = spread * ONE / (1 << 31);
         }
 
@@ -444,13 +455,6 @@ impl Ratings {
         }
         fit
     }
-}
-
-// Who a fit is over: the raters who rated something, the notes somebody rated, and the ratings.
-struct Shape {
-    raters: Vec<usize>,
-    notes: Vec<usize>,
-    ratings: i128,
 }
 
 impl Fit {

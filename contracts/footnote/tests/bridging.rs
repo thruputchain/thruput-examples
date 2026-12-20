@@ -3,6 +3,8 @@
 
 use footnote::bridging::*;
 
+use Helpfulness::{Helpful, NotHelpful, SomewhatHelpful};
+
 /////////////////////// Tables to fit ///////////////////////////////////////////////////////////////
 
 // xorshift64*: a few lines of deterministic randomness, enough to build tables.
@@ -33,8 +35,6 @@ enum Kind {
     // Side A finds it helpful, and side B does not rate it.
     OnlyA,
 }
-
-use Helpfulness::{Helpful, NotHelpful, SomewhatHelpful};
 
 // What a rater on side A (or B) gives a note of `kind`. One rating in ten is "somewhat", for noise.
 fn opinion(kind: Kind, a: bool, rng: &mut Rng) -> Option<Helpfulness> {
@@ -198,7 +198,7 @@ fn reference(grid: &Grid, sweeps: u32, sweep: Sweep) -> Reference {
         notes: vec![RealParams::default(); notes],
     };
     for &n in &active_notes {
-        let start = (n as u32 + 1).wrapping_mul(0x9E37_79B9) as i32;
+        let start = (n as u32 + 1).wrapping_mul(FACTOR_SEED) as i32;
         fit.notes[n].factor = f64::from(start) / f64::from(1u32 << 31);
     }
     for _ in 0..sweeps {
@@ -353,7 +353,7 @@ fn tables() -> Vec<Grid> {
 
 /////////////////////// The fit ////////////////////////////////////////////////////////////////////
 
-// The fixed-point fit is the floating-point one, up to rounding: within `2^-20` of every
+// The fixed-point fit is the floating-point one, up to rounding: within `10^-6` of every
 // parameter after the same sweeps, and on the largest tables too.
 #[test]
 fn the_fit_matches_floating_point() {

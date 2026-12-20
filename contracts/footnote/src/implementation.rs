@@ -98,7 +98,9 @@ pub struct Score {
     /// How far one side likes it more than the other, in fixed point. Its sign only says which
     /// side.
     pub factor: i64,
+    /// How many ratings it has.
     pub ratings: u32,
+    /// Helpful, not helpful, or needing more ratings, by [`bridging::status`].
     pub status: Status,
 }
 
@@ -182,7 +184,8 @@ pub struct Footnote {
     members: Map<ContractAddress, Value<Member>>,
     // Each member's ratings, by member number: two bits a note, as `bridging::with_rating` packs
     // them. One cell a member, not one a rating, is what lets the close read every rating of the
-    // largest board in 256 reads.
+    // largest board in 256 reads. Storage lengths are `usize`, so these use `bridging`'s caps,
+    // which `MAX_MEMBERS` and `MAX_BOARD_NOTES` are as `u32`.
     ratings: Array<Value<u128>, MAX_RATERS>,
     notes: Array<Value<Note>, MAX_NOTES>,
     // Each note's score, written by the close.
