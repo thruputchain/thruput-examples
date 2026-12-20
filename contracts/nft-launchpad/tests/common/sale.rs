@@ -4,6 +4,8 @@ use thruput_erc721_if::{CONTRACT_ADDR_ZERO, ERC721Error, TokenId};
 
 pub fn initialization(code: Code) {
     let env = TestEnvironment::no_cost();
+    let now = END - 1;
+    env.advance_block_at(at(now));
     let code = code(&env);
     let token = ContractHash::of_mock(&erc20::register_mock_contract(&env));
     env.transact(|tx| {
@@ -17,7 +19,12 @@ pub fn initialization(code: Code) {
             };
             let mut reversed = config(payment, 10);
             reversed.public.opens_at = EARLY.opens_at;
+            let expired = Config {
+                closes_at: now,
+                ..public_only()
+            };
             for (cfg, items, list) in [
+                (expired, editions(9, 1), vec![]),
                 (reversed, editions(9, 1), vec![ALICE]),
                 (config(payment, 10), editions(9, 1), vec![]),
                 (public_only(), editions(9, 1), vec![ALICE]),
@@ -31,6 +38,7 @@ pub fn initialization(code: Code) {
                 );
             }
             c.initialize(public_only(), editions(9, 1), VecM(vec![]));
+            assert_eq!(c.phase(), Phase::Public(PUBLIC));
             assert_eq!(c.edition_count(), 2);
             assert_eq!(c.edition_remaining(STANDARD), 9);
             assert_eq!(

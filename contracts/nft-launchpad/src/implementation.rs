@@ -151,7 +151,8 @@ impl Launchpad {
                 && config.treasury != collection
                 && config.public.price > 0
                 && config.public.wallet_limit > 0
-                && config.public.opens_at < config.closes_at,
+                && config.public.opens_at < config.closes_at
+                && config.phase() != Phase::Closed,
             SaleError::InvalidConfig,
         );
         if let Some(early) = config.presale {

@@ -1,8 +1,13 @@
 mod common;
 use common::*;
+use std::path::PathBuf;
 
 fn guest(env: &TestEnvironmentHandle) -> ContractHash<Collection> {
-    let artifact = load_rv32_contract("../../target/thruput/nft_launchpad.rv32a");
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("target"));
+    let artifact = load_rv32_contract(workspace.join(target).join("thruput/nft_launchpad.rv32a"));
     ContractHash::new(env.setup_create_contract(&artifact))
 }
 
