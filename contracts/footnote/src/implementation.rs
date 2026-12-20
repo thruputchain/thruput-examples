@@ -13,11 +13,11 @@ pub type Text = heapless::String<280>;
 /// The most members a board has: every one may rate.
 pub const MAX_MEMBERS: u32 = MAX_RATERS as u32;
 
-// `MAX_NOTES`, as a `VecM` length and for comparing with counts.
-const MAX_NOTES_U32: u32 = MAX_NOTES as u32;
+/// The most notes a board takes: one for each two bits of a member's row of ratings.
+pub const MAX_BOARD_NOTES: u32 = MAX_NOTES as u32;
 
 /// Every note's score, in note order.
-pub type Scores = VecM<Score, MAX_NOTES_U32>;
+pub type Scores = VecM<Score, MAX_BOARD_NOTES>;
 
 /// Gas to give `close`: enough for the costliest close of the largest board, about 133 million
 /// in the RV32 guest. A fit costs about the same for any ratings of a given number, so the
@@ -37,7 +37,7 @@ pub struct Terms {
     /// What the author of each note found helpful is paid.
     pub reward: i128,
 
-    /// The most notes the board takes, at most [`MAX_NOTES`]. The organizer pays a reward for
+    /// The most notes the board takes, at most [`MAX_BOARD_NOTES`]. The organizer pays a reward for
     /// each when the board starts, and gets back what is not paid out.
     pub max_notes: u32,
 
@@ -229,7 +229,7 @@ impl Footnote {
         currency != ContractAddress::default()
             && currency != get_current_address()
             && terms.reward > 0
-            && (1..=MAX_NOTES_U32).contains(&terms.max_notes)
+            && (1..=MAX_BOARD_NOTES).contains(&terms.max_notes)
             && (1..=terms.max_notes).contains(&terms.notes_per_member)
             && terms
                 .reward
@@ -266,7 +266,7 @@ impl Footnote {
     /// them, on an allowance. Call it in the transaction that deploys the contract.
     ///
     /// The currency is a token other than this contract, the reward is positive, the board takes
-    /// 1 to [`MAX_NOTES`] notes and a member writes 1 to that many, and the end is to come.
+    /// 1 to [`MAX_BOARD_NOTES`] notes and a member writes 1 to that many, and the end is to come.
     ///
     /// On a network that prices storage, send the contract's address the native tokens for its
     /// items before deploying it: the board, an item for each member, one for each member who

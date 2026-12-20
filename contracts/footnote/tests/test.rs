@@ -37,7 +37,9 @@ fn text(words: &str) -> Text {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    codes: [MockContract; 2],
+    code: MockContract,
+    // Held for the token's lifetime; nothing reads it.
+    _token_code: MockContract,
     footnote: ContractAddress,
     currency: ContractAddress,
 }
@@ -84,7 +86,8 @@ impl Fixture {
 
         Self {
             env,
-            codes: [code, token_code],
+            code,
+            _token_code: token_code,
             footnote,
             currency,
         }
@@ -240,7 +243,8 @@ fn opinion(kind: Kind, k: u32, note: u32) -> Helpfulness {
 }
 
 // Notes: three each side likes, written by that side, then one both like and one neither does.
-const KINDS: [(Kind, u32); 8] = [
+const NOTES: u32 = 8;
+const KINDS: [(Kind, u32); NOTES as usize] = [
     (Kind::ForA, 0),
     (Kind::ForA, 1),
     (Kind::ForA, 2),
@@ -256,8 +260,8 @@ fn two_sides() -> Fixture {
     two_sides_with(KINDS)
 }
 
-fn two_sides_with(kinds: [(Kind, u32); 8]) -> Fixture {
-    let f = Fixture::new(2 * SIDE, 8, 1);
+fn two_sides_with(kinds: [(Kind, u32); NOTES as usize]) -> Fixture {
+    let f = Fixture::new(2 * SIDE, NOTES, 1);
     for (kind, author) in kinds {
         let words = match kind {
             Kind::ForA => "Side A is right",
@@ -269,7 +273,7 @@ fn two_sides_with(kinds: [(Kind, u32); 8]) -> Fixture {
         f.env.advance_block();
     }
     for k in 0..2 * SIDE {
-        let ratings = (0..8u32)
+        let ratings = (0..NOTES)
             .filter(|&n| kinds[n as usize].1 != k)
             .map(|n| (n, opinion(kinds[n as usize].0, k, n)))
             .collect();
@@ -554,7 +558,7 @@ fn the_order_of_the_ratings_does_not_matter() {
         [&|k| k, &|k| 2 * SIDE - 1 - k, &|k| (k * 7) % (2 * SIDE)];
     let mut closes = Vec::new();
     for order in orders {
-        let f = Fixture::new(2 * SIDE, 8, 1);
+        let f = Fixture::new(2 * SIDE, NOTES, 1);
         for (kind, author) in KINDS {
             let words = if matches!(kind, Kind::Good) {
                 "Good"
@@ -567,7 +571,7 @@ fn the_order_of_the_ratings_does_not_matter() {
         // One member a block, in this order, and each member's notes from the last back.
         for i in 0..2 * SIDE {
             let k = order(i);
-            let ratings = (0..8u32)
+            let ratings = (0..NOTES)
                 .rev()
                 .filter(|&n| KINDS[n as usize].1 != k)
                 .map(|n| (n, opinion(KINDS[n as usize].0, k, n)))
@@ -740,7 +744,7 @@ fn terms_must_make_sense() {
             ..good
         },
     ];
-    let code = f.codes[0].as_hash();
+    let code = f.code.as_hash();
     for (k, terms) in bad.into_iter().enumerate() {
         f.env
             .transact(|tx| {

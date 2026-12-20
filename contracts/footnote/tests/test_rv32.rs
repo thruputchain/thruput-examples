@@ -19,7 +19,6 @@ const MAX_STACK: u32 = 30 * 1024;
 
 // The largest board: every member rates every note but their own.
 const MEMBERS: u32 = MAX_MEMBERS;
-const MAX_NOTES_U32: u32 = MAX_NOTES as u32;
 
 // Writing and rating run for an hour.
 const OPEN_FOR: TimeSpan = TimeSpan::from_secs(3_600);
@@ -58,7 +57,7 @@ fn opinion(k: u32, n: u32) -> Helpfulness {
         return SomewhatHelpful;
     }
     let side_a = k < MEMBERS / 2;
-    let likes = match n * 8 / MAX_NOTES_U32 {
+    let likes = match n * 8 / MAX_BOARD_NOTES {
         0 | 1 => side_a,
         2 | 3 => !side_a,
         4 => true,
@@ -118,7 +117,7 @@ impl Fixture {
         let token_code = env.setup_create_contract(&load_rv32_contract(artifact("erc20.rv32a")));
         let code = env.setup_create_contract(&load_rv32_contract(artifact("footnote.rv32a")));
         let organizer = addr("organizer");
-        let funds = REWARD * i128::from(MAX_NOTES_U32);
+        let funds = REWARD * i128::from(MAX_BOARD_NOTES);
 
         let (currency, _) = run(&env, &organizer, || {
             let token = deploy_contract(&sha256_static!("currency"), &token_code);
@@ -133,7 +132,7 @@ impl Fixture {
             FootnoteClient::new(&footnote).initialize(Terms {
                 currency: Address::new(currency),
                 reward: REWARD,
-                max_notes: MAX_NOTES_U32,
+                max_notes: MAX_BOARD_NOTES,
                 notes_per_member: 1,
                 end: start() + OPEN_FOR,
             });
@@ -149,7 +148,7 @@ impl Fixture {
             footnote,
             currency,
         };
-        for n in 0..MAX_NOTES_U32 {
+        for n in 0..MAX_BOARD_NOTES {
             let note = run(&f.env, &member(author(n)), || {
                 f.client().write(
                     "https://example.com".try_into().unwrap(),
@@ -173,7 +172,7 @@ impl Fixture {
         let mut costliest = 0;
         for k in 0..MEMBERS {
             let (_, cost) = run(&self.env, &member(k), || {
-                for n in (0..MAX_NOTES_U32).filter(|&n| author(n) != k) {
+                for n in (0..MAX_BOARD_NOTES).filter(|&n| author(n) != k) {
                     self.client().rate(n, opinion(k, n));
                 }
             });
@@ -197,7 +196,7 @@ fn what_rating_and_closing_cost() {
     println!("standings, nothing rated: {reading:?}");
 
     // One rating.
-    let (_, one) = run(&f.env, &member(MAX_NOTES_U32), || {
+    let (_, one) = run(&f.env, &member(MAX_BOARD_NOTES), || {
         f.client().rate(0, Helpfulness::Helpful)
     });
     println!("one rating: {one:?}");
@@ -208,7 +207,7 @@ fn what_rating_and_closing_cost() {
 
     let (live, fitted) = f.standings();
     let ratings: u32 = live.iter().map(|s| s.ratings).sum();
-    assert_eq!(ratings, MEMBERS * MAX_NOTES_U32 - MAX_NOTES_U32);
+    assert_eq!(ratings, MEMBERS * MAX_BOARD_NOTES - MAX_BOARD_NOTES);
     println!("standings, {ratings} ratings: {fitted:?}");
     assert!(fitted.stack < MAX_STACK);
     let count = |status| live.iter().filter(|s| s.status == status).count();
@@ -229,11 +228,11 @@ fn what_rating_and_closing_cost() {
     assert!(closing.stack < MAX_STACK);
     let helpful = count(Status::Helpful).max(1) as u64;
     let worst =
-        closing.gas + (closing.gas - fitted.gas) / helpful * (u64::from(MAX_NOTES_U32) - helpful);
+        closing.gas + (closing.gas - fitted.gas) / helpful * (u64::from(MAX_BOARD_NOTES) - helpful);
     println!("a close paying every note: about {worst}; CLOSE_GAS: {CLOSE_GAS}");
     assert!(worst < CLOSE_GAS);
 
-    let paid: i128 = (0..MAX_NOTES_U32)
+    let paid: i128 = (0..MAX_BOARD_NOTES)
         .map(|n| {
             let payee = member(author(n));
             run(&f.env, &addr("viewer"), || {
@@ -256,7 +255,7 @@ fn the_guest_scores_as_the_host_does() {
 
     let mut table = Ratings::new(MAX_NOTES);
     for k in 0..MEMBERS {
-        let row = (0..MAX_NOTES_U32)
+        let row = (0..MAX_BOARD_NOTES)
             .filter(|&n| author(n) != k)
             .fold(0, |row, n| {
                 bridging::with_rating(row, n as usize, opinion(k, n))

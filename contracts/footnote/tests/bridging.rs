@@ -117,8 +117,15 @@ fn real(x: i64) -> f64 {
 // that change no prediction. With `settle` false, alternating least squares alone.
 struct Reference {
     mean: f64,
-    raters: Vec<(f64, f64)>,
-    notes: Vec<(f64, f64)>,
+    raters: Vec<RealParams>,
+    notes: Vec<RealParams>,
+}
+
+// `Params`, in `f64`.
+#[derive(Clone, Copy, Default)]
+struct RealParams {
+    intercept: f64,
+    factor: f64,
 }
 
 // The penalties, from the crate's, so that the reference cannot drift from what it mirrors.
@@ -127,9 +134,9 @@ const FACTOR_PENALTY_F64: f64 = FACTOR_PENALTY as f64 / ONE as f64;
 
 // The intercept and factor a ridge regression of residuals `y` on factors `g` gives, for points
 // `(y, g)`, with penalties `a` on the intercept and `b` on the factor.
-fn ridge(points: &[(f64, f64)], a: f64, b: f64) -> (f64, f64) {
+fn ridge(points: &[(f64, f64)], a: f64, b: f64) -> RealParams {
     if points.is_empty() {
-        return (0.0, 0.0);
+        return RealParams::default();
     }
     let k = points.len() as f64;
     let (g, gg, y, yg) = points.iter().fold((0.0, 0.0, 0.0, 0.0), |s, &(y, g)| {
@@ -137,7 +144,10 @@ fn ridge(points: &[(f64, f64)], a: f64, b: f64) -> (f64, f64) {
     });
     let (a11, a12, a22) = (k + a, g, gg + b);
     let det = a11 * a22 - a12 * a12;
-    ((a22 * y - a12 * yg) / det, (a11 * yg - a12 * y) / det)
+    RealParams {
+        intercept: (a22 * y - a12 * yg) / det,
+        factor: (a11 * yg - a12 * y) / det,
+    }
 }
 
 // Every rating in a grid, as `(rater, note, value)`.
@@ -156,90 +166,142 @@ fn cells(grid: &Grid) -> Vec<(usize, usize, f64)> {
 fn reference(grid: &Grid, sweeps: u32, settle: bool) -> Reference {
     let (raters, notes) = (grid.rows.len(), grid.notes());
     let cells = cells(grid);
-    let active_u: Vec<usize> = (0..raters)
+    let active_raters: Vec<usize> = (0..raters)
         .filter(|&u| cells.iter().any(|c| c.0 == u))
         .collect();
-    let active_n: Vec<usize> = (0..notes)
+    let active_notes: Vec<usize> = (0..notes)
         .filter(|&n| cells.iter().any(|c| c.1 == n))
         .collect();
+    // Penalties as `settle` names them: `a` on intercepts and `b` on factors, for a rater (`_u`),
+    // a note (`_n`) and the mean (`_m`).
     let count = cells.len() as f64;
-    let (au, bu) = (
-        INTERCEPT_PENALTY_F64 * count / active_u.len() as f64,
-        FACTOR_PENALTY_F64 * count / active_u.len() as f64,
+    let (a_u, b_u) = (
+        INTERCEPT_PENALTY_F64 * count / active_raters.len() as f64,
+        FACTOR_PENALTY_F64 * count / active_raters.len() as f64,
     );
-    let (an, bn) = (
-        INTERCEPT_PENALTY_F64 * count / active_n.len() as f64,
-        FACTOR_PENALTY_F64 * count / active_n.len() as f64,
+    let (a_n, b_n) = (
+        INTERCEPT_PENALTY_F64 * count / active_notes.len() as f64,
+        FACTOR_PENALTY_F64 * count / active_notes.len() as f64,
     );
-    let am = INTERCEPT_PENALTY_F64 * count;
+    let a_m = INTERCEPT_PENALTY_F64 * count;
     let mut fit = Reference {
         mean: cells.iter().map(|c| c.2).sum::<f64>() / count,
-        raters: vec![(0.0, 0.0); raters],
-        notes: vec![(0.0, 0.0); notes],
+        raters: vec![RealParams::default(); raters],
+        notes: vec![RealParams::default(); notes],
     };
-    for &n in &active_n {
+    for &n in &active_notes {
         let start = (n as u32 + 1).wrapping_mul(0x9E37_79B9) as i32;
-        fit.notes[n].1 = f64::from(start) / f64::from(1u32 << 31);
+        fit.notes[n].factor = f64::from(start) / f64::from(1u32 << 31);
     }
     for _ in 0..sweeps {
-        for &u in &active_u {
+        for &u in &active_raters {
             let points: Vec<_> = cells
                 .iter()
                 .filter(|c| c.0 == u)
-                .map(|&(_, n, r)| (r - fit.mean - fit.notes[n].0, fit.notes[n].1))
+                .map(|&(_, n, r)| {
+                    let note = fit.notes[n];
+                    (r - fit.mean - note.intercept, note.factor)
+                })
                 .collect();
-            fit.raters[u] = ridge(&points, au, bu);
+            fit.raters[u] = ridge(&points, a_u, b_u);
         }
-        for &n in &active_n {
+        for &n in &active_notes {
             let points: Vec<_> = cells
                 .iter()
                 .filter(|c| c.1 == n)
-                .map(|&(u, _, r)| (r - fit.mean - fit.raters[u].0, fit.raters[u].1))
+                .map(|&(u, _, r)| {
+                    let rater = fit.raters[u];
+                    (r - fit.mean - rater.intercept, rater.factor)
+                })
                 .collect();
-            fit.notes[n] = ridge(&points, an, bn);
+            fit.notes[n] = ridge(&points, a_n, b_n);
         }
         let residual: f64 = cells
             .iter()
             .map(|&(u, n, r)| {
-                r - fit.raters[u].0 - fit.notes[n].0 - fit.raters[u].1 * fit.notes[n].1
+                let (rater, note) = (fit.raters[u], fit.notes[n]);
+                r - rater.intercept - note.intercept - rater.factor * note.factor
             })
             .sum();
-        fit.mean = residual / (count + am);
+        fit.mean = residual / (count + a_m);
         if !settle {
             continue;
         }
 
-        let shift =
-            |from: &[(f64, f64)], fs: &[usize], a: f64, to: &[(f64, f64)], ts: &[usize], b: f64| {
-                let fi: f64 = fs.iter().map(|&k| from[k].1 * from[k].0).sum();
-                let ff: f64 = fs.iter().map(|&k| from[k].1 * from[k].1).sum();
-                let f: f64 = ts.iter().map(|&k| to[k].1).sum();
-                (a * fi - b * f) / (b * ts.len() as f64 + a * ff)
-            };
-        let c = shift(&fit.notes, &active_n, an, &fit.raters, &active_u, bu);
-        active_u.iter().for_each(|&u| fit.raters[u].1 += c);
-        active_n
-            .iter()
-            .for_each(|&n| fit.notes[n].0 -= c * fit.notes[n].1);
-        let d = shift(&fit.raters, &active_u, au, &fit.notes, &active_n, bn);
-        active_n.iter().for_each(|&n| fit.notes[n].1 += d);
-        active_u
-            .iter()
-            .for_each(|&u| fit.raters[u].0 -= d * fit.raters[u].1);
-        let sum: f64 = active_u.iter().map(|&u| fit.raters[u].0).sum();
-        let e = (au * sum - am * fit.mean) / (am + au * active_u.len() as f64);
+        let shift = |from: &[RealParams],
+                     from_set: &[usize],
+                     from_penalty: f64,
+                     to: &[RealParams],
+                     to_set: &[usize],
+                     to_penalty: f64| {
+            let fi: f64 = from_set
+                .iter()
+                .map(|&k| from[k].factor * from[k].intercept)
+                .sum();
+            let ff: f64 = from_set.iter().map(|&k| from[k].factor.powi(2)).sum();
+            let f: f64 = to_set.iter().map(|&k| to[k].factor).sum();
+            (from_penalty * fi - to_penalty * f)
+                / (to_penalty * to_set.len() as f64 + from_penalty * ff)
+        };
+        let c = shift(
+            &fit.notes,
+            &active_notes,
+            a_n,
+            &fit.raters,
+            &active_raters,
+            b_u,
+        );
+        for &u in &active_raters {
+            fit.raters[u].factor += c;
+        }
+        for &n in &active_notes {
+            fit.notes[n].intercept -= c * fit.notes[n].factor;
+        }
+        let d = shift(
+            &fit.raters,
+            &active_raters,
+            a_u,
+            &fit.notes,
+            &active_notes,
+            b_n,
+        );
+        for &n in &active_notes {
+            fit.notes[n].factor += d;
+        }
+        for &u in &active_raters {
+            fit.raters[u].intercept -= d * fit.raters[u].factor;
+        }
+
+        let sum: f64 = active_raters.iter().map(|&u| fit.raters[u].intercept).sum();
+        let e = (a_u * sum - a_m * fit.mean) / (a_m + a_u * active_raters.len() as f64);
         fit.mean += e;
-        active_u.iter().for_each(|&u| fit.raters[u].0 -= e);
-        let sum: f64 = active_n.iter().map(|&n| fit.notes[n].0).sum();
-        let e = (an * sum - am * fit.mean) / (am + an * active_n.len() as f64);
+        for &u in &active_raters {
+            fit.raters[u].intercept -= e;
+        }
+        let sum: f64 = active_notes.iter().map(|&n| fit.notes[n].intercept).sum();
+        let e = (a_n * sum - a_m * fit.mean) / (a_m + a_n * active_notes.len() as f64);
         fit.mean += e;
-        active_n.iter().for_each(|&n| fit.notes[n].0 -= e);
-        let su: f64 = active_u.iter().map(|&u| fit.raters[u].1.powi(2)).sum();
-        let sn: f64 = active_n.iter().map(|&n| fit.notes[n].1.powi(2)).sum();
-        if su > 0.0 && sn > 0.0 {
-            let s = (bn * sn / (bu * su)).clamp(1.0 / 16.0, 16.0).powf(0.25);
-            active_u.iter().for_each(|&u| fit.raters[u].1 *= s);
-            active_n.iter().for_each(|&n| fit.notes[n].1 /= s);
+        for &n in &active_notes {
+            fit.notes[n].intercept -= e;
+        }
+
+        let rater_squares: f64 = active_raters
+            .iter()
+            .map(|&u| fit.raters[u].factor.powi(2))
+            .sum();
+        let note_squares: f64 = active_notes
+            .iter()
+            .map(|&n| fit.notes[n].factor.powi(2))
+            .sum();
+        if rater_squares > 0.0 && note_squares > 0.0 {
+            let ratio = b_n * note_squares / (b_u * rater_squares);
+            let s = ratio.clamp(1.0 / 16.0, 16.0).powf(0.25);
+            for &u in &active_raters {
+                fit.raters[u].factor *= s;
+            }
+            for &n in &active_notes {
+                fit.notes[n].factor /= s;
+            }
         }
     }
     fit
@@ -292,13 +354,13 @@ fn the_fit_matches_floating_point() {
         let exact = reference(&grid, SWEEPS, true);
         let close = |a: i64, b: f64| (real(a) - b).abs() < 1e-6;
         assert!(close(fit.mean, exact.mean));
-        for (n, &(intercept, factor)) in exact.notes.iter().enumerate() {
-            assert!(close(fit.notes[n].intercept, intercept), "note {n}");
-            assert!(close(fit.notes[n].factor, factor), "note {n}");
+        for (n, note) in exact.notes.iter().enumerate() {
+            assert!(close(fit.notes[n].intercept, note.intercept), "note {n}");
+            assert!(close(fit.notes[n].factor, note.factor), "note {n}");
         }
-        for (u, &(intercept, factor)) in exact.raters.iter().enumerate() {
-            assert!(close(fit.raters[u].intercept, intercept), "rater {u}");
-            assert!(close(fit.raters[u].factor, factor), "rater {u}");
+        for (u, rater) in exact.raters.iter().enumerate() {
+            assert!(close(fit.raters[u].intercept, rater.intercept), "rater {u}");
+            assert!(close(fit.raters[u].factor, rater.factor), "rater {u}");
         }
     }
 }
@@ -341,7 +403,7 @@ fn settling_speeds_the_fit() {
     let exact = reference(&grid, 10 * SWEEPS, true);
     let off = |fit: &Reference| {
         (0..grid.notes())
-            .map(|n| (fit.notes[n].0 - exact.notes[n].0).abs())
+            .map(|n| (fit.notes[n].intercept - exact.notes[n].intercept).abs())
             .fold(0.0, f64::max)
     };
     assert!(off(&reference(&grid, SWEEPS, false)) > 1e-4);

@@ -271,8 +271,8 @@ impl Sums {
         let (b1, b2) = (i128::from(self.y), i128::from(self.yg) / one);
         let det = a11 * a22 - a12 * a12;
         Params {
-            intercept: clamp(quotient(a22 * b1 - a12 * b2, det)),
-            factor: clamp(quotient(a11 * b2 - a12 * b1, det)),
+            intercept: clamp(div(a22 * b1 - a12 * b2, det)),
+            factor: clamp(div(a11 * b2 - a12 * b1, det)),
         }
     }
 }
@@ -428,10 +428,7 @@ impl Ratings {
                 residual -= i128::from(sums[n].k) * i128::from(note.intercept);
                 residual -= i128::from(note.factor) * i128::from(sums[n].g) / one;
             }
-            fit.mean = clamp(quotient(
-                residual,
-                count * (one + i128::from(INTERCEPT_PENALTY)),
-            ));
+            fit.mean = clamp(div(residual, count * (one + i128::from(INTERCEPT_PENALTY))));
 
             fit.settle(&shape, rater_penalty, note_penalty);
         }
@@ -490,7 +487,7 @@ impl Fit {
             let num = from_penalty.intercept * fi / one - to_penalty.factor * f;
             let den =
                 to_penalty.factor * to_set.len() as i128 * one + from_penalty.intercept * ff / one;
-            clamp(quotient(num, den))
+            clamp(div(num, den))
         };
         let c = shift(
             &self.notes,
@@ -533,7 +530,7 @@ impl Fit {
                 .sum::<i128>();
             let num = a.intercept * sum - mean_penalty * i128::from(mean);
             let den = (mean_penalty + a.intercept * set.len() as i128) * one;
-            let e = clamp(quotient(num, den));
+            let e = clamp(div(num, den));
             for &k in set {
                 params[k].intercept = clamp(i128::from(params[k].intercept) - i128::from(e));
             }
@@ -557,7 +554,7 @@ impl Fit {
             squares(&self.notes, &shape.notes, note),
         );
         if rater_squares > 0 && note_squares > 0 {
-            let ratio = quotient(note_squares, rater_squares).clamp(one / 16, 16 * one);
+            let ratio = div(note_squares, rater_squares).clamp(one / 16, 16 * one);
             let s = sqrt(sqrt(ratio));
             for &u in &shape.raters {
                 self.raters[u].factor = clamp(i128::from(self.raters[u].factor) * s / one);
@@ -576,7 +573,7 @@ fn mul(a: i64, b: i64) -> i64 {
 
 // `num / den` in fixed point, rounded toward zero, for a positive `den`. The whole part and the
 // remainder are divided separately, so that shifting `num` up never overflows.
-fn quotient(num: i128, den: i128) -> i128 {
+fn div(num: i128, den: i128) -> i128 {
     let one = i128::from(ONE);
     num / den * one + num % den * one / den
 }
