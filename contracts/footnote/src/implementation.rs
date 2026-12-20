@@ -240,7 +240,7 @@ impl Footnote {
 
     // Every note's score, from every rating so far. Reads one row a member, and fits the model:
     // nearly all of what the close costs.
-    fn score(&self, board: &Board) -> Vec<Score> {
+    fn fit_scores(&self, board: &Board) -> Vec<Score> {
         let mut table = Ratings::new(board.notes as usize);
         for number in 0..board.members {
             table.add_rater(self.row(number));
@@ -374,7 +374,7 @@ impl Footnote {
     pub fn standings(&self) -> Scores {
         let board = self.load();
         match board.phase {
-            Phase::Open => VecM(self.score(&board)),
+            Phase::Open => VecM(self.fit_scores(&board)),
             Phase::Closed => VecM((0..board.notes).map(|n| self.scores.at(n).get()).collect()),
         }
     }
@@ -390,7 +390,7 @@ impl Footnote {
             FootnoteError::NotEnded,
         );
 
-        let scores = self.score(&board);
+        let scores = self.fit_scores(&board);
         // Exclusive. Two closes in one block would both find the board open, and write the same
         // scores and the same phase. Equal writes do not conflict, so without the lock both would
         // land, and pay every reward twice. With it, one lands.

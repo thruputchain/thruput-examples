@@ -22,7 +22,7 @@ impl Rng {
 }
 
 // What a note's raters think of it, by side.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Kind {
     // Side A finds it helpful, side B not.
     ForA,
@@ -114,7 +114,7 @@ fn real(x: i64) -> f64 {
 /////////////////////// A floating-point reference /////////////////////////////////////////////////
 
 // The same fit, in `f64`: the same start, the same sweeps, the same moves along the directions
-// that change no prediction. With `settle` false, alternating least squares alone.
+// that change no prediction, unless told to alternate alone.
 struct Reference {
     mean: f64,
     raters: Vec<RealParams>,
@@ -163,7 +163,15 @@ fn cells(grid: &Grid) -> Vec<(usize, usize, f64)> {
     cells
 }
 
-fn reference(grid: &Grid, sweeps: u32, settle: bool) -> Reference {
+// What each sweep of the reference does: alternate, then settle as `Fit::settle` does, or only
+// alternate.
+#[derive(Clone, Copy, PartialEq)]
+enum Sweep {
+    Settled,
+    AlternatingOnly,
+}
+
+fn reference(grid: &Grid, sweeps: u32, sweep: Sweep) -> Reference {
     let (raters, notes) = (grid.rows.len(), grid.notes());
     let cells = cells(grid);
     let active_raters: Vec<usize> = (0..raters)
@@ -224,7 +232,7 @@ fn reference(grid: &Grid, sweeps: u32, settle: bool) -> Reference {
             })
             .sum();
         fit.mean = residual / (count + a_m);
-        if !settle {
+        if sweep == Sweep::AlternatingOnly {
             continue;
         }
 
@@ -351,7 +359,7 @@ fn tables() -> Vec<Grid> {
 fn the_fit_matches_floating_point() {
     for grid in tables() {
         let fit = grid.ratings().fit();
-        let exact = reference(&grid, SWEEPS, true);
+        let exact = reference(&grid, SWEEPS, Sweep::Settled);
         let close = |a: i64, b: f64| (real(a) - b).abs() < 1e-6;
         assert!(close(fit.mean, exact.mean));
         for (n, note) in exact.notes.iter().enumerate() {
@@ -400,14 +408,14 @@ fn every_sweep_lowers_the_loss() {
 #[test]
 fn settling_speeds_the_fit() {
     let grid = camps(60, 60, 0.5, &background(), 1);
-    let exact = reference(&grid, 10 * SWEEPS, true);
+    let exact = reference(&grid, 10 * SWEEPS, Sweep::Settled);
     let off = |fit: &Reference| {
         (0..grid.notes())
             .map(|n| (fit.notes[n].intercept - exact.notes[n].intercept).abs())
             .fold(0.0, f64::max)
     };
-    assert!(off(&reference(&grid, SWEEPS, false)) > 1e-4);
-    assert!(off(&reference(&grid, SWEEPS, true)) < 1e-6);
+    assert!(off(&reference(&grid, SWEEPS, Sweep::AlternatingOnly)) > 1e-4);
+    assert!(off(&reference(&grid, SWEEPS, Sweep::Settled)) < 1e-6);
 }
 
 // Sums are exact, so the order of the raters plays no part: reversed, the notes come out the
@@ -449,14 +457,21 @@ fn only_notes_both_sides_like_are_helpful() {
 // zero, and every rater on side B on the other.
 #[test]
 fn the_factor_finds_the_sides() {
-    let grid = camps(60, 60, 0.5, &background(), 1);
+    let (a, b) = (60, 60);
+    let kinds = background();
+    let grid = camps(a, b, 0.5, &kinds, 1);
     let fit = grid.ratings().fit();
     let sign = fit.raters[0].factor.signum();
-    assert!(fit.raters[..60].iter().all(|r| r.factor.signum() == sign));
-    assert!(fit.raters[60..].iter().all(|r| r.factor.signum() == -sign));
+    assert!(fit.raters[..a].iter().all(|r| r.factor.signum() == sign));
+    assert!(fit.raters[a..].iter().all(|r| r.factor.signum() == -sign));
     // And notes each side likes are on that side's.
-    assert!(fit.notes[..8].iter().all(|p| p.factor.signum() == sign));
-    assert!(fit.notes[8..16].iter().all(|p| p.factor.signum() == -sign));
+    for (n, kind) in kinds.iter().enumerate() {
+        match kind {
+            Kind::ForA => assert_eq!(fit.notes[n].factor.signum(), sign, "note {n}"),
+            Kind::ForB => assert_eq!(fit.notes[n].factor.signum(), -sign, "note {n}"),
+            _ => {}
+        }
+    }
 }
 
 // A note that every member of the larger side rates helpful, and the smaller side never rates,
@@ -466,15 +481,19 @@ fn a_brigade_cannot_make_its_note_helpful() {
     for (a, b) in [(60, 60), (150, 50), (200, 40)] {
         let mut kinds = background();
         kinds.push(Kind::OnlyA);
+        let brigaded = kinds.len() - 1;
         let mut grid = camps(a, b, 0.5, &kinds, 5);
         // Every one of side A, and only side A, rates the last note.
         for (u, row) in grid.rows.iter_mut().enumerate() {
-            row[24] = (u < a).then_some(Helpful);
+            row[brigaded] = (u < a).then_some(Helpful);
         }
         let fit = grid.ratings().fit();
-        assert_eq!(fit.ratings[24], a as u32);
-        assert_eq!(fit.status(24), Status::NeedsMoreRatings, "{a} to {b}");
-        assert!(fit.notes[24].intercept < HELPFUL_INTERCEPT, "{a} to {b}");
+        assert_eq!(fit.ratings[brigaded], a as u32);
+        assert_eq!(fit.status(brigaded), Status::NeedsMoreRatings, "{a} to {b}");
+        assert!(
+            fit.notes[brigaded].intercept < HELPFUL_INTERCEPT,
+            "{a} to {b}"
+        );
     }
 }
 

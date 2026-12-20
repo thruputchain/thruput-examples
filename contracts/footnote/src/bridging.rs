@@ -125,7 +125,7 @@ pub enum Helpfulness {
 impl Helpfulness {
     /// The rating, in fixed point: 0, 1/2 or 1.
     pub fn value(self) -> i64 {
-        self as i64 * (ONE / 2)
+        code_value(self.code() as u32)
     }
 
     // The two bits a row holds it as. Zero is a note not rated.
@@ -141,6 +141,13 @@ impl Helpfulness {
             _ => None,
         }
     }
+}
+
+// The value of a rating, from the two bits a row holds it as: codes 1, 2 and 3 are 0, 1/2 and 1.
+// Inlined, since `RowRatings` calls it for every rating a fit visits.
+#[inline(always)]
+fn code_value(code: u32) -> i64 {
+    i64::from(code - 1) * (ONE / 2)
 }
 
 /// What the ratings say about a note.
@@ -271,8 +278,8 @@ impl Sums {
         let (b1, b2) = (i128::from(self.y), i128::from(self.yg) / one);
         let det = a11 * a22 - a12 * a12;
         Params {
-            intercept: clamp(div(a22 * b1 - a12 * b2, det)),
-            factor: clamp(div(a11 * b2 - a12 * b1, det)),
+            intercept: clamp_to_limit(div(a22 * b1 - a12 * b2, det)),
+            factor: clamp_to_limit(div(a11 * b2 - a12 * b1, det)),
         }
     }
 }
@@ -312,7 +319,7 @@ impl Iterator for RowRatings {
         let code = (self.bits >> shift) & 3;
         self.bits &= !(3 << shift);
         let note = 16 * self.word + shift as usize / 2;
-        Some((note, i64::from(code - 1) * (ONE / 2)))
+        Some((note, code_value(code)))
     }
 }
 
@@ -367,8 +374,8 @@ impl Ratings {
                 total += i128::from(value);
             }
         }
-        let count = fit.ratings.iter().map(|&k| i128::from(k)).sum::<i128>();
-        if count == 0 {
+        let ratings = fit.ratings.iter().map(|&k| i128::from(k)).sum::<i128>();
+        if ratings == 0 {
             return fit;
         }
         let shape = Shape {
@@ -376,16 +383,16 @@ impl Ratings {
                 .filter(|&u| self.rows[u] != 0)
                 .collect(),
             notes: (0..self.notes).filter(|&n| fit.ratings[n] > 0).collect(),
-            ratings: count,
+            ratings,
         };
         let (rater_penalty, note_penalty) = (
-            Penalty::per(count, shape.raters.len()),
-            Penalty::per(count, shape.notes.len()),
+            Penalty::per(ratings, shape.raters.len()),
+            Penalty::per(ratings, shape.notes.len()),
         );
 
         // Start from the average rating, and from note factors spread over (-1, 1) by the golden
         // ratio. A start of all zeros would stay there: no factor would ever be worth a penalty.
-        fit.mean = (total / count) as i64;
+        fit.mean = (total / ratings) as i64;
         for &n in &shape.notes {
             let spread = i64::from((n as u32 + 1).wrapping_mul(0x9E37_79B9) as i32);
             fit.notes[n].factor = spread * ONE / (1 << 31);
@@ -428,7 +435,10 @@ impl Ratings {
                 residual -= i128::from(sums[n].k) * i128::from(note.intercept);
                 residual -= i128::from(note.factor) * i128::from(sums[n].g) / one;
             }
-            fit.mean = clamp(div(residual, count * (one + i128::from(INTERCEPT_PENALTY))));
+            fit.mean = clamp_to_limit(div(
+                residual,
+                ratings * (one + i128::from(INTERCEPT_PENALTY)),
+            ));
 
             fit.settle(&shape, rater_penalty, note_penalty);
         }
@@ -487,7 +497,7 @@ impl Fit {
             let num = from_penalty.intercept * fi / one - to_penalty.factor * f;
             let den =
                 to_penalty.factor * to_set.len() as i128 * one + from_penalty.intercept * ff / one;
-            clamp(div(num, den))
+            clamp_to_limit(div(num, den))
         };
         let c = shift(
             &self.notes,
@@ -498,11 +508,12 @@ impl Fit {
             rater,
         );
         for &u in &shape.raters {
-            self.raters[u].factor = clamp(i128::from(self.raters[u].factor) + i128::from(c));
+            self.raters[u].factor =
+                clamp_to_limit(i128::from(self.raters[u].factor) + i128::from(c));
         }
         for &n in &shape.notes {
             let p = &mut self.notes[n];
-            p.intercept = clamp(i128::from(p.intercept) - i128::from(mul(c, p.factor)));
+            p.intercept = clamp_to_limit(i128::from(p.intercept) - i128::from(mul(c, p.factor)));
         }
         let d = shift(
             &self.raters,
@@ -513,11 +524,11 @@ impl Fit {
             note,
         );
         for &n in &shape.notes {
-            self.notes[n].factor = clamp(i128::from(self.notes[n].factor) + i128::from(d));
+            self.notes[n].factor = clamp_to_limit(i128::from(self.notes[n].factor) + i128::from(d));
         }
         for &u in &shape.raters {
             let p = &mut self.raters[u];
-            p.intercept = clamp(i128::from(p.intercept) - i128::from(mul(d, p.factor)));
+            p.intercept = clamp_to_limit(i128::from(p.intercept) - i128::from(mul(d, p.factor)));
         }
 
         // Move `e` from every rater's intercept to the mean. The penalty
@@ -530,11 +541,12 @@ impl Fit {
                 .sum::<i128>();
             let num = a.intercept * sum - mean_penalty * i128::from(mean);
             let den = (mean_penalty + a.intercept * set.len() as i128) * one;
-            let e = clamp(div(num, den));
+            let e = clamp_to_limit(div(num, den));
             for &k in set {
-                params[k].intercept = clamp(i128::from(params[k].intercept) - i128::from(e));
+                params[k].intercept =
+                    clamp_to_limit(i128::from(params[k].intercept) - i128::from(e));
             }
-            clamp(i128::from(mean) + i128::from(e))
+            clamp_to_limit(i128::from(mean) + i128::from(e))
         };
         self.mean = level(self.mean, &mut self.raters, &shape.raters, rater);
         self.mean = level(self.mean, &mut self.notes, &shape.notes, note);
@@ -557,10 +569,10 @@ impl Fit {
             let ratio = div(note_squares, rater_squares).clamp(one / 16, 16 * one);
             let s = sqrt(sqrt(ratio));
             for &u in &shape.raters {
-                self.raters[u].factor = clamp(i128::from(self.raters[u].factor) * s / one);
+                self.raters[u].factor = clamp_to_limit(i128::from(self.raters[u].factor) * s / one);
             }
             for &n in &shape.notes {
-                self.notes[n].factor = clamp(i128::from(self.notes[n].factor) * one / s);
+                self.notes[n].factor = clamp_to_limit(i128::from(self.notes[n].factor) * one / s);
             }
         }
     }
@@ -584,6 +596,6 @@ fn sqrt(x: i128) -> i128 {
 }
 
 // `x`, within `LIMIT` of zero.
-fn clamp(x: i128) -> i64 {
+fn clamp_to_limit(x: i128) -> i64 {
     x.clamp(-i128::from(LIMIT), i128::from(LIMIT)) as i64
 }
