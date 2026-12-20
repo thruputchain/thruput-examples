@@ -23,15 +23,10 @@ pub struct Test {
 }
 
 impl Test {
-    pub fn new(guest: bool, users: &[ContractAddress]) -> Self {
+    pub fn new(users: &[ContractAddress]) -> Self {
         let env = TestEnvironment::new(None);
         let token_hash = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
-        let hash: ContractHash<PredictionMarketClient> = if guest {
-            let artifact = load_rv32_contract("../../target/thruput/prediction_market.rv32a");
-            ContractHash::new(env.setup_create_contract(&artifact))
-        } else {
-            ContractHash::of_mock(&prediction_market::register_mock_contract(&env))
-        };
+        let hash = super::register_market(&env);
         let token_nonce = DeployNonce::new([1; 32].into());
         let market_nonce = DeployNonce::new([2; 32].into());
         env.setup_grant_storage_tokens(&ADMIN, 1_000_000_000);
@@ -102,8 +97,8 @@ impl Test {
     }
 }
 
-pub fn lifecycle(guest: bool) {
-    let t = Test::new(guest, &[ALICE, BOB, CAROL]);
+pub fn lifecycle() {
+    let t = Test::new(&[ALICE, BOB, CAROL]);
     let market = t.market;
     t.tx(ALICE, |m, _| m.post(Yes, 62, 10)).assert_success();
     t.env.advance_block();
@@ -164,20 +159,22 @@ pub fn lifecycle(guest: bool) {
     .assert_success();
 }
 
+pub const TAKERS: std::ops::RangeInclusive<u8> = 10..=74;
+
 /// All 65 transactions see 64 available. Check the losing transfer as well
 /// as the balances that merged. Reverse the order to change who misses out.
-pub fn contention(guest: bool, reverse: bool) {
-    let mut users: Vec<_> = (10..=74).map(|i| ContractAddress::new([i; 32])).collect();
-    if reverse {
-        users.reverse();
-    }
-    let t = Test::new(guest, &[&[ALICE][..], &users].concat());
+pub fn contention(takers: impl Iterator<Item = u8>) {
+    let users: Vec<_> = takers.map(|i| ContractAddress::new([i; 32])).collect();
+    let t = Test::new(&[&[ALICE][..], &users].concat());
+    let capacity = users.len() - 1;
+    let collateral = capacity as i128 * i128::from(prediction_market::PAR);
     let market = t.market;
-    t.tx(ALICE, |m, _| m.post(Yes, 62, 64)).assert_success();
+    t.tx(ALICE, |m, _| m.post(Yes, 62, capacity as i128))
+        .assert_success();
     t.env.advance_block();
     for (i, &who) in users.iter().enumerate() {
         let fill = t.tx(who, |m, _| m.buy(BID, 1));
-        if i < 64 {
+        if i < capacity {
             fill.assert_success();
         } else {
             fill.assert_commit_failed_nondeterministically();
@@ -185,26 +182,30 @@ pub fn contention(guest: bool, reverse: bool) {
     }
     t.env.advance_block();
     t.tx(ADMIN, |m, token| {
-        assert_eq!(m.shares(&ALICE, Yes), 64);
+        assert_eq!(m.shares(&ALICE, Yes), capacity as i128);
         assert_eq!(m.remaining(BID), 0);
         assert_eq!(m.depth(Yes, 62), 0);
-        assert_eq!(token.get_balance_of(&market), 6400);
+        assert_eq!(token.get_balance_of(&market), collateral);
     })
     .assert_success();
     for (i, &who) in users.iter().enumerate() {
         t.tx(who, |m, token| {
-            let filled = i128::from(i < 64);
+            let filled = i128::from(i < capacity);
             assert_eq!(m.shares(&who, No), filled);
             assert_eq!(token.get_balance_of(&who), INITIAL - filled * 38);
             assert_eq!(token.allowance(&who, &market), INITIAL - filled * 38);
         })
         .assert_success();
     }
-    println!("guest={guest} reverse={reverse} committed=64/65 collateral=6400");
+    println!(
+        "committed={capacity}/{} collateral={collateral} excluded={:?}",
+        users.len(),
+        users[capacity]
+    );
 }
 
-pub fn crossing(guest: bool) {
-    let t = Test::new(guest, &[ALICE, BOB]);
+pub fn crossing() {
+    let t = Test::new(&[ALICE, BOB]);
     let market = t.market;
     let no = Bid {
         maker: BOB,

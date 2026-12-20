@@ -60,7 +60,7 @@ Anyone can also call `cross` with a Yes bid and a No bid from different
 makers whose prices sum to at least 100. For Yes 62 and No 43 the contract
 returns two atoms per share to Yes and three to No, including the odd
 atom. Each maker receives one share per pair and exactly 100 atoms stay
-locked. The matcher receives nothing. `Trade` reports the first buyer's
+locked. There is no matching fee. `Trade` reports the first buyer's
 side and execution price. When it creates a pair, the counterparty pays
 the complement.
 
@@ -70,6 +70,11 @@ execution. A client can select quotes using the book. Two crossing bids
 may rest until a caller matches them.
 
 ## Which writes can merge?
+
+If two buyers each read 64 and write 63 to a `Value`, the identical
+writes can both commit, leaving 63 instead of 62. An exclusive write
+allows only one transaction to update that bid per block. With `Balance`,
+each buyer subtracts one and both debits count.
 
 | State | Rule |
 | --- | --- |
