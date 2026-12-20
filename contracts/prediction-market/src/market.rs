@@ -39,7 +39,7 @@ pub enum Outcome {
     Void = 3,
 }
 
-/// The key includes the terms. A fill can never execute at a different price.
+/// The maker can pay less than the bid price, but never more.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bid {
@@ -111,7 +111,12 @@ pub struct PredictionMarket {
     shares: Map<(ContractAddress, Side), Balance>,
 }
 
-fn size(quantity: i128) {
+enum Fill {
+    IssuePair,
+    Resale,
+}
+
+fn ensure_positive(quantity: i128) {
     ensure(quantity > 0, Error::InvalidSize);
 }
 
@@ -126,7 +131,7 @@ fn height() -> i64 {
 }
 
 impl PredictionMarket {
-    fn open(&self) -> Address<ERC20Client> {
+    fn collateral_while_open(&self) -> Address<ERC20Client> {
         let cfg = self.config();
         ensure(height() < cfg.close, Error::Closed);
         cfg.collateral
@@ -166,14 +171,13 @@ impl PredictionMarket {
             .or_throw(Error::InsufficientShares);
     }
 
-    fn fill(&mut self, bid: Bid, other: ContractAddress, price: u32, quantity: i128, issued: bool) {
+    fn fill(&mut self, bid: Bid, other: ContractAddress, price: u32, quantity: i128, kind: Fill) {
         ensure(bid.maker != other, Error::SelfTrade);
         self.change(bid, -quantity);
         self.credit(bid.maker, bid.side, quantity);
-        if issued {
-            self.credit(other, bid.side.opposite(), quantity);
-        } else {
-            self.burn(other, bid.side, quantity);
+        match kind {
+            Fill::IssuePair => self.credit(other, bid.side.opposite(), quantity),
+            Fill::Resale => self.burn(other, bid.side, quantity),
         }
         log_event(&Trade {
             buyer: &bid.maker,
@@ -181,7 +185,7 @@ impl PredictionMarket {
             side: bid.side,
             price,
             quantity,
-            issued,
+            issued: matches!(kind, Fill::IssuePair),
         });
     }
 }
@@ -226,8 +230,8 @@ impl PredictionMarket {
 
     /// Add to the caller's standing bid. Escrow the entire limit cost now.
     pub fn post(&mut self, side: Side, price: u32, quantity: i128) {
-        let token = self.open();
-        size(quantity);
+        let token = self.collateral_while_open();
+        ensure_positive(quantity);
         let maker = get_caller();
         self.change(Bid { maker, side, price }, quantity);
         token
@@ -237,7 +241,7 @@ impl PredictionMarket {
 
     /// Unfilled collateral belongs to the maker, even after resolution.
     pub fn cancel(&mut self, side: Side, price: u32, quantity: i128) {
-        size(quantity);
+        ensure_positive(quantity);
         let maker = get_caller();
         self.change(Bid { maker, side, price }, -quantity);
         self.config()
@@ -248,10 +252,10 @@ impl PredictionMarket {
 
     /// Buy the opposite side. A 62 Yes bid is a 38 No ask.
     pub fn buy(&mut self, bid: Bid, quantity: i128) {
-        let token = self.open();
-        size(quantity);
+        let token = self.collateral_while_open();
+        ensure_positive(quantity);
         let taker = get_caller();
-        self.fill(bid, taker, bid.price, quantity, true);
+        self.fill(bid, taker, bid.price, quantity, Fill::IssuePair);
         token.client().transfer_from(
             &taker,
             &get_current_address(),
@@ -261,18 +265,18 @@ impl PredictionMarket {
 
     /// Sell existing inventory into a bid without issuing additional shares.
     pub fn sell(&mut self, bid: Bid, quantity: i128) {
-        let token = self.open();
-        size(quantity);
+        let token = self.collateral_while_open();
+        ensure_positive(quantity);
         let taker = get_caller();
-        self.fill(bid, taker, bid.price, quantity, false);
+        self.fill(bid, taker, bid.price, quantity, Fill::Resale);
         token.client().transfer(&taker, cost(bid.price, quantity));
     }
 
     /// Anyone can match two crossing bids. Split improvement evenly, with
-    /// the odd atom going to No. The caller receives neither shares nor cash.
+    /// the odd atom going to No. There is no matching fee.
     pub fn cross(&mut self, yes: Bid, no: Bid, quantity: i128) {
-        let token = self.open().client();
-        size(quantity);
+        let token = self.collateral_while_open().client();
+        ensure_positive(quantity);
         ensure(
             yes.side == Side::Yes && no.side == Side::No,
             Error::NotCrossed,
@@ -286,7 +290,13 @@ impl PredictionMarket {
         let surplus = yes.price + no.price - PAR;
         let yes_refund = surplus / 2;
         let no_refund = surplus - yes_refund;
-        self.fill(yes, no.maker, yes.price - yes_refund, quantity, true);
+        self.fill(
+            yes,
+            no.maker,
+            yes.price - yes_refund,
+            quantity,
+            Fill::IssuePair,
+        );
         if yes_refund > 0 {
             token.transfer(&yes.maker, cost(yes_refund, quantity));
         }
@@ -296,8 +306,8 @@ impl PredictionMarket {
     }
 
     pub fn split(&mut self, quantity: i128) {
-        let token = self.open();
-        size(quantity);
+        let token = self.collateral_while_open();
+        ensure_positive(quantity);
         let owner = get_caller();
         token
             .client()
@@ -308,7 +318,7 @@ impl PredictionMarket {
 
     /// A pair is worth par even while waiting for the resolver.
     pub fn merge(&mut self, quantity: i128) {
-        size(quantity);
+        ensure_positive(quantity);
         let owner = get_caller();
         self.burn(owner, Side::Yes, quantity);
         self.burn(owner, Side::No, quantity);

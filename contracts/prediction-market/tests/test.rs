@@ -1,26 +1,30 @@
 mod common;
 use common::*;
 
+fn register_market(env: &TestEnvironmentHandle) -> ContractHash<PredictionMarketClient> {
+    ContractHash::of_mock(&prediction_market::register_mock_contract(env))
+}
+
 #[test]
 fn lifecycle() {
-    common::lifecycle(false);
+    common::lifecycle();
 }
 
 #[test]
 fn concurrent_fills() {
-    contention(false, false);
-    contention(false, true);
+    contention(TAKERS);
+    contention(TAKERS.rev());
 }
 
 #[test]
 fn crossing_bids_refund_price_improvement() {
-    crossing(false);
+    crossing();
 }
 
 #[test]
 fn cancel_and_fill_compete_for_the_same_bid() {
     for cancel_first in [false, true] {
-        let t = Test::new(false, &[ALICE, BOB]);
+        let t = Test::new(&[ALICE, BOB]);
         let market = t.market;
         t.tx(ALICE, |m, _| m.post(Yes, 62, 5)).assert_success();
         t.env.advance_block();
@@ -50,7 +54,7 @@ fn cancel_and_fill_compete_for_the_same_bid() {
 
 #[test]
 fn a_silent_resolver_voids_at_the_deadline() {
-    let t = Test::new(false, &[ALICE, BOB]);
+    let t = Test::new(&[ALICE, BOB]);
     t.tx(ALICE, |m, _| m.post(Yes, 62, 1)).assert_success();
     t.env.advance_block();
     t.tx(BOB, |m, _| m.buy(BID, 1)).assert_success();
@@ -80,7 +84,7 @@ fn a_silent_resolver_voids_at_the_deadline() {
 
 #[test]
 fn resolution_and_redemption_are_single_use() {
-    let t = Test::new(false, &[ALICE, BOB]);
+    let t = Test::new(&[ALICE, BOB]);
     t.tx(ALICE, |m, _| m.split(5)).assert_success();
     t.tx(BOB, |m, _| m.post(No, 35, 2)).assert_success();
     t.env.advance_block();
@@ -111,9 +115,10 @@ fn resolution_and_redemption_are_single_use() {
         );
     })
     .assert_success();
-    t.tx(ADMIN, |m, _| m.resolve(Outcome::Yes)).assert_success();
-    t.tx(ADMIN, |m, _| m.resolve(Outcome::No))
-        .assert_commit_failed_nondeterministically();
+    let resolve = || t.tx(ADMIN, |m, _| m.resolve(Outcome::Yes));
+    resolve().assert_success();
+    // An exclusive write rejects even an identical result in the same block.
+    resolve().assert_commit_failed_nondeterministically();
     t.env.advance_block();
     t.env.advance_block();
     let redeem = || {
@@ -139,7 +144,7 @@ fn resolution_and_redemption_are_single_use() {
 
 #[test]
 fn failed_calls_leave_the_book_and_escrow_intact() {
-    let t = Test::new(false, &[ALICE, BOB]);
+    let t = Test::new(&[ALICE, BOB]);
     let market = t.market;
     t.tx(ALICE, |m, _| {
         assert_eq!(
@@ -222,7 +227,7 @@ fn failed_calls_leave_the_book_and_escrow_intact() {
 
 #[test]
 fn one_level_can_mix_posts_cancels_resales_and_new_pairs() {
-    let t = Test::new(false, &[ALICE, BOB, CAROL]);
+    let t = Test::new(&[ALICE, BOB, CAROL]);
     let market = t.market;
     let bob = Bid { maker: BOB, ..BID };
     t.tx(ALICE, |m, _| m.post(Yes, 62, 8)).assert_success();
