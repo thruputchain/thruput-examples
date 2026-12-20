@@ -13,11 +13,11 @@ pub type Text = heapless::String<280>;
 /// The most members a board has: every one may rate.
 pub const MAX_MEMBERS: u32 = MAX_RATERS as u32;
 
-// The same limit as a `VecM` length.
-const NOTES: u32 = MAX_NOTES as u32;
+// `MAX_NOTES`, as a `VecM` length and for comparing with counts.
+const MAX_NOTES_U32: u32 = MAX_NOTES as u32;
 
 /// Every note's score, in note order.
-pub type Scores = VecM<Score, NOTES>;
+pub type Scores = VecM<Score, MAX_NOTES_U32>;
 
 /// Gas to give `close`: enough for the costliest close of the largest board, about 133 million
 /// in the RV32 guest. A fit costs about the same for any ratings of a given number, so the
@@ -229,7 +229,7 @@ impl Footnote {
         currency != ContractAddress::default()
             && currency != get_current_address()
             && terms.reward > 0
-            && (1..=NOTES).contains(&terms.max_notes)
+            && (1..=MAX_NOTES_U32).contains(&terms.max_notes)
             && (1..=terms.max_notes).contains(&terms.notes_per_member)
             && terms
                 .reward

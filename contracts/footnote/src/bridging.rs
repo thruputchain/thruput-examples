@@ -107,6 +107,12 @@ pub const HELPFUL_INTERCEPT: i64 = 40 * ONE / 100;
 /// ... and its factor is smaller than 0.50 either way.
 pub const HELPFUL_MAX_FACTOR: i64 = ONE / 2;
 
+/// A note is not helpful when its intercept is at most -0.05 ...
+pub const NOT_HELPFUL_INTERCEPT: i64 = -(5 * ONE / 100);
+
+/// ... less 0.8 times its factor either way: the further one side likes it, the lower it must go.
+pub const NOT_HELPFUL_FACTOR_SLOPE: i64 = 8 * ONE / 10;
+
 /// How a rater rated a note.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,16 +159,15 @@ pub enum Status {
 ///
 /// Helpful when it has [`MIN_RATINGS`], an intercept of at least [`HELPFUL_INTERCEPT`] and a
 /// factor smaller than [`HELPFUL_MAX_FACTOR`]. Not helpful when it has [`MIN_RATINGS`] and an
-/// intercept of at most `-0.05 - 0.8 |factor|`: the further one side likes it, the lower it
-/// must go.
+/// intercept of at most [`NOT_HELPFUL_INTERCEPT`] less [`NOT_HELPFUL_FACTOR_SLOPE`] times its
+/// factor.
 pub fn status(note: Params, ratings: u32) -> Status {
     let factor = note.factor.abs();
     if ratings < MIN_RATINGS {
         Status::NeedsMoreRatings
     } else if note.intercept >= HELPFUL_INTERCEPT && factor < HELPFUL_MAX_FACTOR {
         Status::Helpful
-    } else if 5 * note.intercept <= -(ONE / 4) - 4 * factor {
-        // `intercept <= -0.05 - 0.8 |factor|`, times 5.
+    } else if note.intercept <= NOT_HELPFUL_INTERCEPT - mul(NOT_HELPFUL_FACTOR_SLOPE, factor) {
         Status::NotHelpful
     } else {
         Status::NeedsMoreRatings
@@ -275,13 +280,13 @@ impl Sums {
 // Each note a row rates, with the rating's value. Walks the row's set bits, 32 at a time: the
 // guest is 32-bit, and shifting a `u128` by a variable amount takes many instructions. Inlined,
 // since it is the inner loop of a fit.
-struct Rated {
+struct RowRatings {
     row: u128,
     word: usize,
     bits: u32,
 }
 
-impl Rated {
+impl RowRatings {
     fn new(row: u128) -> Self {
         Self {
             row,
@@ -291,7 +296,7 @@ impl Rated {
     }
 }
 
-impl Iterator for Rated {
+impl Iterator for RowRatings {
     type Item = (usize, i64);
 
     #[inline(always)]
@@ -357,7 +362,7 @@ impl Ratings {
         };
         let mut total = 0i128;
         for &row in &self.rows {
-            for (n, value) in Rated::new(row) {
+            for (n, value) in RowRatings::new(row) {
                 fit.ratings[n] += 1;
                 total += i128::from(value);
             }
@@ -393,7 +398,7 @@ impl Ratings {
             let mut rater_level = 0i128;
             for &u in &shape.raters {
                 let mut rater = Sums::default();
-                for (n, value) in Rated::new(self.rows[u]) {
+                for (n, value) in RowRatings::new(self.rows[u]) {
                     let note = fit.notes[n];
                     rater.add(value - fit.mean - note.intercept, note.factor);
                 }
@@ -404,7 +409,7 @@ impl Ratings {
             sums.fill(Sums::default());
             for &u in &shape.raters {
                 let rater = fit.raters[u];
-                for (n, value) in Rated::new(self.rows[u]) {
+                for (n, value) in RowRatings::new(self.rows[u]) {
                     sums[n].add(value - fit.mean - rater.intercept, rater.factor);
                 }
             }
@@ -464,13 +469,14 @@ impl Fit {
         // Add `c` to every rater's factor, and take `c f_n` from every note's intercept. The
         // penalty `b_u sum (f_u + c)^2 + a_n sum (i_n - c f_n)^2` is least at
         // `c = (a_n sum f_n i_n - b_u sum f_u) / (b_u raters + a_n sum f_n^2)`. Then the same
-        // with raters and notes swapped.
+        // with raters and notes swapped. Factors move on the `to` side and intercepts on the
+        // `from` side, so `a_n` is `from_penalty.intercept` and `b_u` is `to_penalty.factor`.
         let shift = |from: &[Params],
                      from_set: &[usize],
-                     a: Penalty,
+                     from_penalty: Penalty,
                      to: &[Params],
                      to_set: &[usize],
-                     b: Penalty| {
+                     to_penalty: Penalty| {
             let (mut fi, mut ff) = (0i128, 0i128);
             for &k in from_set {
                 let p = from[k];
@@ -481,8 +487,9 @@ impl Fit {
                 .iter()
                 .map(|&k| i128::from(to[k].factor))
                 .sum::<i128>();
-            let num = a.intercept * fi / one - b.factor * f;
-            let den = b.factor * to_set.len() as i128 * one + a.intercept * ff / one;
+            let num = from_penalty.intercept * fi / one - to_penalty.factor * f;
+            let den =
+                to_penalty.factor * to_set.len() as i128 * one + from_penalty.intercept * ff / one;
             clamp(quotient(num, den))
         };
         let c = shift(

@@ -234,5 +234,4 @@ with no conflict, and has the first's number.
 Then put it back, and in `bridging.rs` make `FACTOR_PENALTY` equal to
 `INTERCEPT_PENALTY`. `a_brigade_cannot_make_its_note_helpful` fails, and so does
 `only_notes_both_sides_like_are_helpful`: with factors as costly as intercepts,
-a note one side likes is helpful. (`the_fit_matches_floating_point` fails too,
-since its floating-point reference keeps the old penalty.)
+a note one side likes is helpful.

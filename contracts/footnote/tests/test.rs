@@ -37,7 +37,7 @@ fn text(words: &str) -> Text {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    _codes: [MockContract; 2],
+    codes: [MockContract; 2],
     footnote: ContractAddress,
     currency: ContractAddress,
 }
@@ -84,7 +84,7 @@ impl Fixture {
 
         Self {
             env,
-            _codes: [code, token_code],
+            codes: [code, token_code],
             footnote,
             currency,
         }
@@ -740,7 +740,7 @@ fn terms_must_make_sense() {
             ..good
         },
     ];
-    let code = f._codes[0].as_hash();
+    let code = f.codes[0].as_hash();
     for (k, terms) in bad.into_iter().enumerate() {
         f.env
             .transact(|tx| {

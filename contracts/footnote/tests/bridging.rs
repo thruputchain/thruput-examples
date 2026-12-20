@@ -121,8 +121,9 @@ struct Reference {
     notes: Vec<(f64, f64)>,
 }
 
-const LI: f64 = 0.15;
-const LF: f64 = 0.03;
+// The penalties, from the crate's, so that the reference cannot drift from what it mirrors.
+const INTERCEPT_PENALTY_F64: f64 = INTERCEPT_PENALTY as f64 / ONE as f64;
+const FACTOR_PENALTY_F64: f64 = FACTOR_PENALTY as f64 / ONE as f64;
 
 // The intercept and factor a ridge regression of residuals `y` on factors `g` gives, for points
 // `(y, g)`, with penalties `a` on the intercept and `b` on the factor.
@@ -163,14 +164,14 @@ fn reference(grid: &Grid, sweeps: u32, settle: bool) -> Reference {
         .collect();
     let count = cells.len() as f64;
     let (au, bu) = (
-        LI * count / active_u.len() as f64,
-        LF * count / active_u.len() as f64,
+        INTERCEPT_PENALTY_F64 * count / active_u.len() as f64,
+        FACTOR_PENALTY_F64 * count / active_u.len() as f64,
     );
     let (an, bn) = (
-        LI * count / active_n.len() as f64,
-        LF * count / active_n.len() as f64,
+        INTERCEPT_PENALTY_F64 * count / active_n.len() as f64,
+        FACTOR_PENALTY_F64 * count / active_n.len() as f64,
     );
-    let am = LI * count;
+    let am = INTERCEPT_PENALTY_F64 * count;
     let mut fit = Reference {
         mean: cells.iter().map(|c| c.2).sum::<f64>() / count,
         raters: vec![(0.0, 0.0); raters],
@@ -267,7 +268,7 @@ fn loss(grid: &Grid, fit: &Fit) -> f64 {
         + mean_square(&raters, |p| p.intercept)
         + mean_square(&notes, |p| p.intercept);
     let factors = mean_square(&raters, |p| p.factor) + mean_square(&notes, |p| p.factor);
-    error + LI * intercepts + LF * factors
+    error + INTERCEPT_PENALTY_F64 * intercepts + FACTOR_PENALTY_F64 * factors
 }
 
 // The tables most tests fit: both sides the same size, one much larger, and few ratings each.
