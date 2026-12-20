@@ -4,6 +4,8 @@ use thruput_sdk::*;
 pub const YEAR: u128 = 365 * 86400;
 pub const ONE: u128 = 1_000_000_000_000;
 const SCALE: u128 = ONE * ONE;
+const BASE_RATE_BPS: u128 = 200;
+const UTILIZATION_SLOPE_BPS: u128 = 1800;
 
 #[contract_exception]
 pub enum Error {
@@ -17,6 +19,7 @@ pub enum Error {
     Slippage = 8,
     InsufficientCash = 9,
     Repricing = 10,
+    InvalidCollateral = 11,
 }
 
 pub fn down(a: u128, b: u128, d: u128) -> u128 {
@@ -85,7 +88,8 @@ impl Index {
 /// 2% base plus 18% times utilization. Suppliers own all interest.
 pub fn rate_bps(cash: u128, debt: u128) -> u128 {
     if debt == 0 {
-        return 200;
+        return BASE_RATE_BPS;
     }
-    200 + down(1800, debt, cash.checked_add(debt).or_throw(Error::Overflow))
+    let assets = cash.checked_add(debt).or_throw(Error::Overflow);
+    BASE_RATE_BPS + down(UTILIZATION_SLOPE_BPS, debt, assets)
 }

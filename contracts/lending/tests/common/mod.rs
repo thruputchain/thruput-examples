@@ -1,8 +1,9 @@
 use lending::oracle::{OracleClient, Quote, now};
 pub use lending::{
-    Config, LendingClient, Position,
+    Config, Error, LendingClient, Position, Settlement,
     accounting::{ONE, YEAR},
 };
+use std::time::Instant;
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::storage::{Map, Value};
 pub use thruput_sdk::*;
@@ -16,14 +17,14 @@ pub const CAROL: ContractAddress = ContractAddress::new([4; 32]);
 #[storage(domain = "lending-test-oracle")]
 struct Prices {
     quotes: Map<ContractAddress, Value<Quote>>,
-    serial: Value<u128>,
+    payment: Value<u128>,
 }
 
 #[contract(interface = "Oracle", client = PricesClient)]
 impl Prices {
-    // Benchmark control only. Force an exclusive shared cash write in the same transaction.
-    pub fn record_cash(&mut self, cash: u128) {
-        self.serial.set_exclusive(&cash);
+    // Contention control: even identical payments conflict on this shared cell.
+    pub fn record_payment_exclusive(&mut self, paid: u128) {
+        self.payment.set_exclusive(&paid);
     }
     pub fn price(&self, asset: &ContractAddress) -> Option<Quote> {
         self.quotes.at(asset).try_get().none_if_missing()
@@ -48,9 +49,6 @@ pub struct Setup {
 }
 
 impl Setup {
-    pub fn serialize(&self, cash: u128) {
-        PricesClient::at(&self.feed).record_cash(cash);
-    }
     pub fn price(&self, i: usize, micros: u64, seconds: u64) {
         let asset = *self.tokens[i];
         PricesClient::at(&self.feed).publish(
@@ -74,19 +72,14 @@ fn at(seconds: u64) -> TimePoint {
 }
 
 impl Test {
-    pub fn new(guest: bool, slots: u32) -> Self {
+    pub fn new(slots: u32) -> Self {
         let env = TestEnvironment::new(None);
         env.advance_block_at(at(START));
         let token = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
         let prices = ContractHash::<(OracleClient, PricesClient)>::of_mock(
             &env.register_mock(Prices::__mock),
         );
-        let hash: ContractHash<LendingClient> = if guest {
-            let artifact = load_rv32_contract("../../target/thruput/lending.rv32a");
-            ContractHash::new(env.setup_create_contract(&artifact))
-        } else {
-            ContractHash::of_mock(&env.register_mock(lending::Lending::__mock))
-        };
+        let hash = super::lending_hash(&env);
         // Storage belongs to the contract that writes it. Fund the predicted
         // addresses before deployment, as in the swap examples.
         let funding = 1_000_000_000;
@@ -172,14 +165,12 @@ impl Test {
     }
 }
 
-pub use lending::{Error, Settlement};
-use std::time::Instant;
 pub fn users(n: u8) -> Vec<ContractAddress> {
     (0..n).map(|i| ContractAddress::new([10 + i; 32])).collect()
 }
 
-pub fn lifecycle(guest: bool) {
-    let t = Test::new(guest, 10);
+pub fn lifecycle() {
+    let t = Test::new(10);
     t.fund(&[ALICE, BOB]);
     t.tx(ALICE, |_, c| {
         assert_eq!(c.supply(200_000, 0), 200_000 * ONE)
@@ -212,8 +203,8 @@ pub fn lifecycle(guest: bool) {
     .assert_success();
 }
 
-pub fn loan(guest: bool) -> Test {
-    let t = Test::new(guest, 10);
+pub fn loan() -> Test {
+    let t = Test::new(10);
     t.fund(&[ALICE, BOB, CAROL]);
     t.tx(ALICE, |_, c| {
         c.supply(10000, 0);
@@ -226,8 +217,46 @@ pub fn loan(guest: bool) -> Test {
     t
 }
 
-pub fn crash(guest: bool) {
-    let t = loan(guest);
+pub fn last_redemption() {
+    let t = loan();
+    let later = START + YEAR as u64;
+    t.block(later);
+    t.tx(BOB, |_, c| assert_eq!(c.repay(u128::MAX), 7141))
+        .assert_success();
+    t.block(later);
+    check_redeposit(&t, later, 10_841);
+
+    let t = loan();
+    t.tx(ADMIN, |s, _| s.price(1, 4_200_000, START))
+        .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.liquidate(&BOB, 0, u128::MAX, 1000).loss, 2300);
+    })
+    .assert_success();
+    t.block(START);
+    check_redeposit(&t, START, 7700);
+}
+
+fn check_redeposit(t: &Test, time: u64, assets: u128) {
+    let shares = 10_000 * ONE;
+    t.tx(ALICE, |_, c| {
+        assert_eq!(c.withdraw(shares, assets), assets);
+        assert_eq!(
+            c.try_supply(assets, 0).unwrap_err().try_as(),
+            Some(Error::Repricing)
+        );
+    })
+    .assert_success();
+    t.tx(CAROL, |_, c| assert_eq!(c.supply(assets, shares), shares))
+        .assert_success();
+    t.block(time);
+    t.tx(CAROL, |_, c| assert_eq!(c.withdraw(shares, assets), assets))
+        .assert_success();
+}
+
+pub fn crash() {
+    let t = loan();
     t.tx(ADMIN, |s, _| s.price(1, 7_500_000, START))
         .assert_success();
     // A separate transaction still sees the old price.
@@ -287,8 +316,19 @@ pub fn crash(guest: bool) {
     .assert_success();
 }
 
-pub fn storm(guest: bool, n: u8, serial: bool) {
-    let t = Test::new(guest, u32::from(n) + 1);
+#[derive(Debug, PartialEq)]
+enum Writes {
+    ExtraExclusive,
+    MarketOnly,
+}
+
+pub fn storm(n: u8) {
+    liquidations(n, Writes::ExtraExclusive);
+    liquidations(n, Writes::MarketOnly);
+}
+
+fn liquidations(n: u8, writes: Writes) {
+    let t = Test::new(u32::from(n) + 1);
     let owners = users(n);
     t.fund(&owners);
     t.fund(&[ALICE, CAROL]);
@@ -320,8 +360,8 @@ pub fn storm(guest: bool, n: u8, serial: bool) {
                 let fill = s.pool.client().liquidate(who, 0, 3000, 420);
                 assert_eq!(fill.seized, 420);
                 let used = before - stats::gas_remaining();
-                if serial {
-                    s.serialize(fill.paid);
+                if writes == Writes::ExtraExclusive {
+                    PricesClient::at(&s.feed).record_payment_exclusive(fill.paid);
                 }
                 used
             })
@@ -337,11 +377,15 @@ pub fn storm(guest: bool, n: u8, serial: bool) {
         }
     }
     println!(
-        "exclusive={serial} guest={guest} committed={committed}/{n} elapsed={:?} gas_per_attempt={} peak_stack={peak}",
+        "writes={writes:?} committed={committed}/{n} elapsed={:?} gas_per_attempt={} peak_stack={peak}",
         start.elapsed(),
         gas / u64::from(n)
     );
-    assert_eq!(committed, if serial { 1 } else { n.into() });
+    let expected = match writes {
+        Writes::ExtraExclusive => 1,
+        Writes::MarketOnly => n.into(),
+    };
+    assert_eq!(committed, expected);
     t.block(START);
     t.tx(ADMIN, |s, c| {
         let m = c.market();

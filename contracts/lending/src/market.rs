@@ -7,6 +7,17 @@ use thruput_sdk::*;
 type Token = Address<ERC20Client>;
 pub type Collateral = [Address<ERC20Client>; 2];
 
+const BORROW_LTV: u128 = 70;
+const LIQUIDATION_LTV: u128 = 80;
+const LIQUIDATION_BONUS: u128 = 5;
+
+#[contract_type]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pricing {
+    Trade = 0,
+    WriteOff = 1,
+}
+
 #[contract_type]
 pub struct Config {
     pub base: Token,
@@ -94,7 +105,7 @@ pub struct Lending {
     shares: Balance,
     reserve_shares: Value<u128>,
     units: Balance,
-    share_pricing: Value<(u64, bool)>,
+    share_pricing: Value<(u64, Pricing)>,
     losses: Balance,
 }
 
@@ -104,7 +115,7 @@ fn amount(n: u128) -> i128 {
 }
 
 fn asset(i: u32) -> usize {
-    ensure(i < 2, Error::InvalidConfiguration);
+    ensure(i < 2, Error::InvalidCollateral);
     i as usize
 }
 
@@ -126,15 +137,20 @@ impl Lending {
         m
     }
 
-    // A loss changes the price of every share. Allow many write-offs or many
-    // share trades in a block, never both. Equal sets merge across transactions.
-    // Check the previous mode too, for two calls in the same transaction.
-    fn price_shares(&mut self, loss: bool) {
+    // Equal writes merge across transactions: many trades or many write-offs, never both.
+    fn price_shares(&mut self, mode: Pricing) {
         let height = get_block_height().as_blocks() as u64;
-        if let Some((block, writing_off)) = self.share_pricing.try_get().none_if_missing() {
-            ensure(block != height || writing_off == loss, Error::Repricing);
+        if let Some((block, previous)) = self.share_pricing.try_get().none_if_missing()
+            && block == height
+        {
+            ensure(previous == mode, Error::Repricing);
+            // Only our own earlier calls are visible here. After the last redemption,
+            // reopening now would reset the price while concurrent suppliers use the old one.
+            if mode == Pricing::Trade {
+                ensure(self.shares.get() > 0, Error::Repricing);
+            }
         }
-        self.share_pricing.set(&(height, loss));
+        self.share_pricing.set(&(height, mode));
     }
 
     fn save(&mut self, owner: &ContractAddress, p: Position) {
@@ -180,7 +196,7 @@ impl Lending {
         if p.units > 0 {
             let (base, quotes) = Self::prices(cfg, p);
             ensure(
-                index.debt(p.units) <= Self::limit(p, base, quotes, 70),
+                index.debt(p.units) <= Self::limit(p, base, quotes, BORROW_LTV),
                 Error::InsufficientCollateral,
             );
         }
@@ -272,7 +288,7 @@ impl Lending {
     /// Deposit base atoms, minting a proportional claim on cash and loans.
     pub fn supply(&mut self, n: u128, min_shares: u128) -> u128 {
         let cfg = self.config.get();
-        self.price_shares(false);
+        self.price_shares(Pricing::Trade);
         let m = self.checkpoint();
         let owner = get_caller();
         let mut p = self.position(&owner);
@@ -295,7 +311,7 @@ impl Lending {
     /// Redeem shares for base atoms. Deposits are never pledged.
     pub fn withdraw(&mut self, shares: u128, min_amount: u128) -> u128 {
         let cfg = self.config.get();
-        self.price_shares(false);
+        self.price_shares(Pricing::Trade);
         let m = self.checkpoint();
         let owner = get_caller();
         let mut p = self.position(&owner);
@@ -365,8 +381,8 @@ impl Lending {
         let (base, quotes) = Self::prices(&self.config.get(), &p);
         Health {
             debt: self.market().index.debt(p.units),
-            borrow_limit: Self::limit(&p, base, quotes, 70),
-            liquidation_limit: Self::limit(&p, base, quotes, 80),
+            borrow_limit: Self::limit(&p, base, quotes, BORROW_LTV),
+            liquidation_limit: Self::limit(&p, base, quotes, LIQUIDATION_LTV),
         }
     }
 
@@ -385,15 +401,17 @@ impl Lending {
         ensure(p.pledged[i] > 0, Error::InvalidAmount);
         let (base, quotes) = Self::prices(&cfg, &p);
         ensure(
-            m.index.debt(p.units) > Self::limit(&p, base, quotes, 80),
+            m.index.debt(p.units) > Self::limit(&p, base, quotes, LIQUIDATION_LTV),
             Error::Healthy,
         );
 
         // Round the cost of taking the entire lot up, and partial seizures down.
         let available = u128::from(p.pledged[i]);
-        let cost = up(available, quotes[i] * 100, base * 105);
+        let payment_price = base * (100 + LIQUIDATION_BONUS);
+        let collateral_price = quotes[i] * 100;
+        let cost = up(available, collateral_price, payment_price);
         let (paid, burned) = m.index.repay(p.units, maximum.min(cost));
-        let seized = down(paid, base * 105, quotes[i] * 100).min(available) as u64;
+        let seized = down(paid, payment_price, collateral_price).min(available) as u64;
         ensure(seized > 0, Error::InvalidAmount);
         ensure(seized >= min_seized, Error::Slippage);
         p.pledged[i] -= seized;
@@ -404,7 +422,7 @@ impl Lending {
         // The next block's share price already reflects this loss.
         let mut loss = 0;
         if p.pledged == [0, 0] && p.units > 0 {
-            self.price_shares(true);
+            self.price_shares(Pricing::WriteOff);
             loss = m.index.book(p.units);
             self.losses
                 .increase(i128::try_from(loss).or_throw(Error::Overflow));

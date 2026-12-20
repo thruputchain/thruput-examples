@@ -12,12 +12,14 @@ cargo test -p lending --locked
 thruput test -p lending --no-capture
 ```
 
-The first command commits the 40 and 60 in the order shown. The withdrawal
-and a duplicate 40 fail at commit and leave no transfers behind. The second
-runs the native suite, including two arithmetic tests and 17 tests in
-`test.rs`. Cargo skips three guest scenarios. The third builds the RV32
-lending contract and runs those scenarios plus the SDK storage check. The
-ERC20s and test oracle run natively in both suites. No node or relay is needed.
+The first test gives the pool one extra atom by direct transfer. Its ERC20
+balance of 101 covers 40 + 61, but its lending capacity of 100 does not.
+The 40 and 60 commit. The withdrawal and a duplicate 40 fail at commit and
+leave no transfers behind.
+
+The second command runs the native suite. The third builds and tests the RV32
+lending contract. The ERC20s and test oracle run natively in both suites.
+No node or relay is needed.
 
 ## Read the example
 
@@ -47,8 +49,7 @@ ERC20s and test oracle run natively in both suites. No node or relay is needed.
 Commit order can choose winners when liquidity is scarce. There is no fairness
 guarantee. A stream of conflicting share trades can delay loss recognition.
 The pool needs storage funding even with a slot limit. Tiny positions can
-occupy all slots. The tests fund predicted deployment addresses under the
-default cost model and separately check an unfunded position write.
+occupy all slots. The tests fund predicted deployment addresses before deployment.
 
 ## Follow the money
 
@@ -67,10 +68,15 @@ stay outside its accounting. Only successful contract operations issue claims.
   atom. Repay with a maximum to close exactly. Suppliers share the interest
   through the value of cash plus outstanding loans. Both share issuance and
   redemption round down. Use the minimum-output arguments to bound slippage.
-- If simultaneous final redemptions leave dust, the pool represents that
-  remainder with locked reserve shares before new deposits. There is no fee
-  or administrator withdrawal. A claim worth less than one atom cannot be
-  redeemed alone.
+- Shares and debt units use `i128` balances. At the initial scale of 10¹²
+  units per atom, each total can represent about 1.7 × 10²⁶ atoms.
+- A transaction that redeems the last supplier shares cannot deposit again
+  in that transaction. It would reset the price while other deposits still
+  use the block-start price.
+- If a block ends with no supplier shares, the pool assigns any rounding
+  remainder to locked reserve shares. If a deposit commits alongside the
+  final redemptions, the new supplier shares in that remainder instead.
+  A claim worth less than one atom cannot be redeemed alone.
 - Each price is USD millionths per whole token, including the base. Missing,
   zero, mismatched, future or expired quotes stop borrowing, liquidation and
   release against debt. A source age equal to the limit is valid. A price
@@ -86,8 +92,10 @@ stay outside its accounting. Only successful contract operations issue claims.
   Exhausting the last collateral removes residual debt from supplier assets.
   The cumulative loss counter sums individually floored write-offs, so it
   can differ from the change in aggregate book value by rounding. Suppliers
-  bear losses. A stale or dishonest publisher, delayed liquidations or
-  insufficient liquidator capital can leave loans undercollateralized.
+  bear losses in proportion to their shares. A borrower who also supplies
+  keeps those shares and bears the same proportional loss. Only pledged
+  assets serve as collateral. Stale or incorrect prices, delayed liquidations
+  or insufficient liquidator capital can leave loans undercollateralized.
 
 ## Reproduce the contention comparison
 
@@ -96,9 +104,10 @@ thruput test -p lending --match-test guest_storm --no-capture
 ```
 
 One liquidator attempts 64 partial liquidations on distinct borrowers in one
-block. The control adds one exclusive write of the post-payment cash amount to
-a shared test cell. The pool starts that block with zero cash. Both runs use
-the same lending code, borrowers, price drop and allowances.
+block. In the control, every transaction writes the same payment of 3,000
+to one shared test cell. The writes conflict because they are exclusive,
+even though the values match. Both runs use the same lending code, borrowers,
+price drop and allowances.
 
 | RV32 workload | Attempts | Commits | Commit conflicts |
 | --- | ---: | ---: | ---: |
