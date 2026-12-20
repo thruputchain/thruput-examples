@@ -244,6 +244,9 @@ fn opinion(kind: Kind, k: u32, note: u32) -> Helpfulness {
 
 // Notes: three each side likes, written by that side, then one both like and one neither does.
 const NOTES: u32 = 8;
+// Where in `KINDS` the note both sides like is, and the note neither does.
+const BOTH_LIKE: usize = 6;
+const NEITHER_LIKES: usize = 7;
 const KINDS: [(Kind, u32); NOTES as usize] = [
     (Kind::ForA, 0),
     (Kind::ForA, 1),
@@ -292,13 +295,18 @@ fn two_sides_with(kinds: [(Kind, u32); NOTES as usize]) -> Fixture {
 fn a_board_pays_for_notes_both_sides_find_helpful() {
     let f = two_sides();
     let scores = f.close();
-    let statuses: Vec<Status> = scores.iter().map(|s| s.status).collect();
-    use Status::{Helpful as H, NeedsMoreRatings as N, NotHelpful as X};
-    assert_eq!(statuses, [N, N, N, N, N, N, H, X]);
+    for (n, (kind, _)) in KINDS.iter().enumerate() {
+        let expected = match kind {
+            Kind::Good => Status::Helpful,
+            Kind::Bad => Status::NotHelpful,
+            Kind::ForA | Kind::ForB => Status::NeedsMoreRatings,
+        };
+        assert_eq!(scores[n].status, expected, "note {n}");
+    }
     assert!(scores.iter().all(|s| s.ratings == 2 * SIDE - 1));
 
     assert_eq!(f.board().phase, Phase::Closed);
-    assert_eq!(f.balance(&member(3)), REWARD);
+    assert_eq!(f.balance(&member(KINDS[BOTH_LIKE].1)), REWARD);
     assert_eq!(f.balance(&addr("organizer")), 7 * REWARD);
     assert_eq!(f.balance(&f.footnote), 0);
 }
@@ -309,15 +317,25 @@ fn a_board_pays_for_notes_both_sides_find_helpful() {
 fn the_factor_tells_the_sides_apart() {
     let f = two_sides();
     let scores = f.standings();
-    let a = scores[0].factor.signum();
-    assert!(scores[..3].iter().all(|s| s.factor.signum() == a));
-    assert!(scores[3..6].iter().all(|s| s.factor.signum() == -a));
-    let smallest_partisan = scores[..6].iter().map(|s| s.factor.abs()).min().unwrap();
-    assert!(
-        scores[6..]
-            .iter()
-            .all(|s| s.factor.abs() < smallest_partisan)
-    );
+    let first_for_a = KINDS
+        .iter()
+        .position(|(kind, _)| matches!(kind, Kind::ForA))
+        .unwrap();
+    let a = scores[first_for_a].factor.signum();
+    let smallest_partisan = KINDS
+        .iter()
+        .zip(&scores)
+        .filter(|((kind, _), _)| matches!(kind, Kind::ForA | Kind::ForB))
+        .map(|(_, score)| score.factor.abs())
+        .min()
+        .unwrap();
+    for (n, ((kind, _), score)) in KINDS.iter().zip(&scores).enumerate() {
+        match kind {
+            Kind::ForA => assert_eq!(score.factor.signum(), a, "note {n}"),
+            Kind::ForB => assert_eq!(score.factor.signum(), -a, "note {n}"),
+            Kind::Good | Kind::Bad => assert!(score.factor.abs() < smallest_partisan, "note {n}"),
+        }
+    }
 }
 
 // The standings can be read while the board is open, and the close's are the last of them.
@@ -397,13 +415,13 @@ fn a_brigade_earns_nothing() {
 #[test]
 fn every_helpful_note_is_paid_in_full() {
     let mut kinds = KINDS;
-    kinds[7].0 = Kind::Good;
+    kinds[NEITHER_LIKES].0 = Kind::Good;
     let f = two_sides_with(kinds);
     let scores = f.close();
-    assert_eq!(scores[6].status, Status::Helpful);
-    assert_eq!(scores[7].status, Status::Helpful);
-    assert_eq!(f.balance(&member(3)), REWARD);
-    assert_eq!(f.balance(&member(SIDE + 3)), REWARD);
+    assert_eq!(scores[BOTH_LIKE].status, Status::Helpful);
+    assert_eq!(scores[NEITHER_LIKES].status, Status::Helpful);
+    assert_eq!(f.balance(&member(kinds[BOTH_LIKE].1)), REWARD);
+    assert_eq!(f.balance(&member(kinds[NEITHER_LIKES].1)), REWARD);
     assert_eq!(f.balance(&addr("organizer")), 6 * REWARD);
 }
 
@@ -542,7 +560,7 @@ fn two_closes_in_one_block_pay_once() {
     drop((one, two));
     f.env.advance_block();
 
-    assert_eq!(f.balance(&member(3)), REWARD);
+    assert_eq!(f.balance(&member(KINDS[BOTH_LIKE].1)), REWARD);
     assert_eq!(f.balance(&addr("organizer")), 7 * REWARD);
     assert_eq!(f.balance(&f.footnote), 0);
     f.refused("other", FootnoteError::BoardClosed, |c| {
@@ -590,16 +608,16 @@ fn the_order_of_the_ratings_does_not_matter() {
 #[test]
 fn a_rating_can_change_until_the_end() {
     let f = two_sides();
-    assert_eq!(f.standings()[7].status, Status::NotHelpful);
-    let author = KINDS[7].1;
+    assert_eq!(f.standings()[NEITHER_LIKES].status, Status::NotHelpful);
+    let (note, author) = (NEITHER_LIKES as u32, KINDS[NEITHER_LIKES].1);
     for k in (0..2 * SIDE).filter(|&k| k != author) {
-        f.rate(k, vec![(7, opinion(Kind::Good, k, 7))]);
+        f.rate(k, vec![(note, opinion(Kind::Good, k, note))]);
     }
     f.env.advance_block();
-    assert_eq!(f.rating(7, 1), Some(Helpful));
+    assert_eq!(f.rating(note, 1), Some(Helpful));
     let scores = f.close();
-    assert_eq!(scores[7].ratings, 2 * SIDE - 1);
-    assert_eq!(scores[7].status, Status::Helpful);
+    assert_eq!(scores[NEITHER_LIKES].ratings, 2 * SIDE - 1);
+    assert_eq!(scores[NEITHER_LIKES].status, Status::Helpful);
 }
 
 /////////////////////// Rules ///////////////////////////////////////////////////////////////////////

@@ -221,11 +221,12 @@ pub struct Fit {
     pub ratings: Vec<u32>,
 }
 
-// Who a fit is over: the raters who rated something, the notes somebody rated, and the ratings.
+// Who a fit is over: the raters who rated something, the notes somebody rated, and how many
+// ratings there are in all.
 struct Shape {
     raters: Vec<usize>,
     notes: Vec<usize>,
-    ratings: i128,
+    total_ratings: i128,
 }
 
 // What the loss, multiplied through by the number of ratings, charges each rater (or each note)
@@ -378,15 +379,15 @@ impl Ratings {
             notes: vec![Params::default(); self.notes],
             ratings: vec![0; self.notes],
         };
-        let mut total = 0i128;
+        let mut total_value = 0i128;
         for &row in &self.rows {
             for (n, value) in RowRatings::new(row) {
                 fit.ratings[n] += 1;
-                total += i128::from(value);
+                total_value += i128::from(value);
             }
         }
-        let ratings = fit.ratings.iter().map(|&k| i128::from(k)).sum::<i128>();
-        if ratings == 0 {
+        let total_ratings = fit.ratings.iter().map(|&k| i128::from(k)).sum::<i128>();
+        if total_ratings == 0 {
             return fit;
         }
         let shape = Shape {
@@ -394,16 +395,16 @@ impl Ratings {
                 .filter(|&u| self.rows[u] != 0)
                 .collect(),
             notes: (0..self.notes).filter(|&n| fit.ratings[n] > 0).collect(),
-            ratings,
+            total_ratings,
         };
         let (rater_penalty, note_penalty) = (
-            Penalty::per(ratings, shape.raters.len()),
-            Penalty::per(ratings, shape.notes.len()),
+            Penalty::per(total_ratings, shape.raters.len()),
+            Penalty::per(total_ratings, shape.notes.len()),
         );
 
         // Start from the average rating, and from note factors spread over (-1, 1) by the golden
         // ratio. A start of all zeros would stay there: no factor would ever be worth a penalty.
-        fit.mean = (total / ratings) as i64;
+        fit.mean = (total_value / total_ratings) as i64;
         for &n in &shape.notes {
             let spread = i64::from((n as u32 + 1).wrapping_mul(FACTOR_SEED) as i32);
             fit.notes[n].factor = spread * ONE / (1 << 31);
@@ -437,10 +438,10 @@ impl Ratings {
 
             // The mean minimizing `sum (r - mean - ...)^2 + INTERCEPT_PENALTY ratings mean^2`. The
             // sum of every rating's residual needs no pass over the ratings: it is the ratings'
-            // total, less what the raters' intercepts take, what the notes' take, and the sum over
-            // notes of `f_n` times the rater factors summed in `sums`.
+            // total value, less what the raters' intercepts take, what the notes' take, and the sum
+            // over notes of `f_n` times the rater factors summed in `sums`.
             let one = i128::from(ONE);
-            let mut residual = total - rater_level;
+            let mut residual = total_value - rater_level;
             for &n in &shape.notes {
                 let note = fit.notes[n];
                 residual -= i128::from(sums[n].k) * i128::from(note.intercept);
@@ -448,7 +449,7 @@ impl Ratings {
             }
             fit.mean = clamp_to_limit(div(
                 residual,
-                ratings * (one + i128::from(INTERCEPT_PENALTY)),
+                total_ratings * (one + i128::from(INTERCEPT_PENALTY)),
             ));
 
             fit.settle(&shape, rater_penalty, note_penalty);
@@ -475,7 +476,7 @@ impl Fit {
     // and factor are charged (`rater`), `a_n` and `b_n` a note's (`note`), and `a_m` the mean's.
     fn settle(&mut self, shape: &Shape, rater: Penalty, note: Penalty) {
         let one = i128::from(ONE);
-        let mean_penalty = i128::from(INTERCEPT_PENALTY) * shape.ratings;
+        let mean_penalty = i128::from(INTERCEPT_PENALTY) * shape.total_ratings;
 
         // Add `c` to every rater's factor, and take `c f_n` from every note's intercept. The
         // penalty `b_u sum (f_u + c)^2 + a_n sum (i_n - c f_n)^2` is least at

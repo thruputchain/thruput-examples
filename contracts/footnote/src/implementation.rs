@@ -58,6 +58,7 @@ pub enum Phase {
     Closed = 1,
 }
 
+/// A board: who organizes it, its terms, its phase, and how many members and notes it has.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -79,6 +80,7 @@ pub struct Member {
     pub notes: u32,
 }
 
+/// A note: who wrote it, what it is about, and what it says.
 #[contract_type]
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
