@@ -18,6 +18,7 @@ members = [
     "contracts/error-handling-caller",
     "contracts/events",
     "contracts/fibonacci",
+    "contracts/footnote",
     "contracts/mixed-impl",
     "contracts/multi-impl",
     "contracts/multi-impl-if",
@@ -97,3 +98,9 @@ opt-level = "z"
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
 opt-level = "s"
+
+# The Footnote example's fit (alternating least squares in 64-bit fixed point with 128-bit sums,
+# reached from the close and from the live standings) is just over 64 KiB at opt-level 3, and well
+# under it optimized for size.
+[profile.release.package.footnote]
+opt-level = "z"
