@@ -2151,6 +2151,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "passkey"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "hex-literal",
+ "passkey",
+ "sha2",
+ "thruput-domain-separator",
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "thruput-signed-op-if",
+ "thruput-signing",
+ "thruput-xdr",
+]
+
+[[package]]
 name = "payment-change"
 version = "0.1.0"
 dependencies = [
