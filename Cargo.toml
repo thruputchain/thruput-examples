@@ -18,6 +18,7 @@ members = [
     "contracts/error-handling-caller",
     "contracts/events",
     "contracts/fibonacci",
+    "contracts/lending",
     "contracts/mixed-impl",
     "contracts/multi-impl",
     "contracts/multi-impl-if",
@@ -92,6 +93,10 @@ opt-level = "s"
 
 [profile.release.package.payment-change]
 opt-level = "z"
+
+# Lending is near the 64 KiB code limit at opt-level 3.
+[profile.release.package.lending]
+opt-level = "s"
 
 # The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
