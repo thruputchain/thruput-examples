@@ -190,6 +190,14 @@ impl Lending {
         position: &mut Position,
     ) -> [u128; ASSETS] {
         let mut losses = [0; ASSETS];
+        for (i, shares) in position.shares.iter_mut().enumerate() {
+            if *shares > 0 {
+                self.reserves.at_mut(i as u32).discard_worthless(shares);
+                if *shares > 0 {
+                    return losses;
+                }
+            }
+        }
         for (i, units) in position.units.iter_mut().enumerate() {
             if *units > 0 {
                 let asset = i as u32;
@@ -360,7 +368,7 @@ impl Lending {
             .at_mut(&liquidator)
             .at_mut(collateral_asset)
             .lazy_increase(positive_delta(seized_shares));
-        let losses = if position.shares == [0; ASSETS] {
+        let losses = if position.shares[collateral] == 0 {
             self.settle_losses(owner, &mut position)
         } else {
             [0; ASSETS]
@@ -406,13 +414,8 @@ impl Lending {
     pub fn write_off(&mut self, owner: &ContractAddress) -> [u128; ASSETS] {
         let mut position = self.position(owner);
         ensure(position.units != [0; ASSETS], Error::NotLiquidatable);
-        for (i, shares) in position.shares.iter_mut().enumerate() {
-            if *shares > 0 {
-                self.reserves.at_mut(i as u32).discard_worthless(*shares);
-                *shares = 0;
-            }
-        }
         let losses = self.settle_losses(owner, &mut position);
+        ensure(position == Position::default(), Error::NotLiquidatable);
         self.save(owner, position);
         losses
     }

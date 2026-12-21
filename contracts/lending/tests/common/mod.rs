@@ -559,6 +559,10 @@ fn liquidations(n: u8, writes: Writes) {
     t.tx(ADMIN, |s, c| {
         let m = c.reserve(USDC);
         assert_eq!(m.cash, 3000 * committed);
+        assert_eq!(
+            s.tokens[0].client().allowance(&CAROL, &s.pool),
+            1_000_000 - m.cash as i128
+        );
         assert_eq!(m.cash + m.debt, total);
         assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), m.cash as i128);
         assert_eq!(s.tokens[1].client().get_balance_of(&s.pool), 0);

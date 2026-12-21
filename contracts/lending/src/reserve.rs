@@ -176,16 +176,15 @@ impl Reserve {
         paid
     }
 
-    pub fn discard_worthless(&mut self, shares: u128) {
+    pub fn discard_worthless(&mut self, shares: &mut u128) {
         let state = self.view();
         // A fractional claim that rounds down to zero still has value.
-        ensure(
-            state.price.assets == 0 && state.units == 0,
-            Error::NotLiquidatable,
-        );
-        self.mark(Pricing::Use);
-        self.checkpoint();
-        self.shares.decrease(positive_delta(shares));
+        if state.price.assets == 0 && state.units == 0 {
+            self.mark(Pricing::Use);
+            self.checkpoint();
+            self.shares.decrease(positive_delta(*shares));
+            *shares = 0;
+        }
     }
 
     pub fn write_off(&mut self, units: u128) -> u128 {

@@ -128,6 +128,37 @@ fn competing_liquidators_and_repayment() {
 }
 
 #[test]
+fn a_fractional_claim_survives_until_the_last_fill() {
+    let t = loan();
+    t.tx(BOB, |_, c| {
+        c.supply(BTC, 1, 0);
+    })
+    .assert_success();
+    t.tx(ADMIN, |s, _| {
+        s.price(1, 4_200_000, START);
+        s.price(2, 2_100_000, START);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        let half = c.liquidate(&BOB, USDC, BTC, 1, 0);
+        assert_eq!(half.seized_shares, ONE / 2);
+        let eth = c.liquidate(&BOB, USDC, ETH, 4000, 0);
+        assert_eq!(eth.losses, [0; ASSETS]);
+        assert_eq!(c.health(&BOB).collateral, 0);
+        assert_eq!(
+            c.try_write_off(&BOB).unwrap_err().try_as(),
+            Some(Error::NotLiquidatable)
+        );
+        let last = c.liquidate(&BOB, USDC, BTC, 10, ONE / 2);
+        assert_eq!((last.paid, last.losses), (1, [2298, 0, 0]));
+        assert_eq!(c.receipts(&CAROL, BTC), ONE);
+        assert_eq!(c.position(&BOB), Position::default());
+    })
+    .assert_success();
+}
+
+#[test]
 fn exhaustion_reprices_shares_before_redemption() {
     let t = loan();
     t.tx(ADMIN, |s, _| s.price(1, 4_200_000, START))
