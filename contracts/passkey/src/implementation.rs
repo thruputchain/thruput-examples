@@ -193,7 +193,7 @@ pub struct PasskeyAccount {
 }
 
 impl PasskeyAccount {
-    fn load(&self) -> Passkey {
+    fn load_passkey(&self) -> Passkey {
         self.passkey
             .try_get()
             .none_if_missing()
@@ -301,7 +301,7 @@ impl PasskeyAccount {
         client_data_json: &[u8],
         signature: P256Signature,
     ) {
-        let passkey = self.load();
+        let passkey = self.load_passkey();
         ensure(
             get_block_height() <= op.block_expiry_height,
             SignedOpError::Expired,
@@ -431,7 +431,7 @@ impl PasskeyAccount {
 
     #[contract(effect = "readOnly")]
     pub fn passkey(&self) -> Passkey {
-        self.load()
+        self.load_passkey()
     }
 
     /// The session, if there is one, and what it may still pay. One that has expired is listed

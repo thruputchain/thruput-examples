@@ -40,7 +40,11 @@ const SIGNATURE: P256Signature = P256Signature {
     s: hex!("4bb3c545ebfe7adc5e6ae8c077113f9c526a99cd739936e4fe494315096ebcae"),
 };
 
-/// The session the passkey opened, with this nonce and expiry.
+/// The operation's expiry height and nonce.
+const EXPIRY: i64 = 1_000_000;
+const NONCE: u64 = 1;
+
+/// The body of the operation: the session the passkey opened.
 fn request() -> Request {
     Request {
         relayer: RELAYER,
@@ -53,8 +57,6 @@ fn request() -> Request {
         }),
     }
 }
-const EXPIRY: i64 = 1_000_000;
-const NONCE: u64 = 1;
 
 // The client data carries, in base64url, the challenge the account computes for the operation.
 #[test]

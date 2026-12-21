@@ -15,7 +15,7 @@ use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
 // The guest's stack: 30 KiB of its 64, by default.
-const STACK: u32 = 30 * 1024;
+const STACK_LIMIT: u32 = 30 * 1024;
 
 const NATIVE: Address<ERC20Client> = Address::new(ADDRESS_NATIVE_TOKEN);
 
@@ -154,7 +154,7 @@ fn what_a_passkey_operation_costs() {
         "costliest execute: {costliest}, EXECUTE_GAS: {EXECUTE_GAS}, deepest stack: {deepest}"
     );
     assert!(costliest * 3 / 2 < EXECUTE_GAS);
-    assert!(deepest < STACK);
+    assert!(deepest < STACK_LIMIT);
 }
 
 #[test]
