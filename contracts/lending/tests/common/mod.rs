@@ -243,7 +243,7 @@ pub fn mutual_loans() {
 }
 
 pub fn cascading_losses() {
-    let t = Test::new(3);
+    let t = Test::new(4);
     t.fund(&[ALICE, BOB, CAROL, ADMIN]);
     t.tx(ALICE, |_, c| {
         c.supply(USDC, 400, 0);
@@ -254,7 +254,12 @@ pub fn cascading_losses() {
     })
     .assert_success();
     t.tx(ADMIN, |_, c| {
-        c.supply(BTC, 15, 0);
+        c.supply(BTC, 10, 0);
+    })
+    .assert_success();
+    t.tx(CAROL, |_, c| {
+        c.supply(BTC, 5, 0);
+        c.supply(USDC, 1, 0);
     })
     .assert_success();
     t.block(START);
@@ -265,10 +270,11 @@ pub fn cascading_losses() {
     })
     .assert_success();
     t.tx(ADMIN, |s, c| {
-        c.borrow(ETH, 20);
+        c.borrow(ETH, 14);
         s.price(1, 1_000_000, START);
     })
     .assert_success();
+    t.tx(CAROL, |_, c| c.borrow(ETH, 5)).assert_success();
     t.block(START);
     t.tx(CAROL, |_, c| {
         assert_eq!(
@@ -295,14 +301,22 @@ pub fn cascading_losses() {
             c.try_supply(BTC, 1, 0).unwrap_err().try_as(),
             Some(Error::NoAssets)
         );
-        assert_eq!(c.write_off(&ADMIN), [0, 20, 0]);
+        assert_eq!(c.write_off(&ADMIN), [0, 14, 0]);
+    })
+    .assert_success();
+    // Carol's BTC is worthless. Her ETH receipts cannot back her ETH loan.
+    t.tx(BOB, |_, c| {
+        let fill = c.liquidate(&CAROL, ETH, USDC, 5, ONE);
+        assert_eq!(fill.paid, 1);
+        assert_eq!(fill.losses, [0, 4, 0]);
     })
     .assert_success();
     t.block(START);
     t.tx(CAROL, |_, c| {
         assert_eq!(c.position(&ADMIN), Position::default());
+        assert_eq!(c.position(&CAROL), Position::default());
         assert_eq!(c.reserve(BTC).shares, 0);
-        assert_eq!(c.redeem(ETH, 100 * ONE, 80), 80);
+        assert_eq!(c.redeem(ETH, 100 * ONE, 82), 82);
     })
     .assert_success();
 }
