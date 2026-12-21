@@ -5,8 +5,8 @@ use thruput_sdk::*;
 /// Collateral atoms per complete set. One winning share pays this many atoms.
 pub const PAR: u32 = 100;
 
-/// The binary question, capped at 256 UTF-8 bytes to keep the market configuration small.
-pub type Question = heapless::String<256>;
+/// Leave room for the other `config()` fields under the default 1,024-byte return limit.
+pub type Question = heapless::String<768>;
 
 #[contract_type]
 pub struct Config {

@@ -5,7 +5,8 @@ use thruput_sdk::*;
 use unique_ids::UniqueIds;
 
 pub type OrderId = SHA256Hash;
-pub type Question = heapless::String<256>;
+/// Leave room for the other `config()` fields under the default 1,024-byte return limit.
+pub type Question = heapless::String<768>;
 
 #[contract_type]
 pub struct Config {

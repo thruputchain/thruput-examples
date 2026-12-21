@@ -82,9 +82,9 @@ Measured with CLI 0.50.0-rc.1, SDK 0.68.0-rc.3 and devnode 0.1.38-rc.4:
 
 | Transaction | Receipt gas |
 | --- | ---: |
-| Submit the larger No order at 50 | 207,855 |
-| Clear all 198 levels | 7,710,209 |
-| Settle that order | 172,132 |
+| Submit the larger No order at 50 | 210,927 |
+| Clear all 198 levels | 7,713,281 |
+| Settle that order | 175,204 |
 
 The clearing fit the testkit's 10M transaction budget and the guest's
 64 KiB memory. The encoded result was 34 bytes. Each contract received
