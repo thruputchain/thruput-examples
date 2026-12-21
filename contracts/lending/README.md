@@ -62,6 +62,9 @@ tests. Give the market an ERC20 allowance before it pulls tokens.
 | `borrow(asset, amount)` | Borrow tokens from the reserve against the portfolio. |
 | `repay(asset, max_amount)` | Pay up to the outstanding balance. |
 | `withdraw(asset, shares, min_amount)` | Exchange deposit shares for tokens. |
+| `liquidate(owner, debt_asset, collateral_asset, max_payment, min_shares)` | Repay another user's debt in exchange for collateral shares. |
+| `redeem(asset, shares, min_amount)` | Exchange liquidation receipts for tokens. |
+| `write_off(owner)` | Clear debt when all remaining collateral is worthless. |
 
 A user can borrow two assets against one deposit. To borrow an asset they
 already supply, they must first withdraw all their shares in it. To supply
@@ -91,8 +94,9 @@ index without saving it.
 Deposits and withdrawals use the block's opening share price, even across
 several calls in one transaction. Both round the output down. Use `min_shares`
 and `min_amount` to set the smallest acceptable output.
-If the last withdrawals leave a rounding remainder, the reserve locks it in
-shares so the next supplier cannot claim it.
+If a block ends with no supplier shares, the reserve locks any rounding
+remainder in shares. A supplier who deposits in the same block as the last
+withdrawals shares in that remainder instead.
 
 ### Collateral and liquidation
 
@@ -141,8 +145,10 @@ The contract uses different storage rules for different constraints:
 - `Balance` updates add together for total shares, debt units and receipt
   credits. Equal writes of the opening interest index and share price merge.
 - A write-off changes the share price next block. Deposits in the same block
-  share the loss, while shares withdrawn that block escape it. A loan based
-  on the opening price can become undercollateralized next block.
+  share the loss, while shares withdrawn that block escape it.
+- A borrow or withdrawal that relies on BTC as collateral cannot commit in
+  the same block as a BTC write-off, even if the loan is in ETH. Both actions
+  write to the same `Value` in the BTC reserve. Matching actions can merge.
 
 Try moving Alice's withdrawal before Bob's first loan. Which requests fit now?
 
@@ -161,9 +167,10 @@ The test checks which transactions can commit together, not network throughput.
 
 - Use three trusted tokens with equal precision, exact transfers, no callbacks
   and no clawbacks. Direct transfers to the market do not increase lending capacity.
-- The [oracle](src/oracle.rs) must supply fresh, positive USD prices for the
-  assets used in a health check. Deposits, repayments and debt-free withdrawals
-  work without prices. Only the tests provide a price publisher.
+- The [oracle](src/oracle.rs) must supply fresh, positive USD prices for each
+  asset in a health check. A borrower also needs a fresh price to add a new
+  collateral asset. They can still add to an existing deposit or repay during
+  an outage. Debt-free deposits and withdrawals need no prices.
 - The market limits open portfolios. Fund storage for receipt balances as
   well. The tests fund the predicted contract addresses before deployment.
 - Share and debt balances use `i128`. At the initial scale of 10¹² units per

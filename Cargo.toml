@@ -94,7 +94,7 @@ opt-level = "s"
 [profile.release.package.payment-change]
 opt-level = "z"
 
-# The lending contract's three-reserve accounting exceeds 64 KiB at opt-level 3.
+# Lending is near the 64 KiB code limit at opt-level 3.
 [profile.release.package.lending]
 opt-level = "s"
 
