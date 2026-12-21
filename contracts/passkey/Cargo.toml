@@ -39,3 +39,10 @@ sha2.workspace = true
 ed25519-dalek.workspace = true
 thruput-signing.workspace = true
 thruput-xdr.workspace = true
+# The live flow on a devnode (`tests/testkit_passkey.rs`, `#[ignore]`d).
+thruput-testkit.workspace = true
+thruput-sdk = { workspace = true, features = ["remote"] }
+thruput-json-rpc-client.workspace = true
+thruput-json-rpc-types.workspace = true
+tokio.workspace = true
+hex.workspace = true

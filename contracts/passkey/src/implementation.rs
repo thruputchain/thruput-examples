@@ -102,7 +102,7 @@ pub struct Request {
     pub action: Action,
 }
 
-/// A session, as the account keeps it. What it may still pay is kept beside it.
+/// A session, as the account keeps it. What it may still pay is kept beside it, under its number.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -110,6 +110,8 @@ pub struct Session {
     pub key: Ed25519PublicKey,
     pub token: Address<ERC20Client>,
     pub expires: TimePoint,
+    /// Which session this is: one more than the last to open.
+    pub number: u64,
 }
 
 /// A session, and what it may still pay.
@@ -179,9 +181,15 @@ pub struct PasskeyAccount {
     /// The `(nonce, block_expiry_height)` pairs of the operations carried out.
     consumed: Map<Uniquifier, Value<()>>,
     session: Value<Session>,
-    /// What the session may still pay. A mergeable integer: each session payment takes from it,
-    /// and payments in one block add up, so the limit holds across all of them.
-    remaining: NNInt,
+    /// How many sessions have opened.
+    sessions_opened: Value<u64>,
+    /// What each session may still pay, by its number. A mergeable integer: each payment takes
+    /// from it, and payments in one block add up, so the limit holds across all of them.
+    ///
+    /// One cell for every session, rather than one for the account, so that the last payments of
+    /// a session and the budget of the next never meet in one cell: there they would merge
+    /// whenever the new limit happened to equal what the old session had left.
+    budgets: Map<u64, NNInt>,
 }
 
 impl PasskeyAccount {
@@ -206,19 +214,32 @@ impl PasskeyAccount {
             PasskeyError::AlreadyExpired,
         );
 
-        // The session key takes the one slot, replacing the last session's, if it is there.
+        // The session key takes the one slot, replacing the last session's, if it is there. The
+        // last session's budget goes with it.
         add_address_public_key(
             SESSION_SLOT,
             PublicKey::Ed25519 { ed25519: terms.key },
             SESSION_WEIGHT,
         )
         .or_syscall_throw(SyscallNo::kChangePublicKeyRegistration);
+        if let Some(last) = self.session.try_get().none_if_missing() {
+            self.budgets.at_mut(&last.number).delete();
+        }
+
+        let number = self
+            .sessions_opened
+            .try_get()
+            .none_if_missing()
+            .unwrap_or(0)
+            + 1;
+        self.sessions_opened.set(&number);
         self.session.set(&Session {
             key: terms.key,
             token: terms.token,
             expires: terms.expires,
+            number,
         });
-        self.remaining.set(terms.limit);
+        self.budgets.at_mut(&number).set(terms.limit);
         log_event(&SessionOpened {
             key: terms.key,
             token: terms.token.into(),
@@ -231,7 +252,7 @@ impl PasskeyAccount {
         remove_address_public_key(SESSION_SLOT)
             .or_syscall_throw(SyscallNo::kChangePublicKeyRegistration);
         self.session.delete();
-        self.remaining.set(0);
+        self.budgets.at_mut(&session.number).delete();
         log_event(&SessionEnded { key: session.key });
     }
 }
@@ -357,7 +378,8 @@ impl PasskeyAccount {
         // Checked against what the session had at the block's start, less this payment. Two
         // payments in one block each pass that check alone, and the runtime then requires that
         // what remains after both is not below zero, or one of them does not land.
-        self.remaining
+        self.budgets
+            .at_mut(&session.number)
             .try_strict_inc(-amount)
             .unwrap_or_else(|_| throw(PasskeyError::OverLimit));
         session.token.client().transfer(&to, amount);
@@ -419,7 +441,7 @@ impl PasskeyAccount {
         let session = self.session.try_get().none_if_missing()?;
         Some(SessionState {
             session,
-            remaining: self.remaining.get(),
+            remaining: self.budgets.at(&session.number).get(),
         })
     }
 }

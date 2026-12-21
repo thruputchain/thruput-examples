@@ -2155,15 +2155,20 @@ name = "passkey"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
+ "hex",
  "hex-literal",
  "passkey",
  "sha2",
  "thruput-domain-separator",
  "thruput-erc20-if",
+ "thruput-json-rpc-client",
+ "thruput-json-rpc-types",
  "thruput-sdk",
  "thruput-signed-op-if",
  "thruput-signing",
+ "thruput-testkit",
  "thruput-xdr",
+ "tokio",
 ]
 
 [[package]]

@@ -9,7 +9,7 @@ them, through WebAuthn.
 A passkey signs with ECDSA on P-256, which chains rarely check natively.
 Ethereum needed a precompile (RIP-7212, then EIP-7951) and Stellar a host
 function (CAP-51) to make it affordable. Thruput needs neither: this account
-checks the signature in ordinary RV32 contract code, for 9.2 million gas.
+checks the signature in ordinary RV32 contract code, for 9.3 million gas.
 
 That is too much to spend on every payment, so the passkey can also open a
 **session**. One Face ID prompt registers an Ed25519 key that the client made,
@@ -21,15 +21,15 @@ account checks only the session's terms.
 What makes it a Thruput example:
 
 - **P-256 in contract code.** Montgomery arithmetic on 32-bit limbs and
-  Jacobian points, with no precompile: 9.2 million gas a signature, 41 KiB of
+  Jacobian points, with no precompile: 9.3 million gas a signature, 41 KiB of
   code, under 1 KiB of stack.
 - **Session keys the chain checks.** A contract can register keys for its own
   address. The session key is the account's only registered key, so the chain,
   not the contract, checks every transaction it signs.
 - **A limit that holds within a block.** What a session may still pay is a
-  mergeable integer. Several payments signed into one block each pass the
-  contract's check alone, and the runtime lets in only as many as the limit
-  covers.
+  mergeable integer, one for each session. Several payments signed into one
+  block each pass the contract's check alone, and the runtime lets in only as
+  many as the limit covers.
 - **Operations in any order.** A passkey operation carries a nonce and an
   expiry, as a transaction does, and is consumed once. Nonces need no order, so
   two operations land in one block.
@@ -56,7 +56,8 @@ a node or npm:
 cargo test -p passkey --locked
 ```
 
-Expected: **32 tests pass**, and 3 RV32 tests are ignored.
+Expected: **34 tests pass**, and 4 tests are ignored: 3 RV32 tests and a live
+one.
 
 [`tests/p256.rs`](tests/p256.rs) (9) checks the arithmetic against signatures
 made elsewhere: RFC 6979's test vectors, and signatures from OpenSSL with fresh
@@ -68,15 +69,18 @@ and reads client data strictly: an origin that only starts with the account's,
 a registration's client data, members out of order, a cross-origin frame, and
 client data longer than any browser's are each refused.
 
-[`tests/test.rs`](tests/test.rs) (19) runs the account. The passkey pays, and
-the relayer is tipped. An operation runs once, only its relayer submits it, and
-it expires; anyone prunes it afterwards. Another relying party, another origin,
-an unverified user, a cross-origin frame, another operation, another passkey
-and truncated data are each refused with their own error. The account computes
-the same challenge as the client. A session registers its key with the chain,
+[`tests/test.rs`](tests/test.rs) (21) runs the account. The passkey pays, and
+the relayer is tipped. An operation runs once, even with two copies in one
+block; only its relayer submits it, and it expires; anyone prunes it afterwards.
+Two operations land in one block. Another relying party, another origin, an
+unverified user, a cross-origin frame, another operation, another passkey and
+truncated data are each refused with their own error. The account computes the
+same challenge as the client. A session registers its key with the chain,
 which the native executor's own verifier then admits; it pays up to its limit,
 in one block or several; an expired one ends at its next payment; anyone closes
-an expired one, and either key ends a live one; a new one replaces the old.
+an expired one, and either key ends a live one; a new one replaces the old. A
+session that changes in the block of a payment ends the block as the old session
+less the payment, or as the new one whole, in either order.
 
 [`tests/chromium.rs`](tests/chromium.rs) (2) carries out a real assertion. The
 page `http://localhost:8765` made a passkey in Chromium's virtual authenticator,
@@ -99,12 +103,24 @@ They run, in the RV32 guest:
 | Run | Gas |
 | --- | ---: |
 | Take a passkey: `initialize`, which checks the key is on the curve | 52k |
-| A passkey payment: `execute`, the costliest of 16 | 9.22M |
-| Open a session: `execute` | 9.31M |
+| A passkey payment: `execute`, the costliest of 16 | 9.31M |
+| Open a session: `execute` | 9.33M |
 
 `EXECUTE_GAS`, 16 million, is what a relayer should give `execute`. A session
 payment checks no signature in the contract: the chain checks the session key's
 Ed25519 signature, as it does any transaction's.
+
+[`tests/testkit_passkey.rs`](tests/testkit_passkey.rs) runs the account on a
+live devnode, where the chain checks real signatures. A passkey opens a session.
+Then the session key signs its own transactions, calling `pay` through its
+encoded entrypoint: one within the limit pays, one past what remains is
+admitted and reverts, and one signed by another key is refused at admission.
+[`live.sh`](live.sh) builds the artifact and runs it, with the devnode toolchain
+(`thruput toolchain install`):
+
+```sh
+bash contracts/passkey/live.sh
+```
 
 ## A passkey operation
 
@@ -156,7 +172,11 @@ the session key in slot 0, replacing any key there. Registration lands with the
 block, so the session key's transactions are admitted from the next block.
 
 `pay(to, amount)` must be the transaction's root invocation, which only the
-session key can sign. It pays in the session's one token. Past the session's
+session key can sign. It pays in the session's one token, out of the session's
+own budget: each session has a number, and its budget is kept under it. A new
+session's budget is a new cell, and opening it deletes the last session's, so a
+payment by the last session's key in the same block conflicts with the change,
+rather than merging into the new budget. Past the session's
 expiry it pays nothing: it ends the session, removing the key, and returns
 `false`, where a refusal would change nothing and leave the key registered. The
 session key may also end its session at any time with `close_session`, as may
@@ -167,12 +187,13 @@ the passkey with `EndSession`, and anyone may end one that has expired.
 | Concern | Design | Test |
 | --- | --- | --- |
 | A copied operation | It names its relayer. Anyone else who submits it, say a copy from the mempool, is refused before the signature check, and cannot take the tip. | `only_the_named_relayer_submits` |
-| Replay | The `(nonce, expiry)` pair is consumed once, written exclusively, so two copies in one block conflict. Expiry refuses it for good, and anyone may then prune the pair. | `an_operation_runs_once`, `an_expired_operation_is_refused_and_can_be_pruned` |
+| Replay | The `(nonce, expiry)` pair is consumed once, written exclusively, so two copies in one block conflict. Expiry refuses it for good, and anyone may then prune the pair. | `an_operation_runs_once`, `two_copies_in_one_block_run_once`, `an_expired_operation_is_refused_and_can_be_pruned` |
 | A phishing site | An authenticator signs only for the relying party its passkey belongs to. The account also checks that relying party's hash, the one origin it trusts (not a subdomain of it), and refuses a page framed by another site. | `the_assertion_must_be_this_passkeys_on_this_site`, `the_client_data_is_read_strictly` |
 | A phone in someone else's hands | The authenticator must report the user verified, by biometrics or a PIN; a tap is not enough. | `the_assertion_must_be_this_passkeys_on_this_site` |
 | Paying for the check | The relayer pays the gas, and the passkey signs a tip for it, paid only if the operation succeeds. | `the_passkey_pays_and_the_relayer_is_tipped` |
 | Garbage assertions | The cheap checks come first, and the relayer pays for its own refusals. Authenticator data is at most 256 bytes and client data 1 KiB, which bounds the gas and the guest memory a check can take. | RV32 tests |
 | Overspending a session in one block | The remaining limit is a mergeable integer. Each payment checks it as the block began, and the runtime admits only as many payments as it covers. | `payments_in_one_block_share_the_limit` |
+| Mixing two sessions' budgets | Each session's budget is its own cell. A change deletes the last one's, so a payment beside it in the block conflicts, whatever the two limits. | `a_session_change_and_a_payment_in_one_block_do_not_mix` |
 | A leaked session key | It pays only the session's token, only up to its limit, only until its expiry, and through `pay` alone. The passkey can end it at any time, and anyone may once it has expired; a payment past its expiry ends it too. | `an_expired_session_ends_at_its_next_payment`, `anyone_closes_an_expired_session`, `a_session_ends_early_from_either_key` |
 | Storage | Only the passkey and the session key make the account write. Anyone else can only delete: a pruned pair or an expired session. | |
 
@@ -200,7 +221,7 @@ What it does not protect against:
    `cargo test -p passkey --test test the_assertion`: a tap with no biometric or
    PIN now moves money.
 2. In `pay`, replace `try_strict_inc` with a read and a write:
-   `let left = self.remaining.get(); ensure(left >= amount, PasskeyError::OverLimit); self.remaining.set(left - amount);`.
+   `let mut budget = self.budgets.at_mut(&session.number); let left = budget.get(); ensure(left >= amount, PasskeyError::OverLimit); budget.set(left - amount);`.
    Run `cargo test -p passkey --test test payments_in_one_block`. Two payments
    of 300 against a limit of 500 now both land: each writes the same 200, and
    identical writes do not conflict.

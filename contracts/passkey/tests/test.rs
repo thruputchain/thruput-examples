@@ -119,7 +119,19 @@ impl Fixture {
         op: Operation<Request>,
         assertion: Assertion,
     ) -> TransactResult {
-        let result = self.env.transact(|tx| {
+        let result = self.send_as(who, op, assertion);
+        self.env.advance_block();
+        result
+    }
+
+    /// Submit `op` with `assertion`, as `who`, leaving the block open.
+    fn send_as(
+        &self,
+        who: ContractAddress,
+        op: Operation<Request>,
+        assertion: Assertion,
+    ) -> TransactResult {
+        self.env.transact(|tx| {
             tx.call(&who).run(move || {
                 PasskeyAccountClient::new(&ACCOUNT).execute(
                     op,
@@ -128,9 +140,7 @@ impl Fixture {
                     assertion.signature,
                 )
             })
-        });
-        self.env.advance_block();
-        result
+        })
     }
 
     /// Sign `action` with the passkey and have the relayer submit it.
@@ -335,23 +345,27 @@ fn two_operations_land_in_one_block() {
     let first = f.operation(pay_the_shop(1));
     let second = f.operation(pay_the_shop(2));
     let (first_assertion, second_assertion) = (f.sign(&first), f.sign(&second));
-    for (op, assertion) in [(first, first_assertion), (second, second_assertion)] {
-        f.env
-            .transact(|tx| {
-                tx.call(&RELAYER).run(move || {
-                    PasskeyAccountClient::new(&ACCOUNT).execute(
-                        op,
-                        &assertion.authenticator_data,
-                        &assertion.client_data_json,
-                        assertion.signature,
-                    )
-                })
-            })
-            .assert_success();
-    }
+    f.send_as(RELAYER, first, first_assertion).assert_success();
+    f.send_as(RELAYER, second, second_assertion)
+        .assert_success();
     f.env.advance_block();
     assert_eq!(f.balance(SHOP), 3);
     assert_eq!(f.balance(RELAYER), 2 * TIP);
+}
+
+// Two copies of one operation in one block both find it unconsumed. The exclusive write of its
+// pair makes the second conflict, so it pays, and tips, once.
+#[test]
+fn two_copies_in_one_block_run_once() {
+    let f = Fixture::new();
+    let op = f.operation(pay_the_shop(1));
+    let assertion = f.sign(&op);
+    f.send_as(RELAYER, copy(&op), assertion.clone())
+        .assert_success();
+    f.send_as(RELAYER, op, assertion).assert_commit_failed();
+    f.env.advance_block();
+    assert_eq!(f.balance(SHOP), 1);
+    assert_eq!(f.balance(RELAYER), TIP);
 }
 
 // The operation names its relayer. Anyone else who copies it from the mempool is refused before
@@ -607,6 +621,55 @@ fn a_new_session_replaces_the_old() {
     assert!(!f.chain_accepts(&[&session_key(1)]));
     assert!(f.chain_accepts(&[&session_key(2)]));
     assert_eq!(f.session().unwrap().remaining, 50);
+}
+
+// A session change and a session payment in one block. The change deletes the budget the payment
+// takes from, so whichever comes second conflicts: the account ends the block with the old session
+// less the payment, or with the new session, or none, whole. The new limit equals what the old
+// session has left, which a single shared budget cell would merge with the payment.
+#[test]
+fn a_session_change_and_a_payment_in_one_block_do_not_mix() {
+    for replace in [true, false] {
+        for payment_first in [true, false] {
+            let f = Fixture::new();
+            f.open_session(&session_key(1), 500);
+            let change = f.operation(if replace {
+                Action::OpenSession(SessionTerms {
+                    key: public(&session_key(2)),
+                    token: NATIVE,
+                    limit: 500,
+                    expires: f.now() + SESSION_LENGTH,
+                })
+            } else {
+                Action::EndSession
+            });
+            let assertion = f.sign(&change);
+            let pay = || f.as_account(|account| account.pay(SHOP, 100));
+
+            if payment_first {
+                pay().assert_success();
+                f.send_as(RELAYER, change, assertion).assert_commit_failed();
+            } else {
+                f.send_as(RELAYER, change, assertion).assert_success();
+                pay().assert_commit_failed();
+            }
+            f.env.advance_block();
+
+            let (paid, key, remaining) = match (payment_first, replace) {
+                (true, _) => (100, Some(1), Some(400)),
+                (false, true) => (0, Some(2), Some(500)),
+                (false, false) => (0, None, None),
+            };
+            assert_eq!(f.balance(SHOP), paid);
+            let session = f.session();
+            assert_eq!(
+                session.map(|state| state.session.key),
+                key.map(|seed| public(&session_key(seed)))
+            );
+            assert_eq!(session.map(|state| state.remaining), remaining);
+            assert_eq!(f.registered().is_some(), key.is_some());
+        }
+    }
 }
 
 #[test]

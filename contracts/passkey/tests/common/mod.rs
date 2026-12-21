@@ -98,9 +98,18 @@ pub fn copy(op: &Operation<Request>) -> Operation<Request> {
 /// What the passkey signs for `op` at `account`: computed here as a client would, from the
 /// standard signed-operation preimage.
 pub fn challenge(account: ContractAddress, op: &Operation<Request>) -> [u8; 32] {
+    challenge_on(thruput_sdk::test_network_hash(), account, op)
+}
+
+/// [`challenge`], on the network whose hash is `network`.
+pub fn challenge_on(
+    network: NetworkHash,
+    account: ContractAddress,
+    op: &Operation<Request>,
+) -> [u8; 32] {
     let request = op.body.decode().expect("decoding the request");
     let preimage = thruput_domain_separator::SignedOp {
-        network: thruput_sdk::test_network_hash(),
+        network,
         verifying_contract: account,
         uniquifier: Uniquifier {
             block_expiry_height: op.block_expiry_height,
