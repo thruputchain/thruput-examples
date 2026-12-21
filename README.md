@@ -60,10 +60,11 @@ order, in three tiers:
 
 - **Basics:** Counter, Fibonacci, Events, Cross-call, error handling, and
   interfaces.
-- **Intermediate:** ERC20, Voting, Airdrop, Prediction market, and an oracle consumer.
+- **Intermediate:** ERC20, Voting, Airdrop, and an oracle consumer.
 - **Advanced projects:** Token factory, Swap, Permit, Stellar account, Waitlist,
-  Canary, Speedex, and [Lending](contracts/lending/README.md). Swap and
-  Speedex include benchmarks.
+  Canary, [Prediction markets](contracts/prediction-market/README.md),
+  Speedex, and [Lending](contracts/lending/README.md). Swap, Prediction markets,
+  and Speedex include benchmarks.
 
 ## Applications
 

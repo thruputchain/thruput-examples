@@ -1,4 +1,4 @@
-pub use prediction_market::{
+pub use prediction_market_orderbook::{
     Bid, Config, Error, Outcome, PredictionMarketClient,
     Side::{No, Yes},
 };
@@ -107,7 +107,7 @@ pub fn lifecycle() {
 
     let trade = t.tx(BOB, |m, _| m.buy(BID, 6));
     trade.assert_success();
-    let events = trade.filter_events::<prediction_market::Trade>(&market);
+    let events = trade.filter_events::<prediction_market_orderbook::Trade>(&market);
     assert_eq!(events.len(), 1);
     t.tx(CAROL, |m, _| m.post(No, 41, 3)).assert_success();
     t.env.advance_block();
@@ -169,7 +169,7 @@ pub fn contention(takers: impl Iterator<Item = u8>) {
     let users: Vec<_> = takers.map(|i| ContractAddress::new([i; 32])).collect();
     let t = Test::new(&[&[ALICE][..], &users].concat());
     let capacity = users.len() - 1;
-    let collateral = capacity as i128 * i128::from(prediction_market::PAR);
+    let collateral = capacity as i128 * i128::from(prediction_market_orderbook::PAR);
     let market = t.market;
     t.tx(ALICE, |m, _| m.post(Yes, 62, capacity as i128))
         .assert_success();

@@ -23,7 +23,7 @@ RUSTFLAGS="-D warnings" \
 cargo test --all
 
 # Run `test_r32` tests
-for p in erc20 counter lending speedex commitment-merge payment-change canary prediction-market; do
+for p in erc20 counter lending speedex commitment-merge payment-change canary prediction-market-orderbook prediction-market-batch; do
     thruput test -p "$p"
 done
 

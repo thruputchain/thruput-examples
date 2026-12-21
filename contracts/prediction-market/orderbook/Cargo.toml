@@ -1,5 +1,5 @@
 [package]
-name = "prediction-market"
+name = "prediction-market-orderbook"
 description = "A binary prediction market with concurrent fills on one funded bid"
 version = "0.1.0"
 edition.workspace = true
@@ -16,7 +16,7 @@ doctest = false
 test = false
 
 [[bin]]
-name = "prediction_market"
+name = "prediction_market_orderbook"
 path = "src/main.rs"
 required-features = ["entrypoints"]
 test = false
@@ -28,5 +28,5 @@ thruput-erc20-if = { workspace = true }
 heapless.workspace = true
 
 [dev-dependencies]
-prediction-market = { path = ".", features = ["dev"] }
-erc20 = { path = "../erc20", features = ["dev"] }
+prediction-market-orderbook = { path = ".", features = ["dev"] }
+erc20 = { path = "../../erc20", features = ["dev"] }
