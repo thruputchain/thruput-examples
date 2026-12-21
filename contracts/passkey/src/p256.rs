@@ -214,6 +214,7 @@ impl Modulus {
         out
     }
 
+    /// `a²`, kept, for a kept `a`.
     pub fn square(&self, a: &Limbs) -> Limbs {
         self.mul(a, a)
     }
@@ -280,16 +281,19 @@ pub struct Jacobian {
 }
 
 impl Jacobian {
+    /// The point at infinity: the group's identity.
     pub const INFINITY: Self = Self {
         x: ZERO,
         y: ZERO,
         z: ZERO,
     };
 
+    /// Whether this is the point at infinity.
     pub fn is_infinity(&self) -> bool {
         self.z == ZERO
     }
 
+    /// `point`, with `Z = 1`.
     pub fn from_affine(point: &Affine) -> Self {
         Self {
             x: point.x,

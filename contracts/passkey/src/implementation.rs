@@ -123,6 +123,7 @@ pub struct SessionState {
     pub remaining: i128,
 }
 
+/// Why the account refused.
 #[contract_exception]
 pub enum PasskeyError {
     NotInitialized = 1,
