@@ -1,0 +1,32 @@
+[package]
+name = "prediction-market-orderbook"
+description = "A binary prediction market with concurrent fills on one funded bid"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "prediction_market_orderbook"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[dependencies]
+thruput-sdk = { workspace = true }
+thruput-erc20-if = { workspace = true }
+heapless.workspace = true
+
+[dev-dependencies]
+prediction-market-orderbook = { path = ".", features = ["dev"] }
+erc20 = { path = "../../erc20", features = ["dev"] }
