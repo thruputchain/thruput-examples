@@ -91,18 +91,26 @@ index without saving it.
 Deposits and withdrawals use the block's opening share price, even across
 several calls in one transaction. Both round the output down. Use `min_shares`
 and `min_amount` to set the smallest acceptable output.
+If the last withdrawals leave a rounding remainder, the reserve locks it in
+shares so the next supplier cannot claim it.
 
 ### Collateral and liquidation
 
 After a borrow or withdrawal, debt must be at most **70%** of the remaining
 collateral value. If debt rises above **80%**, another user can repay part
-of the debt in exchange for collateral shares with a 5% bonus.
+or all of the debt in exchange for collateral shares with a 5% bonus.
+The market values fractional shares before rounding down the monetary value.
+It rounds each loan's payoff up to whole atoms.
 
-For example, if ETH costs $1,400, paying $2,000 of debt earns a claim on
-1.5 ETH. `liquidate(owner, debt_asset, collateral_asset, max_payment, min_shares)`
-moves those shares to the liquidator's `receipts(owner, asset)` balance.
-Receipts earn interest and bear losses but cannot back loans. The liquidator
-can call `redeem(asset, shares, min_amount)` when the reserve has cash.
+For example, Alice deposits ETH and borrows USDC. Bob borrows all the ETH.
+When ETH falls to $1,400 and Alice crosses the threshold, Carol can still
+pay $2,000 of Alice's debt for shares worth 1.5 ETH. `liquidate` moves those
+shares to Carol's `receipts(owner, asset)` balance. Credits to this separate
+balance can merge without changing Carol's borrowing power.
+
+Receipts earn interest and bear losses. Carol can call
+`redeem(asset, shares, min_amount)` when the reserve has cash. A claim worth
+less than one atom cannot be redeemed on its own.
 
 If the last valuable collateral is gone, each affected reserve writes off
 its remaining loan to that borrower. Its shareholders bear the loss. If a
@@ -132,9 +140,9 @@ The contract uses different storage rules for different constraints:
   including token transfers.
 - `Balance` updates add together for total shares, debt units and receipt
   credits. Equal writes of the opening interest index and share price merge.
-- A write-off conflicts with transactions that use the affected reserve's
-  share price, including loans backed by those shares in another reserve.
-  Conflicting trades can delay loss recognition.
+- A write-off changes the share price next block. Deposits in the same block
+  share the loss, while shares withdrawn that block escape it. A loan based
+  on the opening price can become undercollateralized next block.
 
 Try moving Alice's withdrawal before Bob's first loan. Which requests fit now?
 
@@ -158,5 +166,8 @@ The test checks which transactions can commit together, not network throughput.
   work without prices. Only the tests provide a price publisher.
 - The market limits open portfolios. Fund storage for receipt balances as
   well. The tests fund the predicted contract addresses before deployment.
-- A reserve with shares but no assets rejects deposits. This teaching example
-  has no insurance fund or mechanism to recapitalize a failed reserve.
+- Share and debt balances use `i128`. At the initial scale of 10¹² units per
+  atom, each balance can represent about 1.7 × 10²⁶ atoms.
+- After a total loss, the reserve rejects deposits while shares remain. Owners
+  can burn worthless shares with `withdraw` or `redeem` and a minimum of zero.
+  Withdrawing the last shares of a debt-free portfolio releases its slot.
