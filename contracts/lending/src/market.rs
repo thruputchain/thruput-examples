@@ -1,28 +1,20 @@
-use crate::accounting::{Error, Index, ONE, SharePrice, mul_div_ceil, mul_div_floor, rate_bps};
+use crate::accounting::{Error, mul_div_floor};
 use crate::oracle::{self, OracleClient};
+use crate::reserve::{Pricing, Reserve, ReserveView, positive_delta};
 use thruput_erc20_if::{ERC20Client, ERC20Error};
-use thruput_sdk::storage::{Balance, CapacityConstraint, Map, Value, deletable::Deletable};
+use thruput_sdk::storage::{
+    Array, Balance, CapacityConstraint, Map, Node, Value, deletable::Deletable,
+};
 use thruput_sdk::*;
 
-type Token = Address<ERC20Client>;
-pub type Collateral = [Address<ERC20Client>; COLLATERAL_COUNT];
-
-const COLLATERAL_COUNT: usize = 2;
+pub const ASSETS: usize = 3;
 const BORROW_LTV: u128 = 70;
 const LIQUIDATION_LTV: u128 = 80;
-const LIQUIDATION_BONUS: u128 = 5;
-
-#[contract_type]
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pricing {
-    Trade = 0,
-    WriteOff = 1,
-}
+type Token = Address<ERC20Client>;
 
 #[contract_type]
 pub struct Config {
-    pub base: Token,
-    pub collateral: Collateral,
+    pub tokens: [Token; ASSETS],
     pub oracle: Address<OracleClient>,
     pub max_age: u64,
     pub slots: u32,
@@ -31,57 +23,18 @@ pub struct Config {
 #[contract_type]
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Position {
-    pub shares: u128,
-    pub units: u128,
-    pub pledged: [u64; COLLATERAL_COUNT],
+    pub shares: [u128; ASSETS],
+    pub units: [u128; ASSETS],
 }
 
 #[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Market {
-    pub price: SharePrice,
-    pub index: Index,
-    pub cash: u128,
-    pub debt: u128,
-    /// Total shares, including the unowned rounding reserve.
-    pub shares: u128,
-    pub reserve_shares: u128,
-    pub units: u128,
-    pub rate_bps: u128,
-    pub losses: u128,
-}
-
-impl Market {
-    pub fn assets(&self) -> u128 {
-        self.cash.checked_add(self.debt).or_throw(Error::Overflow)
-    }
-    pub fn claim(&self, shares: u128) -> u128 {
-        self.price.claim(shares)
-    }
-}
-
-#[contract_type]
-struct Opening {
-    pub block: u64,
-    pub index: Index,
-    pub price: SharePrice,
-    pub reserve_shares: u128,
-}
-
-#[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Health {
+    pub collateral: u128,
     pub debt: u128,
     pub borrow_limit: u128,
     pub liquidation_limit: u128,
-}
-
-#[contract_type]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Settlement {
-    pub paid: u128,
-    pub seized: u64,
-    pub loss: u128,
+    pub available: u128,
 }
 
 #[derive(Event, Clone, Debug, PartialEq, Eq)]
@@ -91,73 +44,81 @@ pub struct PositionChanged<'a> {
     pub position: Position,
 }
 
-#[derive(Event, Clone, Debug, PartialEq, Eq)]
+#[contract_type]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settlement {
+    pub paid: u128,
+    pub seized_shares: u128,
+    pub losses: [u128; ASSETS],
+}
+
+#[derive(Event)]
 pub struct Liquidated<'a> {
     #[topic]
     pub owner: &'a ContractAddress,
     #[topic]
     pub liquidator: &'a ContractAddress,
-    pub collateral: u32,
-    pub settlement: Settlement,
+    pub debt_asset: u32,
+    pub collateral_asset: u32,
+    pub paid: u128,
+    pub seized_shares: u128,
+}
+
+#[derive(Event)]
+pub struct Redeemed<'a> {
+    #[topic]
+    pub owner: &'a ContractAddress,
+    pub asset: u32,
+    pub shares: u128,
+    pub amount: u128,
+}
+
+#[derive(Event)]
+pub struct WrittenOff<'a> {
+    #[topic]
+    pub owner: &'a ContractAddress,
+    pub asset: u32,
+    pub units: u128,
+    pub loss: u128,
 }
 
 #[storage]
 pub struct Lending {
     config: Value<Config>,
-    opening: Value<Opening>,
+    reserves: Array<Node<Reserve>, ASSETS>,
     positions: Map<ContractAddress, Value<Position>>,
+    receipts: Map<ContractAddress, Array<Balance, ASSETS>>,
     slots: CapacityConstraint,
-    cash: CapacityConstraint,
-    shares: Balance,
-    units: Balance,
-    share_pricing: Value<(u64, Pricing)>,
-    losses: Balance,
 }
 
-fn positive_delta(n: u128) -> i128 {
-    ensure(n > 0, Error::InvalidAmount);
-    i128::try_from(n).or_throw(Error::Overflow)
+fn asset_index(asset: u32) -> usize {
+    let i = asset as usize;
+    ensure(i < ASSETS, Error::InvalidAsset);
+    i
 }
 
-fn asset(i: u32) -> usize {
-    ensure((i as usize) < COLLATERAL_COUNT, Error::InvalidCollateral);
-    i as usize
+fn pull(token: &Token, amount: u128) {
+    token.client().transfer_from(
+        &get_caller(),
+        &get_current_address(),
+        positive_delta(amount),
+    );
 }
 
-fn pull(token: &Token, n: u128) {
+fn push(token: &Token, amount: u128) {
     token
         .client()
-        .transfer_from(&get_caller(), &get_current_address(), positive_delta(n));
+        .transfer(&get_caller(), positive_delta(amount));
 }
 
-fn push(token: &Token, n: u128) {
-    token.client().transfer(&get_caller(), positive_delta(n));
+fn add_value(total: u128, amount: u128, price: u128) -> u128 {
+    amount
+        .checked_mul(price)
+        .and_then(|value| total.checked_add(value))
+        .or_throw(Error::Overflow)
 }
 
 impl Lending {
-    // Equal writes merge. The checkpoint contains no transaction-specific delta.
-    fn checkpoint(&mut self) -> Market {
-        let market = self.market();
-        self.opening.set(&Opening {
-            block: get_block_height().as_blocks() as u64,
-            index: market.index,
-            price: market.price,
-            reserve_shares: market.reserve_shares,
-        });
-        market
-    }
-
-    // Equal writes merge across transactions: many trades or many write-offs, never both.
-    fn price_shares(&mut self, mode: Pricing) {
-        let height = get_block_height().as_blocks() as u64;
-        if let Some((block, previous)) = self.share_pricing.try_get().none_if_missing()
-            && block == height
-        {
-            ensure(previous == mode, Error::Repricing);
-        }
-        self.share_pricing.set(&(height, mode));
-    }
-
     fn save(&mut self, owner: &ContractAddress, position: Position) {
         let mut slot = self.positions.at_mut(owner);
         let new = slot.try_get().none_if_missing().is_none();
@@ -170,79 +131,102 @@ impl Lending {
             if new {
                 self.slots.consume_capacity(1);
             }
-            // Even identical borrows must conflict. A shared write here would
-            // record one debt while paying out twice.
+            // Two loans in different assets still spend the same borrowing power.
             slot.set_exclusive(&position);
         }
         log_event(&PositionChanged { owner, position });
     }
 
-    fn prices(cfg: &Config, position: &Position) -> (u128, [u128; COLLATERAL_COUNT]) {
-        let base = oracle::read(&cfg.oracle, &cfg.base, cfg.max_age);
-        let mut quotes = [0; COLLATERAL_COUNT];
-        for (i, quote) in quotes.iter_mut().enumerate() {
-            if position.pledged[i] > 0 {
-                *quote = oracle::read(&cfg.oracle, &cfg.collateral[i], cfg.max_age);
+    fn value(&self, cfg: &Config, position: &Position) -> (Health, [u128; ASSETS]) {
+        let mut collateral = 0;
+        let mut debt = 0;
+        let mut prices = [0; ASSETS];
+        for (i, price) in prices.iter_mut().enumerate() {
+            if position.shares[i] == 0 && position.units[i] == 0 {
+                continue;
+            }
+            *price = oracle::read(&cfg.oracle, &cfg.tokens[i], cfg.max_age);
+            let reserve = self.reserves.at(i as u32).view();
+            if position.shares[i] > 0 {
+                collateral = add_value(collateral, reserve.price.claim(position.shares[i]), *price);
+            } else {
+                debt = add_value(debt, reserve.index.debt(position.units[i]), *price);
             }
         }
-        (base, quotes)
+        let borrow_limit = mul_div_floor(collateral, BORROW_LTV, 100);
+        let health = Health {
+            collateral,
+            debt,
+            borrow_limit,
+            liquidation_limit: mul_div_floor(collateral, LIQUIDATION_LTV, 100),
+            available: borrow_limit.saturating_sub(debt),
+        };
+        (health, prices)
     }
 
-    // Return the maximum whole base atoms, applying the haircut before division.
-    fn limit(
-        position: &Position,
-        base: u128,
-        quotes: [u128; COLLATERAL_COUNT],
-        percent: u128,
-    ) -> u128 {
-        let [a, b] = position.pledged.map(u128::from);
-        let value = (a * quotes[0])
-            .checked_add(b * quotes[1])
-            .or_throw(Error::Overflow);
-        mul_div_floor(value, percent, 100 * base)
-    }
-
-    fn check(cfg: &Config, position: &Position, index: Index) {
-        if position.units > 0 {
-            let (base, quotes) = Self::prices(cfg, position);
-            ensure(
-                index.debt(position.units) <= Self::limit(position, base, quotes, BORROW_LTV),
-                Error::InsufficientCollateral,
-            );
+    // A write-off in one reserve changes borrowing power in the others.
+    fn mark_collateral(&mut self, position: &Position) {
+        for (i, &shares) in position.shares.iter().enumerate() {
+            if shares > 0 {
+                self.reserves.at_mut(i as u32).mark(Pricing::Use);
+            }
         }
     }
 
-    fn receive(&mut self, cfg: &Config, n: u128) {
-        self.cash.consume_capacity(-positive_delta(n));
-        pull(&cfg.base, n);
+    fn check(&mut self, cfg: &Config, position: &Position) {
+        if position.units != [0; ASSETS] {
+            let (health, _) = self.value(cfg, position);
+            ensure(
+                health.debt <= health.borrow_limit,
+                Error::InsufficientCollateral,
+            );
+            self.mark_collateral(position);
+        }
     }
 
-    fn pay(&mut self, cfg: &Config, market: &Market, n: u128) {
-        ensure(n <= market.cash, Error::InsufficientCash);
-        self.cash.consume_capacity(positive_delta(n));
-        push(&cfg.base, n);
+    fn settle_losses(
+        &mut self,
+        owner: &ContractAddress,
+        position: &mut Position,
+    ) -> [u128; ASSETS] {
+        let mut losses = [0; ASSETS];
+        for (i, units) in position.units.iter_mut().enumerate() {
+            if *units > 0 {
+                let asset = i as u32;
+                let loss = self.reserves.at_mut(asset).write_off(*units);
+                log_event(&WrittenOff {
+                    owner,
+                    asset,
+                    units: *units,
+                    loss,
+                });
+                losses[i] = loss;
+                *units = 0;
+            }
+        }
+        losses
     }
 }
 
-#[contract(throws(Error, ERC20Error), emits(PositionChanged, Liquidated))]
+#[contract(
+    throws(Error, ERC20Error),
+    emits(PositionChanged, Liquidated, Redeemed, WrittenOff)
+)]
 impl Lending {
-    /// Deploy and initialize atomically. The three tokens have equal precision.
+    /// Deploy and initialize together with three distinct, equal-precision tokens.
     pub fn initialize(&mut self, cfg: Config) {
         ensure(
             self.config.try_get().none_if_missing().is_none(),
             Error::AlreadyInitialized,
         );
-        let [a, b] = cfg.collateral;
+        for (i, token) in cfg.tokens.iter().enumerate() {
+            ensure(
+                *token != Token::default() && !cfg.tokens[..i].contains(token),
+                Error::InvalidConfiguration,
+            );
+        }
         ensure(
-            cfg.base != Token::default()
-                && a != Token::default()
-                && b != Token::default()
-                && a != b
-                && a != cfg.base
-                && b != cfg.base
-                && cfg.oracle != Address::default()
-                && cfg.max_age > 0
-                && cfg.slots > 0,
+            cfg.oracle != Address::default() && cfg.max_age > 0 && cfg.slots > 0,
             Error::InvalidConfiguration,
         );
         self.config.set_exclusive(&cfg);
@@ -261,214 +245,175 @@ impl Lending {
             .unwrap_or_default()
     }
 
-    pub fn market(&self) -> Market {
-        let cash = self.cash.get_remaining_capacity() as u128;
-        let supplied = self.shares.get() as u128;
-        let units = self.units.get() as u128;
-        let block = get_block_height().as_blocks() as u64;
-        let now = oracle::now();
-        let previous = self.opening.try_get().none_if_missing();
-        let index = match &previous {
-            Some(opening) => opening.index.accrue(now, cash, units),
-            None => Index {
-                value: ONE,
-                seconds: now,
-            },
-        };
-        let debt = index.book(units);
-        // An earlier call in this transaction can change balances, never the quote.
-        let (price, reserve_shares) = match previous {
-            Some(opening) if opening.block == block => (opening.price, opening.reserve_shares),
-            _ => {
-                let assets = cash.checked_add(debt).or_throw(Error::Overflow);
-                let locked = if supplied == 0 {
-                    assets.checked_mul(ONE).or_throw(Error::Overflow)
-                } else {
-                    previous
-                        .or_throw(Error::InvalidConfiguration)
-                        .reserve_shares
-                };
-                (
-                    SharePrice::new(
-                        assets,
-                        supplied.checked_add(locked).or_throw(Error::Overflow),
-                    ),
-                    locked,
-                )
-            }
-        };
-        let shares = supplied
-            .checked_add(reserve_shares)
-            .or_throw(Error::Overflow);
-        Market {
-            price,
-            reserve_shares,
-            index,
-            cash,
-            shares,
-            units,
-            debt,
-            rate_bps: rate_bps(cash, debt),
-            losses: self.losses.get() as u128,
-        }
+    pub fn reserve(&self, asset: u32) -> ReserveView {
+        asset_index(asset);
+        self.reserves.at(asset).view()
     }
 
-    /// Deposit base atoms, minting a proportional claim on cash and loans.
-    pub fn supply(&mut self, n: u128, min_shares: u128) -> u128 {
+    /// All values use USD millionths times the common token atom scale.
+    pub fn health(&self, owner: &ContractAddress) -> Health {
+        self.value(&self.config.get(), &self.position(owner)).0
+    }
+
+    /// Supplied shares earn interest and immediately count as collateral.
+    pub fn supply(&mut self, asset: u32, amount: u128, min_shares: u128) -> u128 {
+        let i = asset_index(asset);
         let cfg = self.config.get();
-        self.price_shares(Pricing::Trade);
-        let market = self.checkpoint();
         let owner = get_caller();
         let mut position = self.position(&owner);
-        let shares = market.price.mint(n);
-        ensure(shares >= min_shares, Error::Slippage);
-        self.shares.increase(positive_delta(shares));
-        position.shares = position
-            .shares
+        ensure(position.units[i] == 0, Error::OppositePosition);
+        let shares = self.reserves.at_mut(asset).supply(amount, min_shares);
+        position.shares[i] = position.shares[i]
             .checked_add(shares)
             .or_throw(Error::Overflow);
         self.save(&owner, position);
-        self.receive(&cfg, n);
+        pull(&cfg.tokens[i], amount);
         shares
     }
 
-    /// Redeem shares for base atoms. Deposits are never pledged.
-    pub fn withdraw(&mut self, shares: u128, min_amount: u128) -> u128 {
+    pub fn withdraw(&mut self, asset: u32, shares: u128, min_amount: u128) -> u128 {
+        let i = asset_index(asset);
         let cfg = self.config.get();
-        self.price_shares(Pricing::Trade);
-        let market = self.checkpoint();
         let owner = get_caller();
         let mut position = self.position(&owner);
-        position.shares = position
-            .shares
+        position.shares[i] = position.shares[i]
             .checked_sub(shares)
             .or_throw(Error::InvalidAmount);
-        let n = market.claim(shares);
-        ensure(n >= min_amount, Error::Slippage);
-        self.shares.decrease(positive_delta(shares));
+        let amount = self.reserves.at_mut(asset).redeem(shares, min_amount);
+        self.check(&cfg, &position);
         self.save(&owner, position);
-        self.pay(&cfg, &market, n);
-        n
+        push(&cfg.tokens[i], amount);
+        amount
     }
 
-    /// Escrow collateral 0 or 1. Neither earns base interest.
-    pub fn pledge(&mut self, i: u32, n: u64) {
+    pub fn borrow(&mut self, asset: u32, amount: u128) {
+        let i = asset_index(asset);
         let cfg = self.config.get();
-        let i = asset(i);
         let owner = get_caller();
         let mut position = self.position(&owner);
-        position.pledged[i] = position.pledged[i].checked_add(n).or_throw(Error::Overflow);
+        ensure(position.shares[i] == 0, Error::OppositePosition);
+        let units = self.reserves.at_mut(asset).borrow(amount);
+        position.units[i] = position.units[i]
+            .checked_add(units)
+            .or_throw(Error::Overflow);
+        self.check(&cfg, &position);
         self.save(&owner, position);
-        pull(&cfg.collateral[i], n.into());
+        push(&cfg.tokens[i], amount);
     }
 
-    /// Return collateral while maintaining the opening LTV.
-    pub fn release(&mut self, i: u32, n: u64) {
+    pub fn repay(&mut self, asset: u32, max_amount: u128) -> u128 {
+        let i = asset_index(asset);
         let cfg = self.config.get();
-        let i = asset(i);
         let owner = get_caller();
         let mut position = self.position(&owner);
-        position.pledged[i] = position.pledged[i]
-            .checked_sub(n)
-            .or_throw(Error::InvalidAmount);
-        Self::check(&cfg, &position, self.market().index);
+        let paid = self
+            .reserves
+            .at_mut(asset)
+            .repay(&mut position.units[i], max_amount);
         self.save(&owner, position);
-        push(&cfg.collateral[i], n.into());
-    }
-
-    /// Draw base atoms. Check the rounded payoff against the opening LTV.
-    pub fn borrow(&mut self, n: u128) {
-        let cfg = self.config.get();
-        let market = self.checkpoint();
-        let owner = get_caller();
-        let mut position = self.position(&owner);
-        let units = market.index.borrow(n);
-        position.units = position.units.checked_add(units).or_throw(Error::Overflow);
-        Self::check(&cfg, &position, market.index);
-        self.units.increase(positive_delta(units));
-        self.save(&owner, position);
-        self.pay(&cfg, &market, n);
-    }
-
-    /// Pull at most the payoff. Repayment remains available during an oracle outage.
-    pub fn repay(&mut self, maximum: u128) -> u128 {
-        let cfg = self.config.get();
-        let market = self.checkpoint();
-        let owner = get_caller();
-        let mut position = self.position(&owner);
-        let (paid, burned) = market.index.repay(position.units, maximum);
-        self.units.decrease(positive_delta(burned));
-        position.units -= burned;
-        self.save(&owner, position);
-        self.receive(&cfg, paid);
+        pull(&cfg.tokens[i], paid);
         paid
     }
 
-    /// Limits and current payoff in base atoms. Equality is healthy.
-    pub fn health(&self, owner: &ContractAddress) -> Health {
-        let position = self.position(owner);
-        let (base, quotes) = Self::prices(&self.config.get(), &position);
-        Health {
-            debt: self.market().index.debt(position.units),
-            borrow_limit: Self::limit(&position, base, quotes, BORROW_LTV),
-            liquidation_limit: Self::limit(&position, base, quotes, LIQUIDATION_LTV),
-        }
+    pub fn receipts(&self, owner: &ContractAddress, asset: u32) -> u128 {
+        asset_index(asset);
+        self.receipts.at(owner).at(asset).get() as u128
     }
 
-    /// Pay at most maximum base atoms and take collateral i with a 5% bonus.
+    /// Move existing shares. The collateral reserve need not have any cash.
     pub fn liquidate(
         &mut self,
         owner: &ContractAddress,
-        i: u32,
-        maximum: u128,
-        min_seized: u64,
+        debt_asset: u32,
+        collateral_asset: u32,
+        max_payment: u128,
+        min_shares: u128,
     ) -> Settlement {
+        let debt = asset_index(debt_asset);
+        let collateral = asset_index(collateral_asset);
+        let liquidator = get_caller();
         let cfg = self.config.get();
-        let i = asset(i);
-        let market = self.checkpoint();
         let mut position = self.position(owner);
-        ensure(position.pledged[i] > 0, Error::InvalidAmount);
-        let (base, quotes) = Self::prices(&cfg, &position);
+        let available = position.shares[collateral];
         ensure(
-            market.index.debt(position.units)
-                > Self::limit(&position, base, quotes, LIQUIDATION_LTV),
+            *owner != liquidator && position.units[debt] > 0 && available > 0,
             Error::NotLiquidatable,
         );
-
-        // Round the cost of taking the entire lot up, and partial seizures down.
-        let available = u128::from(position.pledged[i]);
-        let payment_price = base * (100 + LIQUIDATION_BONUS);
-        let collateral_price = quotes[i] * 100;
-        let cost = mul_div_ceil(available, collateral_price, payment_price);
-        let (paid, burned) = market.index.repay(position.units, maximum.min(cost));
-        let seized = mul_div_floor(paid, payment_price, collateral_price).min(available) as u64;
-        ensure(seized > 0, Error::InvalidAmount);
-        ensure(seized >= min_seized, Error::Slippage);
-        position.pledged[i] -= seized;
-        position.units -= burned;
-        self.units.decrease(positive_delta(burned));
-
-        // Exhausting the final collateral removes the uncollectible receivable.
-        // The next block's share price already reflects this loss.
-        let mut loss = 0;
-        if position.pledged == [0; COLLATERAL_COUNT] && position.units > 0 {
-            self.price_shares(Pricing::WriteOff);
-            loss = market.index.book(position.units);
-            self.losses
-                .increase(i128::try_from(loss).or_throw(Error::Overflow));
-            self.units.decrease(positive_delta(position.units));
-            position.units = 0;
-        }
+        let (health, prices) = self.value(&cfg, &position);
+        ensure(
+            health.debt > health.liquidation_limit,
+            Error::NotLiquidatable,
+        );
+        self.mark_collateral(&position);
+        let price = self.reserve(collateral_asset).price;
+        let exchange = price.liquidation(prices[collateral], prices[debt]);
+        let maximum = max_payment.min(exchange.cost(available));
+        let paid = self
+            .reserves
+            .at_mut(debt_asset)
+            .repay(&mut position.units[debt], maximum);
+        let seized_shares = exchange.seize(paid, available);
+        ensure(seized_shares >= min_shares, Error::Slippage);
+        position.shares[collateral] -= seized_shares;
+        // Credits to one liquidator merge without writing their portfolio.
+        self.receipts
+            .at_mut(&liquidator)
+            .at_mut(collateral_asset)
+            .lazy_increase(positive_delta(seized_shares));
+        let losses = if position.shares == [0; ASSETS] {
+            self.settle_losses(owner, &mut position)
+        } else {
+            [0; ASSETS]
+        };
         self.save(owner, position);
-        self.receive(&cfg, paid);
-        push(&cfg.collateral[i], seized.into());
-        let settlement = Settlement { paid, seized, loss };
+        pull(&cfg.tokens[debt], paid);
         log_event(&Liquidated {
             owner,
-            liquidator: &get_caller(),
-            collateral: i as u32,
-            settlement,
+            liquidator: &liquidator,
+            debt_asset,
+            collateral_asset,
+            paid,
+            seized_shares,
         });
-        settlement
+        Settlement {
+            paid,
+            seized_shares,
+            losses,
+        }
+    }
+
+    /// Redeem liquidation receipts without treating them as collateral.
+    pub fn redeem(&mut self, asset: u32, shares: u128, min_amount: u128) -> u128 {
+        let i = asset_index(asset);
+        let owner = get_caller();
+        self.receipts
+            .at_mut(&owner)
+            .at_mut(asset)
+            .try_decrease(positive_delta(shares))
+            .or_throw(Error::InsufficientReceipts);
+        let amount = self.reserves.at_mut(asset).redeem(shares, min_amount);
+        push(&self.config.get().tokens[i], amount);
+        log_event(&Redeemed {
+            owner: &owner,
+            asset,
+            shares,
+            amount,
+        });
+        amount
+    }
+
+    /// A total loss in another reserve can leave no valuable collateral to seize.
+    pub fn write_off(&mut self, owner: &ContractAddress) -> [u128; ASSETS] {
+        let mut position = self.position(owner);
+        ensure(position.units != [0; ASSETS], Error::NotLiquidatable);
+        for (i, shares) in position.shares.iter_mut().enumerate() {
+            if *shares > 0 {
+                self.reserves.at_mut(i as u32).discard_worthless(*shares);
+                *shares = 0;
+            }
+        }
+        let losses = self.settle_losses(owner, &mut position);
+        self.save(owner, position);
+        losses
     }
 }

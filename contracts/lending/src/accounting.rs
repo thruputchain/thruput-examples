@@ -6,6 +6,7 @@ pub const ONE: u128 = 1_000_000_000_000;
 const SCALE: u128 = ONE * ONE;
 const BASE_RATE_BPS: u128 = 200;
 const UTILIZATION_SLOPE_BPS: u128 = 1800;
+const LIQUIDATION_BONUS: u128 = 5;
 
 #[contract_exception]
 pub enum Error {
@@ -19,7 +20,10 @@ pub enum Error {
     Slippage = 8,
     InsufficientCash = 9,
     Repricing = 10,
-    InvalidCollateral = 11,
+    InvalidAsset = 11,
+    OppositePosition = 12,
+    NoAssets = 13,
+    InsufficientReceipts = 14,
 }
 
 pub fn mul_div_floor(a: u128, b: u128, denominator: u128) -> u128 {
@@ -125,5 +129,39 @@ impl SharePrice {
 
     pub fn claim(self, shares: u128) -> u128 {
         mul_div_floor(shares, self.assets, self.shares)
+    }
+
+    pub(crate) fn liquidation(self, collateral_price: u128, debt_price: u128) -> Exchange {
+        ensure(self.assets > 0, Error::NoAssets);
+        // Each price is a u64 oracle quote. Both products fit in 256 bits.
+        Exchange {
+            collateral: U256::from(self.assets) * U256::from(collateral_price * 100),
+            payment: U256::from(self.shares) * U256::from(debt_price * (100 + LIQUIDATION_BONUS)),
+        }
+    }
+}
+
+/// Debt atoms per collateral share, including the liquidator's bonus.
+pub(crate) struct Exchange {
+    collateral: U256,
+    payment: U256,
+}
+
+impl Exchange {
+    pub fn cost(&self, shares: u128) -> u128 {
+        U256::checked_mul_div_rounding(
+            U256::from(shares),
+            self.collateral,
+            self.payment,
+            Rounding::Ceil,
+        )
+        .and_then(|n| u128::try_from(n).ok())
+        .or_throw(Error::Overflow)
+    }
+
+    pub fn seize(&self, paid: u128, available: u128) -> u128 {
+        let shares = U256::checked_mul_div(U256::from(paid), self.payment, self.collateral)
+            .or_throw(Error::Overflow);
+        u128::try_from(shares.min(U256::from(available))).or_throw(Error::Overflow)
     }
 }

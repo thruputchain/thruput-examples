@@ -1,6 +1,6 @@
 use lending::oracle::{OracleClient, Quote, now};
 pub use lending::{
-    Config, Error, LendingClient, Position, Settlement,
+    ASSETS, Config, Error, LendingClient, Position, Settlement,
     accounting::{ONE, YEAR},
 };
 use std::time::Instant;
@@ -9,6 +9,10 @@ use thruput_sdk::storage::{Map, Value};
 pub use thruput_sdk::*;
 
 pub const START: u64 = 4_000_000_000;
+pub const USDC: u32 = 0;
+pub const ETH: u32 = 1;
+pub const BTC: u32 = 2;
+pub const USD: u128 = 1_000_000;
 pub const ADMIN: ContractAddress = ContractAddress::new([1; 32]);
 pub const ALICE: ContractAddress = ContractAddress::new([2; 32]);
 pub const BOB: ContractAddress = ContractAddress::new([3; 32]);
@@ -44,7 +48,7 @@ impl Prices {
 #[derive(Clone, Copy)]
 pub struct Setup {
     pub pool: Address<LendingClient>,
-    pub tokens: [Address<ERC20Client>; 3],
+    pub tokens: [Address<ERC20Client>; ASSETS],
     pub feed: Address<(OracleClient, PricesClient)>,
 }
 
@@ -113,8 +117,7 @@ impl Test {
                     s.price(i, v * 1_000_000, now());
                 }
                 pool.client().initialize(Config {
-                    base: tokens[0],
-                    collateral: [tokens[1], tokens[2]],
+                    tokens,
                     oracle: feed.narrow::<OracleClient, _>(),
                     max_age: 100,
                     slots,
@@ -173,32 +176,33 @@ pub fn lifecycle() {
     let t = Test::new(10);
     t.fund(&[ALICE, BOB]);
     t.tx(ALICE, |_, c| {
-        assert_eq!(c.supply(200_000, 0), 200_000 * ONE)
+        assert_eq!(c.supply(USDC, 200_000, 0), 200_000 * ONE)
     })
     .assert_success();
     t.tx(BOB, |_, c| {
-        c.pledge(0, 10_000);
-        c.pledge(1, 5_000);
+        c.supply(ETH, 10_000, 0);
+        c.supply(BTC, 5_000, 0);
+        assert_eq!(c.health(&BOB).available, 140_000 * USD);
     })
     .assert_success();
     t.block(START);
-    t.tx(BOB, |_, c| c.borrow(100_000)).assert_success();
+    t.tx(BOB, |_, c| c.borrow(USDC, 100_000)).assert_success();
     t.block(START + YEAR as u64);
     t.tx(BOB, |_, c| {
-        let m = c.market();
-        assert_eq!((m.debt, m.cash, m.assets()), (111_000, 100_000, 211_000));
-        assert_eq!(c.repay(50_000), 50_000);
-        assert_eq!(c.repay(u128::MAX), 61_001);
-        c.release(0, 10_000);
-        c.release(1, 5_000);
+        let reserve = c.reserve(USDC);
+        assert_eq!((reserve.debt, reserve.cash), (111_000, 100_000));
+        assert_eq!(c.repay(USDC, 50_000), 50_000);
+        assert_eq!(c.repay(USDC, u128::MAX), 61_001);
+        assert_eq!(c.withdraw(ETH, 10_000 * ONE, 0), 10_000);
+        assert_eq!(c.withdraw(BTC, 5_000 * ONE, 0), 5_000);
     })
     .assert_success();
     t.block(START + YEAR as u64);
     t.tx(ALICE, |s, c| {
         assert_eq!(c.position(&BOB), Position::default());
-        assert_eq!(c.withdraw(200_000 * ONE, 0), 211_001);
+        assert_eq!(c.withdraw(USDC, 200_000 * ONE, 0), 211_001);
         assert_eq!(s.tokens[0].client().get_balance_of(&ALICE), 1_011_001);
-        assert_eq!(c.market().assets(), 0);
+        assert_eq!(c.reserve(USDC).cash, 0);
     })
     .assert_success();
 }
@@ -207,12 +211,15 @@ pub fn loan() -> Test {
     let t = Test::new(10);
     t.fund(&[ALICE, BOB, CAROL]);
     t.tx(ALICE, |_, c| {
-        c.supply(10_000, 0);
+        c.supply(USDC, 10_000, 0);
     })
     .assert_success();
-    t.tx(BOB, |_, c| c.pledge(0, 1000)).assert_success();
     t.block(START);
-    t.tx(BOB, |_, c| c.borrow(6300)).assert_success();
+    t.tx(BOB, |_, c| {
+        c.supply(ETH, 1000, 0);
+        c.borrow(USDC, 6300);
+    })
+    .assert_success();
     t.block(START);
     t
 }
@@ -229,7 +236,7 @@ fn redeposit_after_interest_and_loss(remainder: u128, first: ContractAddress) {
     let t = loan();
     let later = START + YEAR as u64;
     t.block(later);
-    t.tx(BOB, |_, c| assert_eq!(c.repay(u128::MAX), 7141))
+    t.tx(BOB, |_, c| assert_eq!(c.repay(USDC, u128::MAX), 7141))
         .assert_success();
     t.block(later);
     check_redeposit(&t, later, 10_841, remainder, first);
@@ -239,7 +246,10 @@ fn redeposit_after_interest_and_loss(remainder: u128, first: ContractAddress) {
         .assert_success();
     t.block(START);
     t.tx(CAROL, |_, c| {
-        assert_eq!(c.liquidate(&BOB, 0, u128::MAX, 1000).loss, 2300);
+        assert_eq!(
+            c.liquidate(&BOB, USDC, ETH, u128::MAX, 1000 * ONE).losses[0],
+            2300
+        );
     })
     .assert_success();
     t.block(START);
@@ -252,16 +262,18 @@ fn check_redeposit(t: &Test, time: u64, assets: u128, remainder: u128, first: Co
     for owner in [first, second] {
         t.tx(owner, |_, c| {
             if owner == ALICE {
-                assert_eq!(c.withdraw(shares - remainder, 0), assets - remainder);
+                assert_eq!(c.withdraw(USDC, shares - remainder, 0), assets - remainder);
             }
-            assert_eq!(c.supply(assets, 0), shares);
+            assert_eq!(c.supply(USDC, assets, 0), shares);
         })
         .assert_success();
     }
     t.block(time);
     for owner in [ALICE, CAROL] {
-        t.tx(owner, |_, c| assert_eq!(c.withdraw(shares, assets), assets))
-            .assert_success();
+        t.tx(owner, |_, c| {
+            assert_eq!(c.withdraw(USDC, shares, assets), assets)
+        })
+        .assert_success();
     }
 }
 
@@ -271,26 +283,30 @@ pub fn crash() {
         .assert_success();
     // A separate transaction still sees the old price.
     t.tx(CAROL, |_, c| {
-        assert_eq!(c.health(&BOB).liquidation_limit, 8000);
+        assert_eq!(c.health(&BOB).liquidation_limit, 8000 * USD);
         assert_eq!(
-            c.try_liquidate(&BOB, 0, 3000, 0).unwrap_err().try_as(),
+            c.try_liquidate(&BOB, USDC, ETH, 3000, 0)
+                .unwrap_err()
+                .try_as(),
             Some(Error::NotLiquidatable)
         );
     })
     .assert_success();
     t.block(START);
     let fill = t.tx(CAROL, |_, c| {
-        assert_eq!(c.health(&BOB).liquidation_limit, 6000);
+        assert_eq!(c.health(&BOB).liquidation_limit, 6000 * USD);
         assert_eq!(
-            c.try_liquidate(&BOB, 0, 3000, 421).unwrap_err().try_as(),
+            c.try_liquidate(&BOB, USDC, ETH, 3000, 420 * ONE + 1)
+                .unwrap_err()
+                .try_as(),
             Some(Error::Slippage)
         );
         assert_eq!(
-            c.liquidate(&BOB, 0, 3000, 420),
+            c.liquidate(&BOB, USDC, ETH, 3000, 420 * ONE),
             Settlement {
                 paid: 3000,
-                seized: 420,
-                loss: 0
+                seized_shares: 420 * ONE,
+                losses: [0; ASSETS]
             }
         );
     });
@@ -306,22 +322,24 @@ pub fn crash() {
         1
     );
     t.tx(ALICE, |_, c| {
-        c.liquidate(&BOB, 0, 3000, 0);
+        c.liquidate(&BOB, USDC, ETH, 3000, 0);
     })
     .assert_commit_failed_nondeterministically();
     t.tx(BOB, |_, c| {
-        c.repay(6300);
+        c.repay(USDC, 6300);
     })
     .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(ADMIN, |s, c| {
-        assert_eq!(c.market().debt, 3300);
-        assert_eq!(c.market().cash, 6700);
-        assert_eq!(c.position(&BOB).pledged, [580, 0]);
-        assert_eq!(s.tokens[1].client().get_balance_of(&CAROL), 1_000_420);
-        assert_eq!(s.tokens[1].client().get_balance_of(&s.pool), 580);
+        assert_eq!(c.reserve(USDC).debt, 3300);
+        assert_eq!(c.reserve(USDC).cash, 6700);
+        assert_eq!(c.position(&BOB).shares[1], 580 * ONE);
+        assert_eq!(c.receipts(&CAROL, ETH), 420 * ONE);
+        assert_eq!(c.receipts(&ALICE, ETH), 0);
+        assert_eq!(s.tokens[1].client().get_balance_of(&CAROL), 1_000_000);
+        assert_eq!(s.tokens[1].client().get_balance_of(&s.pool), 1000);
         assert_eq!(s.tokens[0].client().get_balance_of(&CAROL), 997_000);
-        assert_eq!(c.health(&BOB).liquidation_limit, 3480);
+        assert_eq!(c.health(&BOB).liquidation_limit, 3480 * USD);
     })
     .assert_success();
 }
@@ -344,15 +362,21 @@ fn liquidations(n: u8, writes: Writes) {
     t.fund(&[ALICE, CAROL]);
     let total = u128::from(n) * 6300;
     t.tx(ALICE, |_, c| {
-        c.supply(total, 0);
+        c.supply(USDC, total, 0);
+        c.supply(BTC, u128::from(n) * 1000, 0);
     })
     .assert_success();
     for &who in &owners {
-        t.tx(who, |_, c| c.pledge(0, 1000)).assert_success();
+        t.tx(who, |_, c| {
+            c.supply(ETH, 1000, 0);
+        })
+        .assert_success();
     }
     t.block(START);
+    t.tx(ALICE, |_, c| c.borrow(ETH, u128::from(n) * 1000))
+        .assert_success();
     for &who in &owners {
-        t.tx(who, |_, c| c.borrow(6300)).assert_success();
+        t.tx(who, |_, c| c.borrow(USDC, 6300)).assert_success();
     }
     t.block(START);
     t.tx(ADMIN, |s, _| s.price(1, 7_500_000, START))
@@ -367,8 +391,8 @@ fn liquidations(n: u8, writes: Writes) {
         let r = t.env.transact(|tx| {
             tx.call(&CAROL).run(|| {
                 let before = stats::gas_remaining();
-                let fill = s.pool.client().liquidate(who, 0, 3000, 420);
-                assert_eq!(fill.seized, 420);
+                let fill = s.pool.client().liquidate(who, USDC, ETH, 3000, 420 * ONE);
+                assert_eq!(fill.seized_shares, 420 * ONE);
                 let used = before - stats::gas_remaining();
                 if writes == Writes::ExtraExclusive {
                     PricesClient::at(&s.feed).record_payment_exclusive(fill.paid);
@@ -398,14 +422,14 @@ fn liquidations(n: u8, writes: Writes) {
     assert_eq!(committed, expected);
     t.block(START);
     t.tx(ADMIN, |s, c| {
-        let m = c.market();
+        let m = c.reserve(USDC);
         assert_eq!(m.cash, 3000 * committed);
-        assert_eq!(m.assets(), total);
+        assert_eq!(m.cash + m.debt, total);
         assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), m.cash as i128);
-        assert_eq!(
-            s.tokens[1].client().get_balance_of(&CAROL),
-            1_000_000 + 420 * committed as i128
-        );
+        assert_eq!(s.tokens[1].client().get_balance_of(&s.pool), 0);
+        assert_eq!(c.reserve(ETH).cash, 0);
+        assert_eq!(c.receipts(&CAROL, ETH), 420 * ONE * committed);
+        assert_eq!(c.position(&CAROL), Position::default());
     })
     .assert_success();
 }

@@ -20,28 +20,31 @@ fn liquidity_and_position_conflicts_roll_back_transfers() {
     let t = Test::new(3);
     t.fund(&[ALICE, BOB, CAROL]);
     t.tx(ALICE, |s, c| {
-        c.supply(100, 0);
+        c.supply(USDC, 100, 0);
         // The token balance covers 40 + 61. Only market capacity rules it out.
         s.tokens[0].client().transfer(&s.pool, 1);
     })
     .assert_success();
     for who in [BOB, CAROL] {
-        t.tx(who, |_, c| c.pledge(0, 20)).assert_success();
+        t.tx(who, |_, c| {
+            c.supply(ETH, 20, 0);
+        })
+        .assert_success();
     }
     t.block(START + 1);
-    t.tx(BOB, |_, c| c.borrow(40)).assert_success();
-    t.tx(BOB, |_, c| c.borrow(40))
+    t.tx(BOB, |_, c| c.borrow(USDC, 40)).assert_success();
+    t.tx(BOB, |_, c| c.borrow(USDC, 40))
         .assert_commit_failed_nondeterministically();
     t.tx(ALICE, |_, c| {
-        c.withdraw(61 * ONE, 0);
+        c.withdraw(USDC, 61 * ONE, 0);
     })
     .assert_commit_failed_nondeterministically();
-    t.tx(CAROL, |_, c| c.borrow(60)).assert_success();
+    t.tx(CAROL, |_, c| c.borrow(USDC, 60)).assert_success();
     t.block(START + 1);
     t.tx(ADMIN, |s, c| {
-        assert_eq!(c.market().cash, 0);
-        assert_eq!(c.market().debt, 100);
-        assert_eq!(c.position(&ALICE).shares, 100 * ONE);
+        assert_eq!(c.reserve(USDC).cash, 0);
+        assert_eq!(c.reserve(USDC).debt, 100);
+        assert_eq!(c.position(&ALICE).shares[0], 100 * ONE);
         assert_eq!(s.tokens[0].client().get_balance_of(&BOB), 1_000_040);
         assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), 1);
     })
@@ -52,15 +55,23 @@ fn liquidity_and_position_conflicts_roll_back_transfers() {
 fn closing_releases_a_slot_in_the_next_block() {
     let t = Test::new(1);
     t.fund(&[ALICE, BOB]);
-    t.tx(ALICE, |_, c| c.pledge(0, 1)).assert_success();
+    t.tx(ALICE, |_, c| {
+        c.supply(ETH, 1, 0);
+    })
+    .assert_success();
     t.block(START);
-    t.tx(ALICE, |_, c| c.release(0, 1)).assert_success();
-    t.tx(BOB, |_, c| c.pledge(1, 1))
-        .assert_commit_failed_nondeterministically();
+    t.tx(ALICE, |_, c| {
+        c.withdraw(ETH, ONE, 1);
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| {
+        c.supply(BTC, 1, 0);
+    })
+    .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(BOB, |s, c| {
         assert_eq!(s.tokens[2].client().get_balance_of(&BOB), 1_000_000);
-        c.pledge(1, 1);
+        c.supply(BTC, 1, 0);
     })
     .assert_success();
 }
@@ -78,25 +89,25 @@ fn exhaustion_reprices_shares_before_redemption() {
     t.block(START);
     t.tx(CAROL, |_, c| {
         assert_eq!(
-            c.liquidate(&BOB, 0, u128::MAX, 1000),
+            c.liquidate(&BOB, USDC, ETH, u128::MAX, 1000 * ONE),
             Settlement {
                 paid: 4000,
-                seized: 1000,
-                loss: 2300
+                seized_shares: 1000 * ONE,
+                losses: [2300, 0, 0]
             }
         );
     })
     .assert_success();
     t.tx(ALICE, |_, c| {
-        c.withdraw(100 * ONE, 0);
+        c.withdraw(USDC, 100 * ONE, 0);
     })
     .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(ALICE, |_, c| {
-        let m = c.market();
-        assert_eq!((m.assets(), m.losses, m.units), (7700, 2300, 0));
+        let m = c.reserve(USDC);
+        assert_eq!((m.cash, m.losses, m.units), (7700, 2300, 0));
         assert_eq!(c.position(&BOB), Position::default());
-        assert_eq!(c.withdraw(m.shares, 0), 7700);
+        assert_eq!(c.withdraw(USDC, m.shares, 0), 7700);
     })
     .assert_success();
 }
@@ -105,46 +116,57 @@ fn exhaustion_reprices_shares_before_redemption() {
 fn stale_prices_block_risk_but_allow_exit() {
     let t = loan();
     t.block(START + 100);
-    t.tx(BOB, |_, c| assert_eq!(c.health(&BOB).borrow_limit, 7000))
-        .assert_success();
+    t.tx(BOB, |_, c| {
+        assert_eq!(c.health(&BOB).borrow_limit, 7000 * USD)
+    })
+    .assert_success();
     t.block(START + 101);
     t.tx(BOB, |_, c| {
         assert_eq!(
-            c.try_borrow(1).unwrap_err().try_as(),
+            c.try_borrow(USDC, 1).unwrap_err().try_as(),
             Some(Error::InvalidPrice)
         );
         assert_eq!(
-            c.try_release(0, 1).unwrap_err().try_as(),
+            c.try_withdraw(ETH, ONE, 0).unwrap_err().try_as(),
             Some(Error::InvalidPrice)
         );
         assert_eq!(
-            c.try_liquidate(&BOB, 0, 10, 0).unwrap_err().try_as(),
-            Some(Error::InvalidPrice)
+            c.try_supply(USDC, 10, 0).unwrap_err().try_as(),
+            Some(Error::OppositePosition)
         );
-        c.pledge(1, 1);
-        c.repay(u128::MAX);
-        c.release(0, 1000);
-        c.release(1, 1);
+        c.supply(BTC, 1, 0);
+        c.repay(USDC, u128::MAX);
+        c.withdraw(ETH, 1000 * ONE, 0);
+        c.withdraw(BTC, ONE, 0);
+    })
+    .assert_success();
+    t.tx(CAROL, |_, c| {
+        assert_eq!(
+            c.try_liquidate(&BOB, USDC, ETH, 10, 0)
+                .unwrap_err()
+                .try_as(),
+            Some(Error::InvalidPrice)
+        )
     })
     .assert_success();
 }
 
 #[test]
-fn base_price_and_collateral_limits_are_enforced() {
+fn debt_price_and_collateral_limits_are_enforced() {
     let t = loan();
     t.tx(BOB, |_, c| {
         assert_eq!(
-            c.try_borrow(701).unwrap_err().try_as(),
+            c.try_borrow(USDC, 701).unwrap_err().try_as(),
             Some(Error::InsufficientCollateral)
         );
         assert_eq!(
-            c.try_release(0, 101).unwrap_err().try_as(),
+            c.try_withdraw(ETH, 101 * ONE, 0).unwrap_err().try_as(),
             Some(Error::InsufficientCollateral)
         );
-        c.release(0, 100);
+        c.withdraw(ETH, 100 * ONE, 0);
     })
     .assert_success();
-    t.tx(BOB, |_, c| c.borrow(700))
+    t.tx(BOB, |_, c| c.borrow(USDC, 700))
         .assert_commit_failed_nondeterministically();
     t.tx(ADMIN, |s, _| s.price(0, 2_000_000, START))
         .assert_success();
@@ -153,7 +175,7 @@ fn base_price_and_collateral_limits_are_enforced() {
         let h = c.health(&BOB);
         assert_eq!(
             (h.debt, h.borrow_limit, h.liquidation_limit),
-            (6300, 3150, 3600)
+            (12_600 * USD, 6300 * USD, 7200 * USD)
         );
     })
     .assert_success();
@@ -166,21 +188,26 @@ fn mixed(order: impl Iterator<Item = usize> + Clone) {
     let t = Test::new(TRADERS as u32);
     let owners = users(TRADERS as u8);
     t.fund(&owners);
-    for &owner in &owners {
+    t.tx(ADMIN, |s, _| s.price(1, 1_000_000, START))
+        .assert_success();
+    let mut deposits = [10_000u128; TRADERS];
+    let mut debt = [1000u128; TRADERS];
+    // Neighbours supply opposite assets and borrow from each other.
+    let supplied = |i: usize| if i.is_multiple_of(2) { USDC } else { ETH };
+    let borrowed = |i: usize| supplied(i + 1);
+    for (i, &owner) in owners.iter().enumerate() {
         t.tx(owner, |_, c| {
-            c.supply(2000, 0);
-            c.pledge(0, 1000);
+            c.supply(supplied(i), deposits[i], 0);
         })
         .assert_success();
     }
     t.block(START);
-    for &owner in &owners {
-        t.tx(owner, |_, c| c.borrow(1000)).assert_success();
+    for (i, &owner) in owners.iter().enumerate() {
+        t.tx(owner, |_, c| c.borrow(borrowed(i), debt[i]))
+            .assert_success();
     }
     t.block(START);
     let mut seed = 12345u32;
-    let mut deposits = [2000u128; TRADERS];
-    let mut debt = [1000u128; TRADERS];
     for round in 0..16 {
         let amounts: [u128; TRADERS] = std::array::from_fn(|_| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -190,10 +217,10 @@ fn mixed(order: impl Iterator<Item = usize> + Clone) {
             let n = amounts[i];
             let op = (i + round) % 4;
             t.tx(owners[i], |_, c| match op {
-                0 => assert_eq!(c.supply(n, 0), n * ONE),
-                1 => assert_eq!(c.withdraw(n * ONE, 0), n),
-                2 => c.borrow(n),
-                _ => assert_eq!(c.repay(n), n),
+                0 => assert_eq!(c.supply(supplied(i), n, 0), n * ONE),
+                1 => assert_eq!(c.withdraw(supplied(i), n * ONE, 0), n),
+                2 => c.borrow(borrowed(i), n),
+                _ => assert_eq!(c.repay(borrowed(i), n), n),
             })
             .assert_success();
             match op {
@@ -205,18 +232,32 @@ fn mixed(order: impl Iterator<Item = usize> + Clone) {
         }
         t.block(START);
         t.tx(ADMIN, |s, c| {
-            let m = c.market();
-            assert_eq!(m.assets(), deposits.iter().sum::<u128>());
-            assert_eq!(m.debt, debt.iter().sum::<u128>());
-            assert_eq!(m.shares, m.assets() * ONE);
-            assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), m.cash as i128);
+            let mut assets = [0; ASSETS];
+            let mut loans = [0; ASSETS];
             for (i, who) in owners.iter().enumerate() {
                 let p = c.position(who);
-                assert_eq!((p.shares, p.units), (deposits[i] * ONE, debt[i] * ONE));
+                let deposit = supplied(i) as usize;
+                let loan = borrowed(i) as usize;
+                assets[deposit] += deposits[i];
+                loans[loan] += debt[i];
+                assert_eq!(p.shares[deposit], deposits[i] * ONE);
+                assert_eq!(p.units[loan], debt[i] * ONE);
                 assert_eq!(
-                    s.tokens[0].client().get_balance_of(who),
-                    (1_000_000 + debt[i] - deposits[i]) as i128
+                    s.tokens[deposit].client().get_balance_of(who),
+                    (1_000_000 - deposits[i]) as i128
                 );
+                assert_eq!(
+                    s.tokens[loan].client().get_balance_of(who),
+                    (1_000_000 + debt[i]) as i128
+                );
+            }
+            for (i, token) in s.tokens.iter().enumerate() {
+                let reserve = c.reserve(i as u32);
+                assert_eq!(reserve.cash + reserve.debt, assets[i]);
+                assert_eq!(reserve.debt, loans[i]);
+                assert_eq!(reserve.units, loans[i] * ONE);
+                assert_eq!(reserve.shares, assets[i] * ONE);
+                assert_eq!(token.client().get_balance_of(&s.pool), reserve.cash as i128);
             }
         })
         .assert_success();
@@ -240,30 +281,33 @@ fn concurrent_final_redemptions_leave_dust_for_the_pool() {
     t.fund(&[ALICE, BOB, CAROL]);
     for who in [ALICE, BOB] {
         t.tx(who, |_, c| {
-            c.supply(5, 0);
+            c.supply(USDC, 5, 0);
         })
         .assert_success();
     }
-    t.tx(CAROL, |_, c| c.pledge(0, 10)).assert_success();
+    t.tx(CAROL, |_, c| {
+        c.supply(ETH, 10, 0);
+    })
+    .assert_success();
     t.block(START);
-    t.tx(CAROL, |_, c| c.borrow(5)).assert_success();
+    t.tx(CAROL, |_, c| c.borrow(USDC, 5)).assert_success();
     let later = START + YEAR as u64;
     t.block(later);
-    t.tx(CAROL, |_, c| assert_eq!(c.repay(10), 6))
+    t.tx(CAROL, |_, c| assert_eq!(c.repay(USDC, 10), 6))
         .assert_success();
     t.block(later);
     for who in [ALICE, BOB] {
-        t.tx(who, |_, c| assert_eq!(c.withdraw(5 * ONE, 5), 5))
+        t.tx(who, |_, c| assert_eq!(c.withdraw(USDC, 5 * ONE, 5), 5))
             .assert_success();
     }
     t.block(later);
     t.tx(CAROL, |_, c| {
-        assert_eq!(c.market().reserve_shares, ONE);
-        assert_eq!(c.supply(10, 0), 10 * ONE);
+        assert_eq!(c.reserve(USDC).locked_shares, ONE);
+        assert_eq!(c.supply(USDC, 10, 0), 10 * ONE);
     })
     .assert_success();
     t.block(later);
-    t.tx(CAROL, |_, c| assert_eq!(c.withdraw(10 * ONE, 0), 10))
+    t.tx(CAROL, |_, c| assert_eq!(c.withdraw(USDC, 10 * ONE, 0), 10))
         .assert_success();
 }
 
@@ -293,10 +337,10 @@ fn missing_wrong_zero_and_future_quotes_fail_closed() {
         t.block(START);
         t.tx(BOB, |_, c| {
             assert_eq!(
-                c.try_borrow(1).unwrap_err().try_as(),
+                c.try_borrow(USDC, 1).unwrap_err().try_as(),
                 Some(Error::InvalidPrice)
             );
-            assert_eq!(c.position(&BOB).units, 6300 * ONE);
+            assert_eq!(c.position(&BOB).units[0], 6300 * ONE);
         })
         .assert_success();
     }
@@ -305,24 +349,27 @@ fn missing_wrong_zero_and_future_quotes_fail_closed() {
 #[test]
 fn repayment_cannot_finance_another_transaction_until_next_block() {
     let t = loan();
-    t.tx(CAROL, |_, c| c.pledge(0, 1000)).assert_success();
+    t.tx(CAROL, |_, c| {
+        c.supply(ETH, 1000, 0);
+    })
+    .assert_success();
     t.block(START);
-    t.tx(BOB, |_, c| assert_eq!(c.repay(2000), 2000))
+    t.tx(BOB, |_, c| assert_eq!(c.repay(USDC, 2000), 2000))
         .assert_success();
     t.tx(BOB, |_, c| {
-        c.repay(2000);
+        c.repay(USDC, 2000);
     })
     .assert_commit_failed_nondeterministically();
     t.tx(ALICE, |_, c| {
-        c.withdraw(3000 * ONE, 0);
+        c.withdraw(USDC, 3000 * ONE, 0);
     })
     .assert_success();
-    t.tx(CAROL, |_, c| c.borrow(1000))
+    t.tx(CAROL, |_, c| c.borrow(USDC, 1000))
         .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(CAROL, |_, c| {
-        assert_eq!((c.market().cash, c.market().debt), (2700, 4300));
-        c.borrow(1000);
+        assert_eq!((c.reserve(USDC).cash, c.reserve(USDC).debt), (2700, 4300));
+        c.borrow(USDC, 1000);
     })
     .assert_success();
 }
@@ -335,7 +382,7 @@ fn failed_transfer_cannot_mint_shares_and_donations_do_not_inflate_them() {
     t.block(START);
     t.tx(CAROL, |_, c| {
         assert_eq!(
-            c.try_supply(100, 0).unwrap_err().try_as(),
+            c.try_supply(USDC, 100, 0).unwrap_err().try_as(),
             Some(thruput_erc20_if::ERC20Error::TooLarge)
         );
     })
@@ -345,8 +392,11 @@ fn failed_transfer_cannot_mint_shares_and_donations_do_not_inflate_them() {
     t.block(START);
     t.tx(ALICE, |_, c| {
         assert_eq!(c.position(&CAROL), Position::default());
-        assert_eq!((c.market().shares, c.market().cash), (10000 * ONE, 3700));
-        assert_eq!(c.supply(100, 0), 100 * ONE);
+        assert_eq!(
+            (c.reserve(USDC).shares, c.reserve(USDC).cash),
+            (10_000 * ONE, 3700)
+        );
+        assert_eq!(c.supply(USDC, 100, 0), 100 * ONE);
     })
     .assert_success();
 }
@@ -360,35 +410,38 @@ fn reject_reset_overflow_empty_and_duplicate_withdrawal() {
             Some(Error::AlreadyInitialized)
         );
         assert_eq!(
-            c.try_supply(u128::MAX, 0).unwrap_err().try_as(),
+            c.try_supply(USDC, u128::MAX, 0).unwrap_err().try_as(),
             Some(Error::Overflow)
         );
         assert_eq!(
-            c.try_supply(0, 0).unwrap_err().try_as(),
+            c.try_supply(USDC, 0, 0).unwrap_err().try_as(),
             Some(Error::InvalidAmount)
         );
         assert_eq!(
-            c.try_pledge(2, 1).unwrap_err().try_as(),
-            Some(Error::InvalidCollateral)
+            c.try_supply(ASSETS as u32, 1, 0).unwrap_err().try_as(),
+            Some(Error::InvalidAsset)
         );
         assert_eq!(
-            c.try_withdraw(4000 * ONE, 0).unwrap_err().try_as(),
+            c.try_withdraw(USDC, 4000 * ONE, 0).unwrap_err().try_as(),
             Some(Error::InsufficientCash)
         );
         assert_eq!(
-            c.try_withdraw(ONE, 2).unwrap_err().try_as(),
+            c.try_withdraw(USDC, ONE, 2).unwrap_err().try_as(),
             Some(Error::Slippage)
         );
-        c.withdraw(10 * ONE, 0);
+        c.withdraw(USDC, 10 * ONE, 0);
     })
     .assert_success();
     t.tx(ALICE, |_, c| {
-        c.withdraw(10 * ONE, 0);
+        c.withdraw(USDC, 10 * ONE, 0);
     })
     .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(ADMIN, |_, c| {
-        assert_eq!((c.market().cash, c.market().shares), (3690, 9990 * ONE))
+        assert_eq!(
+            (c.reserve(USDC).cash, c.reserve(USDC).shares),
+            (3690, 9990 * ONE)
+        )
     })
     .assert_success();
 }
@@ -398,35 +451,43 @@ fn concurrent_changes_checkpoint_once_then_reprice_the_next_interval() {
     let t = Test::new(4);
     t.fund(&[ALICE, BOB, CAROL]);
     t.tx(ALICE, |_, c| {
-        c.supply(200_000, 0);
+        c.supply(USDC, 200_000, 0);
     })
     .assert_success();
-    t.tx(BOB, |_, c| c.pledge(0, 100_000)).assert_success();
+    t.tx(BOB, |_, c| {
+        c.supply(ETH, 100_000, 0);
+    })
+    .assert_success();
     t.block(START);
-    t.tx(BOB, |_, c| c.borrow(100_000)).assert_success();
+    t.tx(BOB, |_, c| c.borrow(USDC, 100_000)).assert_success();
     let year = YEAR as u64;
     t.block(START + year);
     // One year at 11%. Two suppliers use exactly the same accrued price.
     for who in [ALICE, CAROL] {
-        t.tx(who, |_, c| assert_eq!(c.supply(21100, 0), 20000 * ONE))
-            .assert_success();
+        t.tx(who, |_, c| {
+            assert_eq!(c.supply(USDC, 21_100, 0), 20_000 * ONE)
+        })
+        .assert_success();
     }
     t.block(START + year);
     let rate = 989;
     t.tx(ADMIN, |_, c| {
-        let m = c.market();
+        let m = c.reserve(USDC);
         assert_eq!(
-            (m.rate_bps, m.assets(), m.shares),
+            (m.rate_bps, m.cash + m.debt, m.shares),
             (rate, 253200, 240000 * ONE)
         );
     })
     .assert_success();
     t.block(START + 2 * year);
     t.tx(ADMIN, |_, c| {
-        let m = c.market();
+        let m = c.reserve(USDC);
         assert_eq!(m.debt, 111000 * (10000 + rate) / 10000);
         assert_eq!(m.cash, 142200);
-        assert_eq!(m.claim(c.position(&CAROL).shares), m.assets() / 12);
+        assert_eq!(
+            m.price.claim(c.position(&CAROL).shares[0]),
+            (m.cash + m.debt) / 12
+        );
     })
     .assert_success();
 }
