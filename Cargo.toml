@@ -23,6 +23,7 @@ members = [
     "contracts/multi-impl",
     "contracts/multi-impl-if",
     "contracts/multi-throws",
+    "contracts/nft-launchpad",
     "contracts/oracle-consumer",
     "contracts/speedex",
     "contracts/voting",
@@ -53,10 +54,12 @@ thruput-contract-util = { version = "=0.68.0-rc.3" }
 thruput-u256 = { version = "=0.68.0-rc.3", default-features = false }
 thruput-domain-separator = { version = "=0.68.0-rc.3", default-features = false }
 thruput-event = { version = "=0.68.0-rc.3" }
+thruput-erc165-if = { version = "=0.1.85-rc.3" }
 thruput-erc20-if = { version = "=0.1.85-rc.3" }
 thruput-erc20-metadata-if = { version = "=0.1.85-rc.3" }
 thruput-erc20-controls-if = { version = "=0.1.85-rc.3" }
 thruput-erc20-permit-if = { version = "=0.1.85-rc.3" }
+thruput-erc721-if = { version = "=0.1.85-rc.3" }
 thruput-signed-op-if = { version = "=0.1.85-rc.3" }
 thruput-signed-op = { version = "=0.1.85-rc.3" }
 

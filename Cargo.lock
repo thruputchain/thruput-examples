@@ -2046,6 +2046,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
+name = "nft-launchpad"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "nft-launchpad",
+ "thruput-erc165-if",
+ "thruput-erc20-if",
+ "thruput-erc721-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3750,6 +3762,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "thruput-erc165-if"
+version = "0.1.85-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51f927a7a5de2d16b410dbc40ed88d3b04d71e492e721f983cdb7100e71bff9e"
+dependencies = [
+ "heapless",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "thruput-erc20-controls-if"
 version = "0.1.85-rc.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3802,6 +3824,17 @@ checksum = "40e788223bbb08e1bb965d62b71f346a938f9fe0e58bdf652699f130f1419bf4"
 dependencies = [
  "thiserror 2.0.20",
  "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
+name = "thruput-erc721-if"
+version = "0.1.85-rc.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9de4192508c7b1899deba5b9a94f0071945e9e128b09ea598db8c12d0db2066e"
+dependencies = [
+ "heapless",
+ "thiserror 2.0.20",
  "thruput-sdk",
 ]
 
