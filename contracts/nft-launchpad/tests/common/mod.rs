@@ -16,6 +16,9 @@ pub const ALICE: ContractAddress = ContractAddress::new([3; 32]);
 pub const BOB: ContractAddress = ContractAddress::new([4; 32]);
 pub const CAROL: ContractAddress = ContractAddress::new([5; 32]);
 const CONTROL: ContractAddress = ContractAddress::new([6; 32]);
+pub const SALE_NONCE: DeployNonce = DeployNonce::new(sha256_static!("collection"));
+pub const PAYMENT_NONCE: DeployNonce = DeployNonce::new(sha256_static!("payment"));
+const STORAGE_FUNDING: i64 = 1_000_000_000;
 
 pub const STANDARD: u32 = 0;
 pub const GOLD: u32 = 1;
@@ -78,21 +81,40 @@ fn at(seconds: u64) -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(seconds)
 }
 
+pub fn funded_contracts(
+    env: &TestEnvironmentHandle,
+    code: Code,
+) -> (ContractHash<Collection>, ContractHash<ERC20Client>) {
+    let collection = code(env);
+    let token = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(env));
+    // Each contract pays for the records it writes, starting at initialization.
+    env.setup_grant_storage_tokens(&CREATOR, STORAGE_FUNDING);
+    let targets = env.transact(|tx| {
+        tx.call(&CREATOR).run(|| {
+            [
+                *collection.deploy_address(&SALE_NONCE),
+                *token.deploy_address(&PAYMENT_NONCE),
+            ]
+        })
+    });
+    targets.assert_success();
+    for address in targets.assert_return_as::<[ContractAddress; 2]>() {
+        env.setup_grant_storage_tokens(&address, STORAGE_FUNDING);
+    }
+    (collection, token)
+}
+
 impl Fixture {
     pub fn new(code: Code, supply: u32, gold: u32, buyers: &[ContractAddress]) -> Self {
-        let env = TestEnvironment::no_cost();
+        let env = TestEnvironment::new(None);
         let start = at(PRESALE.opens_at - 1);
         env.advance_block_at(start);
-        let collection = code(&env);
-        let token = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
-        let sale_nonce = DeployNonce::new(sha256_static!("collection"));
-        let token_nonce = DeployNonce::new(sha256_static!("payment"));
-
+        let (collection, token) = funded_contracts(&env, code);
         let init = env.transact(|tx| {
             tx.call(&CREATOR).run(|| {
-                let payment = token.deploy(&token_nonce);
+                let payment = token.deploy(&PAYMENT_NONCE);
                 payment.client().initialize(&CREATOR);
-                let sale = collection.deploy(&sale_nonce);
+                let sale = collection.deploy(&SALE_NONCE);
                 LaunchpadClient::at(&sale).initialize(
                     config(payment, supply),
                     editions(supply, gold),
@@ -289,6 +311,9 @@ pub fn rush(
 ) -> (u32, u32) {
     let buyers: Vec<_> = orders.iter().map(|&(buyer, _)| buyer).collect();
     let t = Fixture::new(code, supply, gold, &buyers);
+    if matches!(mode, MintPath::SharedCounter) {
+        t.env.setup_grant_storage_tokens(&CONTROL, STORAGE_FUNDING);
+    }
     let sale = t.sale;
     t.block(PUBLIC.opens_at);
     let mut winners = HashSet::new();

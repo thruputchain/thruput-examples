@@ -3,15 +3,14 @@ use thruput_erc20_if::ERC20Error;
 use thruput_erc721_if::{CONTRACT_ADDR_ZERO, ERC721Error, TokenId};
 
 pub fn initialization(code: Code) {
-    let env = TestEnvironment::no_cost();
+    let env = TestEnvironment::new(None);
     let now = END - 1;
     env.advance_block_at(at(now));
-    let collection = code(&env);
-    let token = ContractHash::of_mock(&erc20::register_mock_contract(&env));
+    let (collection, token) = funded_contracts(&env, code);
     env.transact(|tx| {
         tx.call(&CREATOR).run(|| {
-            let payment = token.deploy(&DeployNonce::new(sha256_static!("payment")));
-            let sale = collection.deploy(&DeployNonce::new(sha256_static!("sale")));
+            let payment = token.deploy(&PAYMENT_NONCE);
+            let sale = collection.deploy(&SALE_NONCE);
             let c = LaunchpadClient::at(&sale);
             let public_only = || Config {
                 presale: None,
@@ -82,6 +81,39 @@ pub fn payment_rollback(code: Code) {
         assert_eq!(nft.balance_of(&BOB), 1);
         assert_eq!(token.get_balance_of(&TREASURY), PUBLIC.price);
         assert_eq!(token.allowance(&BOB, &sale), 0);
+    })
+    .assert_success();
+}
+
+pub fn shared_allowance(code: Code) {
+    let supply = 2;
+    let t = Fixture::new(code, supply, 1, &[]);
+    let sale = t.sale;
+    let funds = 2 * PUBLIC.price;
+    t.tx(CREATOR, |_, _, token| token.mint(&ALICE, funds))
+        .assert_success();
+    t.tx(ALICE, |_, _, token| {
+        token.adjust_allowance(&sale, PUBLIC.price)
+    })
+    .assert_success();
+    t.block(PUBLIC.opens_at);
+
+    // Both orders fit the snapshot. Only their combined allowance spend conflicts.
+    t.tx(ALICE, |c, _, _| c.mint(GOLD, 0, PUBLIC.price))
+        .assert_success();
+    t.tx(ALICE, |c, _, _| c.mint(STANDARD, 1, PUBLIC.price))
+        .assert_commit_failed_nondeterministically();
+    t.block(PUBLIC.opens_at);
+    t.tx(ALICE, |c, nft, token| {
+        assert_eq!(nft.owner_of(&c.token_id(&ALICE, 0)), ALICE);
+        assert_eq!(c.token(&c.token_id(&ALICE, 1)), None);
+        assert_eq!(nft.balance_of(&ALICE), 1);
+        assert_eq!(c.remaining(), 1);
+        assert_eq!(c.edition_remaining(GOLD), 0);
+        assert_eq!(c.edition_remaining(STANDARD), supply);
+        assert_eq!(token.get_balance_of(&ALICE), funds - PUBLIC.price);
+        assert_eq!(token.get_balance_of(&TREASURY), PUBLIC.price);
+        assert_eq!(token.allowance(&ALICE, &sale), 0);
     })
     .assert_success();
 }

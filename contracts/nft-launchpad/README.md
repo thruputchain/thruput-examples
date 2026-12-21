@@ -1,98 +1,108 @@
 # NFT launchpad
 
-Eighty wallets try to buy 64 NFTs in one block. Sixteen ask for Gold, but
-the creator capped Gold at eight. Can the collection sell out without a shared
-next-token counter? Does Gold always sell out?
+A creator sells 64 NFTs from one ERC721 collection. Buyers choose Standard
+or Gold, pay in ERC20 tokens, and receive an NFT in the same transaction.
+The [launchpad](src/implementation.rs) also tracks ownership and transfers
+after the sale ends.
 
-## Run Mint Rush
+## Run the example
 
 After [setup](../../README.md#setup), run these commands from the repository root:
-
-```sh
-cargo test -p nft-launchpad --locked --test test competing_editions -- --nocapture
-cargo test -p nft-launchpad --locked --test test mint_rush -- --ignored --nocapture
-```
-
-The first test submits the same 80 orders to three fresh collections.
-Each order pays 100 ERC20 atoms to one treasury.
-
-| Commit order | Committed | Gold sold | Treasury receives |
-| --- | ---: | ---: | ---: |
-| Gold first, with a shared exclusive counter | 1 | 1 | 100 |
-| Gold first | 64 | 8 | 6,400 |
-| Standard first | 64 | 0 | 6,400 |
-
-The [test](tests/common/mod.rs) adds the counter only in the first run. It
-writes the same exclusive key in every purchase transaction. Only one can
-commit, even though all buyers want different tokens.
-
-The second command runs two larger sales. Of 1,500 Standard orders, 1,000
-commit at the collection cap. Of 500 Gold orders, 50 commit at the edition
-cap. The test checks each buyer's NFT, payment balance, and allowance after
-the block. These numbers show which writes the executor can commit together.
-They do not measure network throughput or guarantee a fair order.
-
-## Follow a purchase
-
-1. Deploy one [launchpad](src/implementation.rs) per collection and call
-   `initialize(config, editions, allowlist)` in the same transaction. The
-   first caller fixes all terms. Set a trusted, exact-transfer ERC20, a
-   treasury, and 1 to 16 editions. Each edition has a name, a metadata URI,
-   and a supply cap. Fund the contracts for storage on a live network.
-2. Read `phase()` and `eligible(wallet)`. Times are Unix seconds. Each phase
-   includes its opening second. The sale excludes `closes_at`. A presale
-   requires an allowlist of up to 128 addresses. For a public-only sale, set
-   `presale` to `None` and pass an empty list.
-3. Choose an edition from `0..edition_count()`. Check both `remaining()` and
-   `edition_remaining(edition)`. Edition caps must add up to at least the collection
-   supply. A cap does not reserve stock: Standard can take the last NFT even
-   if Gold has room left.
-4. Choose an unused slot below the current wallet limit. For example, if Alice
-   used slot 0 in the presale and the public limit is three, she can use slots
-   1 and 2. `token(token_id(alice, 0))` still returns a record after she
-   transfers the NFT. The limit counts purchases across all editions, not
-   current holdings.
-5. Give the launchpad an [ERC20 allowance](../erc20/README.md) and call
-   `mint(edition, slot, max_price)`. The caller pays the current phase price
-   directly to the treasury. If a presale quote expires and the public price
-   exceeds `max_price`, the call fails.
-
-`Launched` identifies the creator and collection through the creator topic
-and emitting address. Each mint emits the ERC721 mint event and `Purchased`,
-indexed by buyer and edition. The token ID links the purchase to later
-transfers. All tokens in an edition share its URI.
-
-## Why the mints fit together
-
-Transactions read the same block snapshot. The executor checks their combined
-changes at commit.
-
-| State | Write rule |
-| --- | --- |
-| Collection and edition stock | Decrease two `Balance` values by one. Both must stay nonnegative. |
-| Token owner and edition | Write one exclusive record keyed by the hash of `(collection, buyer, slot)`. Two requests for the same slot conflict, even for different editions. |
-| NFT holdings | Add or subtract a `Balance` delta per owner. Distinct tokens can move between the same two wallets together. |
-| Payment | The ERC20 spends the buyer's allowance, debits the buyer, and credits the shared treasury with a mergeable delta. |
-
-If stock is already zero, `mint` throws `SoldOut` or `EditionSoldOut`.
-If two transactions see the last item, both can finish execution but only
-one can commit. An excluded transaction spends no slot, money, or allowance.
-The [sale tests](tests/common/sale.rs) also show how a failed ERC20 debit
-rolls back the mint.
-
-## Run all checks for this example
 
 ```sh
 cargo test -p nft-launchpad --locked
 thruput test -p nft-launchpad --no-capture
 ```
 
-Expect eight native tests and nine RV32 tests. Cargo skips the guest tests
-and the larger Mint Rush by default. Both suites use the native ERC20 example
-and disable storage costs. Neither needs a node.
+Expect nine native tests and ten RV32 tests. Cargo skips the RV32 tests and
+the larger Mint Rush by default. Both suites use the native [ERC20](../erc20/README.md)
+example and the default storage costs. Neither needs a node.
+
+## Launch a collection
+
+Deploy one contract per collection. Call `initialize(config, editions, allowlist)`
+in the same transaction. The first caller fixes the terms.
+`Launched` identifies the creator and the emitting contract.
+
+- **Editions:** Set a name, metadata URI, and cap for each of 1 to 16 editions.
+  All tokens in an edition share its URI. In this sale, Standard has a cap
+  of 64 and Gold has a cap of eight. Edition caps must add up to at least
+  the collection supply, but they reserve no stock. Standard alone can sell
+  out the collection.
+- **Schedule:** Set the public opening and closing times in Unix seconds.
+  An optional presale opens earlier for 1 to 128 listed addresses. Otherwise,
+  pass an empty list. Each phase includes its opening second. The sale ends
+  at `closes_at`.
+- **Payment:** Choose a trusted ERC20 that transfers the exact amount and
+  a treasury to receive it. Each phase has one price for all editions.
+- **Storage:** Fund the creator and both contracts with native tokens for
+  storage. The launchpad writes ownership records. The ERC20 writes balances
+  and allowances. See `funded_contracts` in the [fixture](tests/common/mod.rs)
+  for how to fund the predicted addresses before deployment.
+
+## Buy and transfer an NFT
+
+Follow Alice in the [lifecycle test](tests/common/mod.rs):
+
+1. Read `phase()` and `eligible(wallet)` to check access. Choose an edition
+   from `0..edition_count()` and check `remaining()` and `edition_remaining(edition)`.
+2. Pick a slot below the current wallet limit. An app can start at zero and
+   take the first slot where `token(token_id(wallet, slot))` returns `None`.
+   Use distinct slots for concurrent orders.
+3. Give the launchpad an ERC20 allowance and call `mint(edition, slot, max_price)`.
+   Alice pays 50 atoms directly to the treasury during the presale. If her
+   order arrives after the price rises to 100, a maximum of 50 stops the purchase.
+   A successful mint emits the ERC721 mint event and `Purchased`, indexed
+   by buyer and edition.
+4. Alice transfers her Gold NFT. Her address has still spent slot 0. When
+   the public limit rises to three, she can use slots 1 and 2. The limit
+   counts purchases per address across all editions, regardless of holdings.
+
+`transfer_from` clears the token's approval. Use `safe_transfer_from` to
+require the recipient's ERC721 receiver hook. An operator can still transfer
+in the block where the owner revokes its approval: separate transactions
+read the same block-start snapshot.
+
+## Which purchases can commit together?
+
+The executor checks each transaction's combined changes at commit.
+
+| State | Write rule |
+| --- | --- |
+| Collection and edition stock | Decrease two `Balance` values by one. Both must stay nonnegative. |
+| Ownership | Write one exclusive record keyed by the hash of `(collection, buyer, slot)`. Two orders for the same slot conflict, even across editions. |
+| NFT holdings | Add or subtract a `Balance` delta per owner. Distinct NFTs can move between the same two wallets together. |
+| Payment | Spend the buyer's allowance, debit the buyer, and credit the shared treasury with a mergeable delta. |
+
+In [shared_allowance](tests/common/sale.rs), Alice has 200 atoms but approves
+only 100. She orders Gold and Standard in separate slots at 100 each. Both
+orders can execute, but only one can commit. The other leaves its slot and
+stock available and takes no payment.
+
+## Run Mint Rush
+
+```sh
+cargo test -p nft-launchpad --locked --test test competing_editions -- --nocapture
+cargo test -p nft-launchpad --locked --test test mint_rush -- --ignored --nocapture
+```
+
+The first [test](tests/common/mod.rs) runs the same 80 orders on three fresh
+collections. Sixteen buyers want Gold. In the first run only, the test adds
+an exclusive write to a shared next-token counter in every transaction.
+
+| Commit order | Committed | Gold sold | Treasury atoms |
+| --- | ---: | ---: | ---: |
+| Gold first, with the shared counter | 1 | 1 | 100 |
+| Gold first | 64 | 8 | 6,400 |
+| Standard first | 64 | 0 | 6,400 |
+
+The second command runs two larger sales. Of 1,500 Standard orders, 1,000
+commit at the collection cap. Of 500 Gold orders, 50 commit at the edition
+cap. The test checks each buyer's NFT, payment balance, and allowance.
+These results show which writes fit together, not network throughput.
 
 ## Try a change
 
 In `contention`, put four Gold orders first, then all Standard orders, then
-the other Gold orders. Predict the two edition balances and treasury payment.
+the other Gold orders. Predict both edition balances and the treasury payment.
 Run the test and check your prediction.

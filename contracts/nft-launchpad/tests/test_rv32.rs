@@ -39,8 +39,8 @@ fn guest_initialization() {
 #[test]
 #[ignore = "run via thruput test -p nft-launchpad"]
 fn guest_full_collection() {
-    let env = TestEnvironment::no_cost();
-    let code = guest(&env);
+    let env = TestEnvironment::new(None);
+    let (collection, token) = funded_contracts(&env, guest);
     let name = "N".repeat(thruput_erc721_if::Name::new().capacity());
     let uri = "U".repeat(thruput_erc721_if::TokenUri::new().capacity());
     let items = (0..Editions::MAX_LEN)
@@ -55,10 +55,11 @@ fn guest_full_collection() {
         .collect();
     env.transact(|tx| {
         tx.call(&CREATOR).run(|| {
-            let sale = code.deploy(&DeployNonce::new(sha256_static!("full")));
+            let payment = token.deploy(&PAYMENT_NONCE);
+            let sale = collection.deploy(&SALE_NONCE);
             let c = LaunchpadClient::at(&sale);
             let count = Editions::MAX_LEN as u32;
-            let mut cfg = config(genesis_addresses::ADDRESS_NATIVE_TOKEN.into(), count);
+            let mut cfg = config(payment, count);
             cfg.name = name.as_str().try_into().unwrap();
             cfg.symbol = "S"
                 .repeat(cfg.symbol.capacity())
@@ -76,6 +77,12 @@ fn guest_full_collection() {
 #[ignore = "run via thruput test -p nft-launchpad"]
 fn guest_payment_rollback() {
     payment_rollback(guest);
+}
+
+#[test]
+#[ignore = "run via thruput test -p nft-launchpad"]
+fn guest_shared_allowance() {
+    shared_allowance(guest);
 }
 
 #[test]

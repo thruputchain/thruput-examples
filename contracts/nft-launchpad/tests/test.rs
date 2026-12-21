@@ -21,6 +21,11 @@ fn failed_payment_leaves_the_slot_and_inventory_available() {
 }
 
 #[test]
+fn two_slots_compete_for_one_payment_allowance() {
+    shared_allowance(native);
+}
+
+#[test]
 fn one_wallet_can_mint_each_slot_once() {
     wallet_slots(native);
 }
