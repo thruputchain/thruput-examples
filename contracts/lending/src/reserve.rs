@@ -26,13 +26,6 @@ struct Opening {
     pub locked_shares: u128,
 }
 
-#[contract_type]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Pricing {
-    Use = 0,
-    WriteOff = 1,
-}
-
 #[derive(Storage)]
 pub(crate) struct Reserve {
     cash: CapacityConstraint,
@@ -40,7 +33,6 @@ pub(crate) struct Reserve {
     units: Balance,
     losses: Balance,
     opening: Value<Opening>,
-    pricing: Value<(u64, Pricing)>,
 }
 
 pub(crate) fn positive_delta(amount: u128) -> i128 {
@@ -122,18 +114,7 @@ impl Reserve {
         opening
     }
 
-    // Across transactions, unlike modes conflict at commit. Within a
-    // transaction, check our own pending write here.
-    pub fn mark(&mut self, mode: Pricing) {
-        let block = height();
-        if let Some((at, previous)) = self.pricing.try_get().none_if_missing() {
-            ensure(at != block || previous == mode, Error::Repricing);
-        }
-        self.pricing.set(&(block, mode));
-    }
-
     pub fn supply(&mut self, amount: u128, min_shares: u128) -> u128 {
-        self.mark(Pricing::Use);
         let price = self.checkpoint().price;
         ensure(price.assets > 0, Error::NoAssets);
         let shares = price.mint(amount);
@@ -152,12 +133,21 @@ impl Reserve {
         self.cash.consume_capacity(delta);
     }
 
+    // Even a loan that rounds to zero can pay out. Check cash too in case
+    // the caller already repaid it in this transaction.
+    pub fn wiped_out(&self) -> bool {
+        let state = self.view();
+        state.price.assets == 0 && state.units == 0 && state.cash == 0
+    }
+
     pub fn redeem(&mut self, shares: u128, min_amount: u128) -> u128 {
-        self.mark(Pricing::Use);
         let amount = self.checkpoint().price.claim(shares);
         ensure(amount >= min_amount, Error::Slippage);
         self.shares.decrease(positive_delta(shares));
-        self.spend(amount);
+        // Only a total loss permits a zero payout. Fractional claims still have value.
+        if amount > 0 || !self.wiped_out() {
+            self.spend(amount);
+        }
         amount
     }
 
@@ -176,19 +166,7 @@ impl Reserve {
         paid
     }
 
-    pub fn discard_worthless(&mut self, shares: &mut u128) {
-        let state = self.view();
-        // A fractional claim that rounds down to zero still has value.
-        if state.price.assets == 0 && state.units == 0 {
-            self.mark(Pricing::Use);
-            self.checkpoint();
-            self.shares.decrease(positive_delta(*shares));
-            *shares = 0;
-        }
-    }
-
     pub fn write_off(&mut self, units: u128) -> u128 {
-        self.mark(Pricing::WriteOff);
         let loss = self.checkpoint().index.book(units);
         self.units.decrease(positive_delta(units));
         self.losses

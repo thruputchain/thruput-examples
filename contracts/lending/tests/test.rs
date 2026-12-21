@@ -68,7 +68,7 @@ fn liquidity_and_position_conflicts_roll_back_transfers() {
     t.tx(ALICE, |s, c| {
         c.supply(USDC, 100, 0);
         // The token balance covers 40 + 61. Only market capacity rules it out.
-        s.tokens[0].client().transfer(&s.pool, 1);
+        s.token(USDC).client().transfer(&s.pool, 1);
     })
     .assert_success();
     for who in [BOB, CAROL] {
@@ -90,9 +90,9 @@ fn liquidity_and_position_conflicts_roll_back_transfers() {
     t.tx(ADMIN, |s, c| {
         assert_eq!(c.reserve(USDC).cash, 0);
         assert_eq!(c.reserve(USDC).debt, 100);
-        assert_eq!(c.position(&ALICE).shares[0], 100 * ONE);
-        assert_eq!(s.tokens[0].client().get_balance_of(&BOB), 1_000_040);
-        assert_eq!(s.tokens[0].client().get_balance_of(&s.pool), 1);
+        assert_eq!(c.position(&ALICE).shares[USDC as usize], 100 * ONE);
+        assert_eq!(s.token(USDC).client().get_balance_of(&BOB), 1_000_040);
+        assert_eq!(s.token(USDC).client().get_balance_of(&s.pool), 1);
     })
     .assert_success();
 }
@@ -116,7 +116,7 @@ fn closing_releases_a_slot_in_the_next_block() {
     .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(BOB, |s, c| {
-        assert_eq!(s.tokens[2].client().get_balance_of(&BOB), 1_000_000);
+        assert_eq!(s.token(BTC).client().get_balance_of(&BOB), 1_000_000);
         c.supply(BTC, 1, 0);
     })
     .assert_success();
@@ -135,14 +135,18 @@ fn a_fractional_claim_survives_until_the_last_fill() {
     })
     .assert_success();
     t.tx(ADMIN, |s, _| {
-        s.price(1, 4_200_000, START);
-        s.price(2, 2_100_000, START);
+        s.price(ETH, 4_200_000, START);
+        s.price(BTC, 2_100_000, START);
     })
     .assert_success();
     t.block(START);
     t.tx(CAROL, |_, c| {
         let half = c.liquidate(&BOB, USDC, BTC, 1, 0);
         assert_eq!(half.seized_shares, ONE / 2);
+        assert_eq!(
+            c.try_redeem(BTC, ONE / 2, 0).unwrap_err().try_as(),
+            Some(Error::InvalidAmount)
+        );
         let eth = c.liquidate(&BOB, USDC, ETH, 4000, 0);
         assert_eq!(eth.losses, [0; ASSETS]);
         assert_eq!(c.health(&BOB).collateral, 1_050_000);
@@ -159,32 +163,41 @@ fn a_fractional_claim_survives_until_the_last_fill() {
 }
 
 #[test]
-fn exhaustion_reprices_shares_before_redemption() {
+fn trades_share_the_opening_price_in_a_loss_block() {
+    for first in [ALICE, CAROL] {
+        trade_and_liquidate(first);
+    }
+}
+
+fn trade_and_liquidate(first: ContractAddress) {
     let t = loan();
-    t.tx(ADMIN, |s, _| s.price(1, 4_200_000, START))
+    t.fund(&[ADMIN]);
+    t.tx(ADMIN, |s, _| s.price(ETH, 4_200_000, START))
         .assert_success();
     t.block(START);
-    t.tx(CAROL, |_, c| {
-        assert_eq!(
-            c.liquidate(&BOB, USDC, ETH, u128::MAX, 1000 * ONE),
-            Settlement {
-                paid: 4000,
-                seized_shares: 1000 * ONE,
-                losses: [2300, 0, 0]
+    // A one-atom deposit must not block the write-off.
+    t.tx(ADMIN, |_, c| assert_eq!(c.supply(USDC, 1, 0), ONE))
+        .assert_success();
+    let second = if first == ALICE { CAROL } else { ALICE };
+    for who in [first, second] {
+        t.tx(who, |_, c| {
+            if who == ALICE {
+                assert_eq!(c.withdraw(USDC, 101 * ONE, 0), 101);
+            } else {
+                let fill = c.liquidate(&BOB, USDC, ETH, u128::MAX, 1000 * ONE);
+                assert_eq!((fill.paid, fill.losses), (4000, [2300, 0, 0]));
             }
-        );
-    })
-    .assert_success();
-    t.tx(ALICE, |_, c| {
-        c.withdraw(USDC, 100 * ONE, 0);
-    })
-    .assert_commit_failed_nondeterministically();
+        })
+        .assert_success();
+    }
     t.block(START);
     t.tx(ALICE, |_, c| {
         let m = c.reserve(USDC);
-        assert_eq!((m.cash, m.losses, m.units), (7700, 2300, 0));
+        assert_eq!((m.cash, m.losses, m.units), (7600, 2300, 0));
+        assert_eq!(m.shares, 9900 * ONE);
         assert_eq!(c.position(&BOB), Position::default());
-        assert_eq!(c.withdraw(USDC, m.shares, 0), 7700);
+        assert_eq!(c.withdraw(USDC, 9899 * ONE, 0), 7599);
+        assert_eq!(c.position(&ADMIN).shares[USDC as usize], ONE);
     })
     .assert_success();
 }
@@ -245,7 +258,7 @@ fn debt_price_and_collateral_limits_are_enforced() {
     .assert_success();
     t.tx(BOB, |_, c| c.borrow(USDC, 700))
         .assert_commit_failed_nondeterministically();
-    t.tx(ADMIN, |s, _| s.price(0, 2_000_000, START))
+    t.tx(ADMIN, |s, _| s.price(USDC, 2_000_000, START))
         .assert_success();
     t.block(START);
     t.tx(ADMIN, |_, c| {
@@ -265,7 +278,7 @@ fn mixed(order: impl Iterator<Item = usize> + Clone) {
     let t = Test::new(TRADERS as u32);
     let owners = users(TRADERS as u8);
     t.fund(&owners);
-    t.tx(ADMIN, |s, _| s.price(1, 1_000_000, START))
+    t.tx(ADMIN, |s, _| s.price(ETH, 1_000_000, START))
         .assert_success();
     let mut deposits = [10_000u128; TRADERS];
     let mut debt = [1000u128; TRADERS];
@@ -393,21 +406,21 @@ fn missing_wrong_zero_and_future_quotes_fail_closed() {
     let t = loan();
     for case in 0..5 {
         t.tx(ADMIN, |s, _| {
-            let asset = *s.tokens[1];
+            let asset = *s.token(ETH);
             let publisher = PricesClient::at(&s.feed);
             match case {
                 0 => publisher.remove(&asset),
                 1 => publisher.publish(
                     &asset,
                     lending::oracle::Quote {
-                        asset: *s.tokens[0],
+                        asset: *s.token(USDC),
                         micros: 10_000_000,
                         seconds: START,
                     },
                 ),
-                2 => s.price(1, 0, START),
-                3 => s.price(1, 10_000_000, START + 1),
-                _ => s.price(1, 10_000_000, 0),
+                2 => s.price(ETH, 0, START),
+                3 => s.price(ETH, 10_000_000, START + 1),
+                _ => s.price(ETH, 10_000_000, 0),
             }
         })
         .assert_success();
@@ -417,7 +430,7 @@ fn missing_wrong_zero_and_future_quotes_fail_closed() {
                 c.try_borrow(USDC, 1).unwrap_err().try_as(),
                 Some(Error::InvalidPrice)
             );
-            assert_eq!(c.position(&BOB).units[0], 6300 * ONE);
+            assert_eq!(c.position(&BOB).units[USDC as usize], 6300 * ONE);
         })
         .assert_success();
     }
@@ -454,8 +467,10 @@ fn repayment_cannot_finance_another_transaction_until_next_block() {
 #[test]
 fn failed_transfer_cannot_mint_shares_and_donations_do_not_inflate_them() {
     let t = loan();
-    t.tx(CAROL, |s, _| s.tokens[0].client().delete_allowance(&s.pool))
-        .assert_success();
+    t.tx(CAROL, |s, _| {
+        s.token(USDC).client().delete_allowance(&s.pool)
+    })
+    .assert_success();
     t.block(START);
     t.tx(CAROL, |_, c| {
         assert_eq!(
@@ -464,7 +479,7 @@ fn failed_transfer_cannot_mint_shares_and_donations_do_not_inflate_them() {
         );
     })
     .assert_success();
-    t.tx(ALICE, |s, _| s.tokens[0].client().transfer(&s.pool, 1000))
+    t.tx(ALICE, |s, _| s.token(USDC).client().transfer(&s.pool, 1000))
         .assert_success();
     t.block(START);
     t.tx(ALICE, |_, c| {
@@ -562,7 +577,7 @@ fn concurrent_changes_checkpoint_once_then_reprice_the_next_interval() {
         assert_eq!(m.debt, 111000 * (10000 + rate) / 10000);
         assert_eq!(m.cash, 142200);
         assert_eq!(
-            m.price.claim(c.position(&CAROL).shares[0]),
+            m.price.claim(c.position(&CAROL).shares[USDC as usize]),
             (m.cash + m.debt) / 12
         );
     })

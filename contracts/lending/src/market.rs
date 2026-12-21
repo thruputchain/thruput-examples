@@ -1,6 +1,6 @@
 use crate::accounting::{Error, mul_div_floor};
 use crate::oracle::{self, OracleClient};
-use crate::reserve::{Pricing, Reserve, ReserveView, positive_delta};
+use crate::reserve::{Reserve, ReserveView, positive_delta};
 use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::{
     Array, Balance, CapacityConstraint, Map, Node, Value, deletable::Deletable,
@@ -106,9 +106,11 @@ fn pull(token: &Token, amount: u128) {
 }
 
 fn push(token: &Token, amount: u128) {
-    token
-        .client()
-        .transfer(&get_caller(), positive_delta(amount));
+    if amount > 0 {
+        token
+            .client()
+            .transfer(&get_caller(), positive_delta(amount));
+    }
 }
 
 impl Lending {
@@ -162,23 +164,13 @@ impl Lending {
         (health, prices)
     }
 
-    // A write-off in one reserve changes borrowing power in the others.
-    fn mark_collateral(&mut self, position: &Position) {
-        for (i, &shares) in position.shares.iter().enumerate() {
-            if shares > 0 {
-                self.reserves.at_mut(i as u32).mark(Pricing::Use);
-            }
-        }
-    }
-
-    fn check(&mut self, cfg: &Config, position: &Position) {
+    fn check_borrow_limit(&self, cfg: &Config, position: &Position) {
         if position.units != [0; ASSETS] {
             let (health, _) = self.value(cfg, position);
             ensure(
                 health.debt <= health.borrow_limit,
                 Error::InsufficientCollateral,
             );
-            self.mark_collateral(position);
         }
     }
 
@@ -190,10 +182,12 @@ impl Lending {
         let mut losses = [0; ASSETS];
         for (i, shares) in position.shares.iter_mut().enumerate() {
             if *shares > 0 {
-                self.reserves.at_mut(i as u32).discard_worthless(shares);
-                if *shares > 0 {
+                let mut reserve = self.reserves.at_mut(i as u32);
+                if !reserve.wiped_out() {
                     return losses;
                 }
+                reserve.redeem(*shares, 0);
+                *shares = 0;
             }
         }
         for (i, units) in position.units.iter_mut().enumerate() {
@@ -286,7 +280,7 @@ impl Lending {
             .checked_sub(shares)
             .or_throw(Error::InvalidAmount);
         let amount = self.reserves.at_mut(asset).redeem(shares, min_amount);
-        self.check(&cfg, &position);
+        self.check_borrow_limit(&cfg, &position);
         self.save(&owner, position);
         push(&cfg.tokens[i], amount);
         amount
@@ -302,7 +296,7 @@ impl Lending {
         position.units[i] = position.units[i]
             .checked_add(units)
             .or_throw(Error::Overflow);
-        self.check(&cfg, &position);
+        self.check_borrow_limit(&cfg, &position);
         self.save(&owner, position);
         push(&cfg.tokens[i], amount);
     }
@@ -350,7 +344,6 @@ impl Lending {
             health.debt > health.liquidation_limit,
             Error::NotLiquidatable,
         );
-        self.mark_collateral(&position);
         let price = self.reserve(collateral_asset).price;
         let exchange = price.liquidation(prices[collateral], prices[debt]);
         let maximum = max_payment.min(exchange.cost(available));
