@@ -155,11 +155,11 @@ impl Launchpad {
                 && config.phase() != Phase::Closed,
             SaleError::InvalidConfig,
         );
-        if let Some(early) = config.presale {
+        if let Some(presale) = config.presale {
             ensure(
-                early.opens_at < config.public.opens_at
-                    && early.price > 0
-                    && (1..=config.public.wallet_limit).contains(&early.wallet_limit)
+                presale.opens_at < config.public.opens_at
+                    && presale.price > 0
+                    && (1..=config.public.wallet_limit).contains(&presale.wallet_limit)
                     && !allowlist.is_empty(),
                 SaleError::InvalidConfig,
             );
@@ -220,9 +220,9 @@ impl Launchpad {
         ensure(edition < self.editions.len(), SaleError::UnknownEdition);
 
         let token_id = self.token_id(&buyer, slot);
-        let mut token = self.tokens.at_mut(&token_id);
+        let mut token_entry = self.tokens.at_mut(&token_id);
         ensure(
-            token.try_get().none_if_missing().is_none(),
+            token_entry.try_get().none_if_missing().is_none(),
             SaleError::SlotUsed,
         );
 
@@ -234,7 +234,7 @@ impl Launchpad {
             .or_throw(SaleError::EditionSoldOut);
 
         // Identical requests for one slot must conflict, not merge into one owner record.
-        token.set_exclusive(&Token {
+        token_entry.set_exclusive(&Token {
             owner: buyer,
             edition,
         });
@@ -275,15 +275,15 @@ impl Launchpad {
         self.editions.len()
     }
 
-    pub fn edition(&self, id: u32) -> Edition {
-        ensure(id < self.editions.len(), SaleError::UnknownEdition);
-        self.editions.at(id).get()
+    pub fn edition(&self, edition: u32) -> Edition {
+        ensure(edition < self.editions.len(), SaleError::UnknownEdition);
+        self.editions.at(edition).get()
     }
 
     /// The edition's own limit. The collection can sell out first.
-    pub fn edition_remaining(&self, id: u32) -> u32 {
-        ensure(id < self.editions.len(), SaleError::UnknownEdition);
-        self.edition_remaining.at(&id).get() as u32
+    pub fn edition_remaining(&self, edition: u32) -> u32 {
+        ensure(edition < self.editions.len(), SaleError::UnknownEdition);
+        self.edition_remaining.at(&edition).get() as u32
     }
 }
 

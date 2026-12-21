@@ -6,19 +6,19 @@ pub fn initialization(code: Code) {
     let env = TestEnvironment::no_cost();
     let now = END - 1;
     env.advance_block_at(at(now));
-    let code = code(&env);
+    let collection = code(&env);
     let token = ContractHash::of_mock(&erc20::register_mock_contract(&env));
     env.transact(|tx| {
         tx.call(&CREATOR).run(|| {
             let payment = token.deploy(&DeployNonce::new(sha256_static!("payment")));
-            let sale = code.deploy(&DeployNonce::new(sha256_static!("sale")));
+            let sale = collection.deploy(&DeployNonce::new(sha256_static!("sale")));
             let c = LaunchpadClient::at(&sale);
             let public_only = || Config {
                 presale: None,
                 ..config(payment, 10)
             };
             let mut reversed = config(payment, 10);
-            reversed.public.opens_at = EARLY.opens_at;
+            reversed.public.opens_at = PRESALE.opens_at;
             let expired = Config {
                 closes_at: now,
                 ..public_only()

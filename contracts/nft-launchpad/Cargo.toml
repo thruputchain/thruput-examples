@@ -8,7 +8,7 @@ publish.workspace = true
 
 [features]
 entrypoints = []
-dev = ["thruput-sdk/dev", "thruput-erc165-if/dev", "thruput-erc721-if/dev", "thruput-erc20-if/dev"]
+dev = ["thruput-sdk/dev", "thruput-erc165-if/dev", "thruput-erc20-if/dev", "thruput-erc721-if/dev"]
 
 [lib]
 crate-type = ["rlib"]

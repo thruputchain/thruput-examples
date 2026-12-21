@@ -44,7 +44,7 @@ They do not measure network throughput or guarantee a fair order.
    requires an allowlist of up to 128 addresses. For a public-only sale, set
    `presale` to `None` and pass an empty list.
 3. Choose an edition from `0..edition_count()`. Check both `remaining()` and
-   `edition_remaining(id)`. Edition caps must add up to at least the collection
+   `edition_remaining(edition)`. Edition caps must add up to at least the collection
    supply. A cap does not reserve stock: Standard can take the last NFT even
    if Gold has room left.
 4. Choose an unused slot below the current wallet limit. For example, if Alice

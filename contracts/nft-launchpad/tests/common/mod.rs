@@ -19,13 +19,13 @@ const CONTROL: ContractAddress = ContractAddress::new([6; 32]);
 
 pub const STANDARD: u32 = 0;
 pub const GOLD: u32 = 1;
-pub const EARLY: Terms = Terms {
+pub const PRESALE: Terms = Terms {
     opens_at: 4_000_000_000,
     price: 50,
     wallet_limit: 1,
 };
 pub const PUBLIC: Terms = Terms {
-    opens_at: EARLY.opens_at + 60,
+    opens_at: PRESALE.opens_at + 60,
     price: 100,
     wallet_limit: 3,
 };
@@ -47,7 +47,7 @@ pub fn config(payment: Address<ERC20Client>, supply: u32) -> Config {
         supply,
         payment,
         treasury: TREASURY,
-        presale: Some(EARLY),
+        presale: Some(PRESALE),
         public: PUBLIC,
         closes_at: END,
     }
@@ -81,7 +81,7 @@ fn at(seconds: u64) -> TimePoint {
 impl Fixture {
     pub fn new(code: Code, supply: u32, gold: u32, buyers: &[ContractAddress]) -> Self {
         let env = TestEnvironment::no_cost();
-        let start = at(EARLY.opens_at - 1);
+        let start = at(PRESALE.opens_at - 1);
         env.advance_block_at(start);
         let collection = code(&env);
         let token = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
@@ -144,7 +144,7 @@ pub fn lifecycle(code: Code) {
     t.tx(ALICE, |c, _, _| {
         assert_eq!(c.phase(), Phase::Upcoming);
         assert_eq!(
-            c.try_mint(GOLD, 0, EARLY.price).unwrap_err().try_as(),
+            c.try_mint(GOLD, 0, PRESALE.price).unwrap_err().try_as(),
             Some(SaleError::NotOpen)
         );
         assert_eq!(c.edition_count(), 2);
@@ -153,26 +153,26 @@ pub fn lifecycle(code: Code) {
     })
     .assert_success();
 
-    t.block(EARLY.opens_at);
+    t.block(PRESALE.opens_at);
     t.tx(BOB, |c, _, _| {
         assert!(!c.eligible(&BOB));
         assert_eq!(
-            c.try_mint(GOLD, 0, EARLY.price).unwrap_err().try_as(),
+            c.try_mint(GOLD, 0, PRESALE.price).unwrap_err().try_as(),
             Some(SaleError::NotAllowlisted)
         );
     })
     .assert_success();
     let mint = t.tx(ALICE, |c, _, _| {
-        assert_eq!(c.phase(), Phase::Presale(EARLY));
+        assert_eq!(c.phase(), Phase::Presale(PRESALE));
         assert!(c.eligible(&ALICE));
         assert_eq!(
-            c.try_mint(GOLD, 1, EARLY.price).unwrap_err().try_as(),
+            c.try_mint(GOLD, 1, PRESALE.price).unwrap_err().try_as(),
             Some(SaleError::SlotOutOfRange)
         );
         let id = c.token_id(&ALICE, 0);
         assert_eq!(c.mint(GOLD, 0, PUBLIC.price), id);
         assert_eq!(
-            c.try_mint(STANDARD, 0, EARLY.price).unwrap_err().try_as(),
+            c.try_mint(STANDARD, 0, PRESALE.price).unwrap_err().try_as(),
             Some(SaleError::SlotUsed)
         );
         id
@@ -180,7 +180,7 @@ pub fn lifecycle(code: Code) {
     mint.assert_success();
     let id = mint.assert_return_as::<TokenId>();
     mint.assert_emitted::<Purchased>(&sale, |e| {
-        e.payload().token_id == id && e.payload().price == EARLY.price
+        e.payload().token_id == id && e.payload().price == PRESALE.price
     });
     mint.assert_emitted::<MintEvent>(&sale, |e| e.payload().token_id == id);
 
@@ -189,7 +189,7 @@ pub fn lifecycle(code: Code) {
         assert_eq!(c.phase(), Phase::Public(PUBLIC));
         assert!(c.eligible(&BOB));
         assert_eq!(
-            c.try_mint(STANDARD, 0, EARLY.price).unwrap_err().try_as(),
+            c.try_mint(STANDARD, 0, PRESALE.price).unwrap_err().try_as(),
             Some(SaleError::PriceAboveMaximum)
         );
         c.mint(STANDARD, 0, PUBLIC.price);
@@ -216,7 +216,7 @@ pub fn lifecycle(code: Code) {
         );
         assert_eq!(
             token.get_balance_of(&TREASURY),
-            EARLY.price + 2 * PUBLIC.price
+            PRESALE.price + 2 * PUBLIC.price
         );
         assert_eq!(c.remaining(), 7);
         assert_eq!(nft.owner_of(&id), CAROL);
@@ -232,7 +232,9 @@ pub fn lifecycle(code: Code) {
 }
 
 pub fn wallet_slots(code: Code) {
-    let t = Fixture::new(code, 10, 5, &[ALICE]);
+    let supply = 10;
+    let gold = 5;
+    let t = Fixture::new(code, supply, gold, &[ALICE]);
     t.block(PUBLIC.opens_at);
     for slot in 0..PUBLIC.wallet_limit {
         t.tx(ALICE, |c, _, _| c.mint(GOLD, slot, PUBLIC.price))
@@ -251,8 +253,8 @@ pub fn wallet_slots(code: Code) {
             Some(SaleError::SlotOutOfRange)
         );
         assert_eq!(nft.balance_of(&ALICE), u64::from(PUBLIC.wallet_limit));
-        assert_eq!(c.remaining(), 10 - PUBLIC.wallet_limit);
-        assert_eq!(c.edition_remaining(GOLD), 5 - PUBLIC.wallet_limit);
+        assert_eq!(c.remaining(), supply - PUBLIC.wallet_limit);
+        assert_eq!(c.edition_remaining(GOLD), gold - PUBLIC.wallet_limit);
         assert_eq!(
             token.get_balance_of(&TREASURY),
             i128::from(PUBLIC.wallet_limit) * PUBLIC.price
@@ -277,6 +279,7 @@ pub enum MintPath {
 }
 
 /// One order per wallet. All orders execute on the same snapshot.
+/// Returns (total tokens minted, Gold tokens minted).
 pub fn rush(
     code: Code,
     supply: u32,
