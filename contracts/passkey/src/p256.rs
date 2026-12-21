@@ -63,9 +63,9 @@ pub const fn limbs(bytes: &[u8; 32]) -> Limbs {
 }
 
 /// Limbs, as a 32-byte big-endian number.
-pub fn bytes(limbs: &Limbs) -> [u8; 32] {
+pub fn bytes(value: &Limbs) -> [u8; 32] {
     let mut out = [0; 32];
-    for (i, limb) in limbs.iter().enumerate() {
+    for (i, limb) in value.iter().enumerate() {
         let at = 28 - 4 * i;
         out[at..at + 4].copy_from_slice(&limb.to_be_bytes());
     }
@@ -317,20 +317,20 @@ impl Jacobian {
         let delta = P.square(&self.z);
         let gamma = P.square(&self.y);
         let beta = P.mul(&self.x, &gamma);
-        let alpha = P.mul(&P.sub(&self.x, &delta), &P.add(&self.x, &delta));
-        let alpha = P.add(&alpha, &P.add(&alpha, &alpha));
+        let product = P.mul(&P.sub(&self.x, &delta), &P.add(&self.x, &delta));
+        let alpha = P.add(&product, &P.add(&product, &product));
 
-        let beta_4 = P.add(&beta, &beta);
-        let beta_4 = P.add(&beta_4, &beta_4);
+        let beta_2 = P.add(&beta, &beta);
+        let beta_4 = P.add(&beta_2, &beta_2);
         let x = P.sub(&P.square(&alpha), &P.add(&beta_4, &beta_4));
 
-        let z = P.square(&P.add(&self.y, &self.z));
-        let z = P.sub(&P.sub(&z, &gamma), &delta);
+        let sum_squared = P.square(&P.add(&self.y, &self.z));
+        let z = P.sub(&P.sub(&sum_squared, &gamma), &delta);
 
-        let gamma_squared_8 = P.square(&gamma);
-        let gamma_squared_8 = P.add(&gamma_squared_8, &gamma_squared_8);
-        let gamma_squared_8 = P.add(&gamma_squared_8, &gamma_squared_8);
-        let gamma_squared_8 = P.add(&gamma_squared_8, &gamma_squared_8);
+        let gamma_squared = P.square(&gamma);
+        let gamma_squared_2 = P.add(&gamma_squared, &gamma_squared);
+        let gamma_squared_4 = P.add(&gamma_squared_2, &gamma_squared_2);
+        let gamma_squared_8 = P.add(&gamma_squared_4, &gamma_squared_4);
         let y = P.sub(&P.mul(&alpha, &P.sub(&beta_4, &x)), &gamma_squared_8);
 
         Self { x, y, z }
@@ -348,28 +348,28 @@ impl Jacobian {
         let u2 = P.mul(&other.x, &z1z1);
         let s2 = P.mul(&other.y, &P.mul(&self.z, &z1z1));
         let h = P.sub(&u2, &self.x);
-        let r = P.sub(&s2, &self.y);
+        let s2_minus_y1 = P.sub(&s2, &self.y);
         if h == ZERO {
             // The same x: the same point, or its negation.
-            return if r == ZERO {
+            return if s2_minus_y1 == ZERO {
                 self.double()
             } else {
                 Self::INFINITY
             };
         }
-        let r = P.add(&r, &r);
+        let r = P.add(&s2_minus_y1, &s2_minus_y1);
 
         let hh = P.square(&h);
-        let i = P.add(&hh, &hh);
-        let i = P.add(&i, &i);
+        let hh_2 = P.add(&hh, &hh);
+        let i = P.add(&hh_2, &hh_2);
         let j = P.mul(&h, &i);
         let v = P.mul(&self.x, &i);
 
         let x = P.sub(&P.sub(&P.square(&r), &j), &P.add(&v, &v));
         let y1_j = P.mul(&self.y, &j);
         let y = P.sub(&P.mul(&r, &P.sub(&v, &x)), &P.add(&y1_j, &y1_j));
-        let z = P.square(&P.add(&self.z, &h));
-        let z = P.sub(&P.sub(&z, &z1z1), &hh);
+        let sum_squared = P.square(&P.add(&self.z, &h));
+        let z = P.sub(&P.sub(&sum_squared, &z1z1), &hh);
 
         Self { x, y, z }
     }

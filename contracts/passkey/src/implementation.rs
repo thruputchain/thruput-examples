@@ -315,10 +315,7 @@ impl PasskeyAccount {
                 .is_none(),
             SignedOpError::AlreadyConsumed,
         );
-        let request = op
-            .body
-            .decode()
-            .unwrap_or_else(|_| throw(SignedOpError::MalformedBody));
+        let request = decode_body(&op);
         ensure(get_caller() == request.relayer, PasskeyError::WrongRelayer);
         ensure(request.tip >= 0, PasskeyError::NegativeAmount);
 
@@ -418,10 +415,7 @@ impl PasskeyAccount {
     /// and expiry, and its body and the body's type.
     #[contract(effect = "readOnly")]
     pub fn challenge(&self, op: Operation<Request>) -> SHA256Hash {
-        let request = op
-            .body
-            .decode()
-            .unwrap_or_else(|_| throw(SignedOpError::MalformedBody));
+        let request = decode_body(&op);
         SHA256Hash::from(challenge_for(
             get_current_address(),
             &op.uniquifier(),
@@ -429,6 +423,7 @@ impl PasskeyAccount {
         ))
     }
 
+    /// The account's passkey, and the site it signs for.
     #[contract(effect = "readOnly")]
     pub fn passkey(&self) -> Passkey {
         self.load_passkey()
@@ -444,6 +439,13 @@ impl PasskeyAccount {
             remaining: self.budgets.at(&session.number).get(),
         })
     }
+}
+
+/// The request `op` carries, or [`SignedOpError::MalformedBody`].
+fn decode_body(op: &Operation<Request>) -> Request {
+    op.body
+        .decode()
+        .unwrap_or_else(|_| throw(SignedOpError::MalformedBody))
 }
 
 /// The challenge for `request` at `account`, under `uniquifier`.

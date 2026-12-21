@@ -10,7 +10,7 @@ use common::*;
 use passkey::*;
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
@@ -43,13 +43,13 @@ fn run<T: Send + 'static>(
     f: impl Fn() -> T,
 ) -> (T, Cost) {
     let f = AssertUnwindSafe(f);
-    let out = Arc::new(Mutex::new(None));
+    let out = Mutex::new(None);
     let result = env.transact(|tx| {
         tx.call(&who).run(|| {
             let before = stats::gas_remaining();
             let value = (*f)();
             let used = before - stats::gas_remaining();
-            *Arc::clone(&out).lock().unwrap() = Some((value, used));
+            *out.lock().unwrap() = Some((value, used));
         })
     });
     result.assert_success();
@@ -60,7 +60,8 @@ fn run<T: Send + 'static>(
         .max()
         .unwrap_or(0);
     env.advance_block();
-    let (value, gas) = Arc::into_inner(out).unwrap().into_inner().unwrap().unwrap();
+    let recorded = out.into_inner().unwrap();
+    let (value, gas) = recorded.expect("the call ran");
     (value, Cost { gas, stack })
 }
 

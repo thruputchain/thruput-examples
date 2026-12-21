@@ -21,7 +21,7 @@ account checks only the session's terms.
 What makes it a Thruput example:
 
 - **P-256 in contract code.** Montgomery arithmetic on 32-bit limbs and
-  Jacobian points, with no precompile: 9.3 million gas a signature, 41 KiB of
+  Jacobian points, with no precompile: 9.3 million gas a signature, 44 KiB of
   code, under 1 KiB of stack.
 - **Session keys the chain checks.** A contract can register keys for its own
   address. The session key is the account's only registered key, so the chain,
@@ -103,8 +103,8 @@ They run, in the RV32 guest:
 | Run | Gas |
 | --- | ---: |
 | Take a passkey: `initialize`, which checks the key is on the curve | 52k |
-| A passkey payment: `execute`, the costliest of 16 runs (four keys, four operations each) | 9.31M |
-| Open a session: `execute` | 9.33M |
+| A passkey payment: `execute`, the costliest of 16 runs (four keys, four operations each) | 9.26M |
+| Open a session: `execute` | 8.90M |
 
 `EXECUTE_GAS`, 16 million, is what a relayer should give `execute`. A session
 payment checks no signature in the contract: the chain checks the session key's

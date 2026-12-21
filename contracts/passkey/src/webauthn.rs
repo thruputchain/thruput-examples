@@ -39,14 +39,14 @@ use thruput_sdk::contract_exception;
 use thruput_sdk::crypto::sha256;
 
 /// The shortest authenticator data: the relying party's hash, the flags and the counter.
-pub const MIN_AUTHENTICATOR_DATA: usize = 37;
+pub const MIN_AUTHENTICATOR_DATA_LEN: usize = 37;
 
 /// The longest authenticator data accepted. Extensions make it longer than the minimum, but no
 /// assertion an account needs comes near this.
-pub const MAX_AUTHENTICATOR_DATA: usize = 256;
+pub const MAX_AUTHENTICATOR_DATA_LEN: usize = 256;
 
 /// The longest client data accepted. Browsers send about 150 to 250 bytes.
-pub const MAX_CLIENT_DATA_JSON: usize = 1024;
+pub const MAX_CLIENT_DATA_JSON_LEN: usize = 1024;
 
 /// The flag a person's presence sets: a touch.
 const USER_PRESENT: u8 = 1 << 0;
@@ -103,8 +103,9 @@ pub fn check(
     r: &[u8; 32],
     s: &[u8; 32],
 ) -> Result<(), AssertionError> {
-    if !(MIN_AUTHENTICATOR_DATA..=MAX_AUTHENTICATOR_DATA).contains(&authenticator_data.len())
-        || client_data_json.len() > MAX_CLIENT_DATA_JSON
+    if !(MIN_AUTHENTICATOR_DATA_LEN..=MAX_AUTHENTICATOR_DATA_LEN)
+        .contains(&authenticator_data.len())
+        || client_data_json.len() > MAX_CLIENT_DATA_JSON_LEN
     {
         return Err(AssertionError::Malformed);
     }
@@ -120,7 +121,7 @@ pub fn check(
     check_client_data(client_data_json, expected.challenge, expected.origin_hash)?;
 
     // The authenticator data and the client data's hash, in one buffer for the hash call.
-    let mut signed = [0u8; MAX_AUTHENTICATOR_DATA + 32];
+    let mut signed = [0u8; MAX_AUTHENTICATOR_DATA_LEN + 32];
     let length = authenticator_data.len();
     signed[..length].copy_from_slice(authenticator_data);
     signed[length..length + 32].copy_from_slice(sha256(client_data_json).as_ref());

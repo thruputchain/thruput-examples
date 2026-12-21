@@ -39,9 +39,10 @@ use thruput_testkit::{
 
 type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
 
-// The account's interface name and version, from which `session_tx` derives the selector of the
-// transactions the session key signs.
+/// The account's interface name, from which `session_tx` derives the selector of `pay`.
 const ACCOUNT_INTERFACE: &str = "PasskeyAccount";
+
+/// The account's interface version: its crate's.
 const ACCOUNT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const SESSION_SEED: [u8; 32] = [0x51; 32];
