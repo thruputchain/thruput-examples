@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use passkey::p256;
 use passkey::webauthn::*;
+use std::panic::AssertUnwindSafe;
 use thruput_sdk::*;
 
 // Run `f` in a transaction, where the hash host call is.
@@ -12,7 +13,7 @@ fn in_transaction<T: WriteXDR + ReadXDROwned>(f: impl FnOnce() -> T) -> T {
     let env = TestEnvironment::no_cost();
     let result = env.transact(|tx| {
         tx.call(&ContractAddress::named("caller"))
-            .run(std::panic::AssertUnwindSafe(f))
+            .run(AssertUnwindSafe(f))
     });
     result.assert_success();
     result.assert_return_as()

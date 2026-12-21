@@ -8,6 +8,7 @@ mod common;
 
 use common::*;
 use passkey::*;
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use thruput_erc20_if::ERC20Client;
@@ -41,7 +42,7 @@ fn run<T: Send + 'static>(
     who: ContractAddress,
     f: impl Fn() -> T,
 ) -> (T, Cost) {
-    let f = std::panic::AssertUnwindSafe(f);
+    let f = AssertUnwindSafe(f);
     let out = Arc::new(Mutex::new(None));
     let result = env.transact(|tx| {
         tx.call(&who).run(|| {

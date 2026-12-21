@@ -14,8 +14,10 @@ if [ ! -v NO_BUILD ]; then
     thruput build -p passkey
 fi
 
-export THRUPUT_DEVNODE_BINARY="${THRUPUT_DEVNODE_BINARY:-$(thruput toolchain which)}"
-export THRUPUT_TESTKIT_ARTIFACT_ROOT="$(realpath target/thruput)"
+THRUPUT_DEVNODE_BINARY="${THRUPUT_DEVNODE_BINARY:-$(thruput toolchain which)}"
+export THRUPUT_DEVNODE_BINARY
+THRUPUT_TESTKIT_ARTIFACT_ROOT="$(realpath target/thruput)"
+export THRUPUT_TESTKIT_ARTIFACT_ROOT
 
 cargo test -p passkey --locked \
     --test testkit_passkey \

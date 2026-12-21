@@ -40,8 +40,10 @@ const SIGNATURE: P256Signature = P256Signature {
     s: hex!("4bb3c545ebfe7adc5e6ae8c077113f9c526a99cd739936e4fe494315096ebcae"),
 };
 
-/// The operation's expiry height and nonce.
+/// The operation's expiry height.
 const EXPIRY: i64 = 1_000_000;
+
+/// The operation's nonce.
 const NONCE: u64 = 1;
 
 /// The body of the operation: the session the passkey opened.

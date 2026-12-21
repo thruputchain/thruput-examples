@@ -12,6 +12,7 @@ use common::*;
 use ed25519_dalek::{Signer as _, SigningKey};
 use passkey::webauthn::AssertionError;
 use passkey::*;
+use std::cell::Cell;
 use std::panic::AssertUnwindSafe;
 use thruput_domain_separator::transaction_signature_preimage;
 use thruput_erc20_if::ERC20Client;
@@ -35,11 +36,13 @@ const FUNDS: i64 = 1_000_000;
 
 const TIP: i128 = 50;
 
-/// The first block's time, and how long a test session lasts.
+/// How long a test session lasts.
+const SESSION_LENGTH: TimeSpan = TimeSpan::from_mins(15);
+
+/// The first block's time.
 fn start() -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
 }
-const SESSION_LENGTH: TimeSpan = TimeSpan::from_mins(15);
 
 fn session_key(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
@@ -54,7 +57,7 @@ struct Fixture {
     passkey: Signer,
     code: MockContract,
     /// The next operation's nonce.
-    nonce: std::cell::Cell<u64>,
+    nonce: Cell<u64>,
 }
 
 impl Fixture {
@@ -85,7 +88,7 @@ impl Fixture {
             env,
             passkey,
             code,
-            nonce: std::cell::Cell::new(1),
+            nonce: Cell::new(1),
         }
     }
 

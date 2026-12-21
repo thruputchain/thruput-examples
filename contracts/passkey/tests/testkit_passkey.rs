@@ -16,8 +16,10 @@
 mod common;
 
 use common::*;
+use ed25519_dalek::{Signer as _, SigningKey};
 use passkey::{Action, PasskeyAccountRemote, Request, SessionTerms};
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 use thruput_domain_separator::transaction_signature_preimage;
 use thruput_json_rpc_client::DecodedResponse;
 use thruput_json_rpc_types::{
@@ -37,9 +39,10 @@ use thruput_testkit::{
 
 type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
 
-// The account's interface identity, from which `session_tx` derives the selector of the
+// The account's interface name and version, from which `session_tx` derives the selector of the
 // transactions the session key signs.
-const ACCOUNT_IF: (&str, &str) = ("PasskeyAccount", "0.1.0");
+const ACCOUNT_INTERFACE: &str = "PasskeyAccount";
+const ACCOUNT_VERSION: &str = "0.1.0";
 
 const SESSION_SEED: [u8; 32] = [0x51; 32];
 const STRANGER_SEED: [u8; 32] = [0x52; 32];
@@ -89,10 +92,9 @@ async fn session_tx(
     seed: &[u8; 32],
     nonce: u64,
 ) -> String {
-    use ed25519_dalek::Signer as _;
     let tx = build_call_transaction(BuildCallTransaction {
         invoked_address: account,
-        entrypoint: entrypoint_id(ACCOUNT_IF.0, ACCOUNT_IF.1, "pay"),
+        entrypoint: entrypoint_id(ACCOUNT_INTERFACE, ACCOUNT_VERSION, "pay"),
         calldata: xdrs::cxs::encode(&(to, amount)).expect("encode args"),
         gas_limit: GAS_LIMIT,
         block_expiry_height: height(ctx).await + HORIZON,
@@ -105,7 +107,7 @@ async fn session_tx(
         },
     });
     let preimage = transaction_signature_preimage(network, &tx).expect("preimage");
-    let key = ed25519_dalek::SigningKey::from_bytes(seed);
+    let key = SigningKey::from_bytes(seed);
     let signature = DecoratedSignature {
         public_key_id: passkey::SESSION_SLOT,
         signature: Signature::Ed25519 {
@@ -161,10 +163,10 @@ fn admin() -> Agent {
         let network = network_hash(&ctx).await;
 
         // The passkey opens a session, and this agent relays it.
-        let session_key = ed25519_dalek::SigningKey::from_bytes(&SESSION_SEED);
+        let session_key = SigningKey::from_bytes(&SESSION_SEED);
         let now = TimePoint::from_unix_nanos(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos() as u64,
         );
