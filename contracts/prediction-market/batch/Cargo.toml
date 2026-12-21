@@ -34,7 +34,7 @@ erc20 = { path = "../../erc20", features = ["dev"] }
 prediction-market-orderbook = { path = "../orderbook", features = ["dev"] }
 thruput-testkit.workspace = true
 thruput-sdk = { workspace = true, features = ["remote"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio.workspace = true
 
 [[test]]
 name = "compare"

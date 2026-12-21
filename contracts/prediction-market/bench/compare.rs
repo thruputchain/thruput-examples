@@ -94,15 +94,22 @@ fn replay(bids: &[book::Bid], unit: i128, capacity: Option<i128>) {
     t.env.advance_block();
     let mut holders = Vec::new();
     let mut prices = Vec::new();
+    let yes_price = |tx: TransactResult| {
+        tx.assert_success();
+        let trades = tx.filter_events::<book::Trade>(&book);
+        assert_eq!(trades.len(), 1);
+        let trade = trades[0].payload();
+        assert_eq!(trade.side, book::Side::Yes);
+        trade.price
+    };
     let n = bids.len();
     let (exclusions, book_txs, book_peak) = if let Some(cap) = capacity {
         holders.push(users[0]);
         for (i, &user) in users[1..].iter().enumerate() {
             let tx = t.tx(user, |_, _| book.client().buy(bids[0], unit));
             if (i as i128) < cap {
-                tx.assert_success();
+                prices.push(yes_price(tx));
                 holders.push(user);
-                prices.push(bids[0].price);
             } else {
                 tx.assert_commit_failed_nondeterministically();
             }
@@ -117,10 +124,9 @@ fn replay(bids: &[book::Bid], unit: i128, capacity: Option<i128>) {
         for y in yes {
             if let Some(i) = no.iter().position(|b| y.price + b.price >= book::PAR) {
                 let b = no.remove(i);
-                t.tx(ADMIN, |_, _| book.client().cross(*y, *b, unit))
-                    .assert_success();
+                let tx = t.tx(ADMIN, |_, _| book.client().cross(*y, *b, unit));
+                prices.push(yes_price(tx));
                 holders.extend([y.maker, b.maker]);
-                prices.push(y.price - (y.price + b.price - book::PAR) / 2);
             } else {
                 t.tx(y.maker, |_, _| book.client().cancel(y.side, y.price, unit))
                     .assert_success();
