@@ -21,15 +21,15 @@ pub fn now() -> u64 {
 }
 
 pub fn read(oracle: &Address<OracleClient>, asset: &ContractAddress, max_age: u64) -> u128 {
-    let q = oracle.client().price(asset).or_throw(Error::InvalidPrice);
+    let quote = oracle.client().price(asset).or_throw(Error::InvalidPrice);
     ensure(
-        q.asset == *asset
-            && q.micros > 0
-            && q.seconds > 0
+        quote.asset == *asset
+            && quote.micros > 0
+            && quote.seconds > 0
             && now()
-                .checked_sub(q.seconds)
+                .checked_sub(quote.seconds)
                 .is_some_and(|age| age <= max_age),
         Error::InvalidPrice,
     );
-    q.micros.into()
+    quote.micros.into()
 }

@@ -5,7 +5,7 @@ pub use lending::{
 };
 use std::time::Instant;
 use thruput_erc20_if::ERC20Client;
-use thruput_sdk::storage::{Map, Value};
+use thruput_sdk::storage::{Map, Value, deletable::Deletable};
 pub use thruput_sdk::*;
 
 pub const START: u64 = 4_000_000_000;
@@ -30,18 +30,19 @@ impl Prices {
     pub fn record_payment_exclusive(&mut self, paid: u128) {
         self.payment.set_exclusive(&paid);
     }
+
     pub fn price(&self, asset: &ContractAddress) -> Option<Quote> {
         self.quotes.at(asset).try_get().none_if_missing()
     }
+
     pub fn remove(&mut self, asset: &ContractAddress) {
-        use thruput_sdk::storage::deletable::Deletable;
         assert_eq!(get_caller(), ADMIN);
         self.quotes.at_mut(asset).delete_exclusive();
     }
 
-    pub fn publish(&mut self, asset: &ContractAddress, q: Quote) {
+    pub fn publish(&mut self, asset: &ContractAddress, quote: Quote) {
         assert_eq!(get_caller(), ADMIN);
-        self.quotes.at_mut(asset).set_exclusive(&q);
+        self.quotes.at_mut(asset).set_exclusive(&quote);
     }
 }
 
@@ -640,16 +641,16 @@ fn liquidations(n: u8, writes: Writes) {
     assert_eq!(committed, expected);
     t.block(START);
     t.tx(ADMIN, |s, c| {
-        let m = c.reserve(USDC);
-        assert_eq!(m.cash, 3000 * committed);
+        let reserve = c.reserve(USDC);
+        assert_eq!(reserve.cash, 3000 * committed);
         assert_eq!(
             s.token(USDC).client().allowance(&CAROL, &s.pool),
-            1_000_000 - m.cash as i128
+            1_000_000 - reserve.cash as i128
         );
-        assert_eq!(m.cash + m.debt, total);
+        assert_eq!(reserve.cash + reserve.debt, total);
         assert_eq!(
             s.token(USDC).client().get_balance_of(&s.pool),
-            m.cash as i128
+            reserve.cash as i128
         );
         assert_eq!(s.token(ETH).client().get_balance_of(&s.pool), 0);
         assert_eq!(c.reserve(ETH).cash, 0);
@@ -663,10 +664,10 @@ fn liquidations(n: u8, writes: Writes) {
             units += position.units[USDC as usize];
         }
         assert_eq!(shares, c.reserve(ETH).shares);
-        assert_eq!(units, m.units);
+        assert_eq!(units, reserve.units);
         assert_eq!(
             s.token(USDC).client().get_balance_of(&CAROL),
-            1_000_000 - m.cash as i128
+            1_000_000 - reserve.cash as i128
         );
     })
     .assert_success();

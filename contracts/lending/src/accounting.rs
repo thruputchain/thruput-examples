@@ -6,7 +6,7 @@ pub const ONE: u128 = 1_000_000_000_000;
 const SCALE: u128 = ONE * ONE;
 const BASE_RATE_BPS: u128 = 200;
 const UTILIZATION_SLOPE_BPS: u128 = 1800;
-const LIQUIDATION_BONUS: u128 = 5;
+const LIQUIDATION_BONUS_PERCENT: u128 = 5;
 
 #[contract_exception]
 pub enum Error {
@@ -54,9 +54,11 @@ impl Index {
     pub fn debt(self, units: u128) -> u128 {
         mul_div_ceil(units, self.value, SCALE)
     }
+
     pub fn book(self, units: u128) -> u128 {
         mul_div_floor(units, self.value, SCALE)
     }
+
     pub fn borrow(self, amount: u128) -> u128 {
         mul_div_ceil(amount, SCALE, self.value)
     }
@@ -147,7 +149,8 @@ impl SharePrice {
         // Each price is a u64 oracle quote. Both products fit in 256 bits.
         Exchange {
             collateral: U256::from(self.assets) * U256::from(collateral_price * 100),
-            payment: U256::from(self.shares) * U256::from(debt_price * (100 + LIQUIDATION_BONUS)),
+            payment: U256::from(self.shares)
+                * U256::from(debt_price * (100 + LIQUIDATION_BONUS_PERCENT)),
         }
     }
 }

@@ -91,6 +91,7 @@ pub struct Lending {
     slots: CapacityConstraint,
 }
 
+/// Validate the asset ID and convert it to a portfolio array index.
 fn asset_index(asset: u32) -> usize {
     let i = asset as usize;
     ensure(i < ASSETS, Error::InvalidAsset);
@@ -132,7 +133,7 @@ impl Lending {
         log_event(&PositionChanged { owner, position });
     }
 
-    fn value(&self, cfg: &Config, position: &Position) -> (Health, [u128; ASSETS]) {
+    fn health_and_prices(&self, cfg: &Config, position: &Position) -> (Health, [u128; ASSETS]) {
         let mut collateral = 0u128;
         let mut debt = 0u128;
         let mut prices = [0; ASSETS];
@@ -166,7 +167,7 @@ impl Lending {
 
     fn check_and_mark_collateral(&mut self, cfg: &Config, position: &Position) {
         if position.units != [0; ASSETS] {
-            let (health, _) = self.value(cfg, position);
+            let (health, _) = self.health_and_prices(cfg, position);
             ensure(
                 health.debt <= health.borrow_limit,
                 Error::InsufficientCollateral,
@@ -259,7 +260,8 @@ impl Lending {
 
     /// All values use USD millionths times the common token atom scale.
     pub fn health(&self, owner: &ContractAddress) -> Health {
-        self.value(&self.config.get(), &self.position(owner)).0
+        self.health_and_prices(&self.config.get(), &self.position(owner))
+            .0
     }
 
     /// Supplied shares earn interest and immediately count as collateral.
@@ -350,7 +352,7 @@ impl Lending {
             *owner != liquidator && position.units[debt] > 0 && available > 0,
             Error::NotLiquidatable,
         );
-        let (health, prices) = self.value(&cfg, &position);
+        let (health, prices) = self.health_and_prices(&cfg, &position);
         ensure(
             health.debt > health.liquidation_limit,
             Error::NotLiquidatable,

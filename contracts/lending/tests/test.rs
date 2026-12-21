@@ -192,9 +192,12 @@ fn trade_and_liquidate(first: ContractAddress) {
     }
     t.block(START);
     t.tx(ALICE, |_, c| {
-        let m = c.reserve(USDC);
-        assert_eq!((m.cash, m.losses, m.units), (7600, 2300, 0));
-        assert_eq!(m.shares, 9900 * ONE);
+        let reserve = c.reserve(USDC);
+        assert_eq!(
+            (reserve.cash, reserve.losses, reserve.units),
+            (7600, 2300, 0)
+        );
+        assert_eq!(reserve.shares, 9900 * ONE);
         assert_eq!(c.position(&BOB), Position::default());
         assert_eq!(c.withdraw(USDC, 9899 * ONE, 0), 7599);
         assert_eq!(c.position(&ADMIN).shares[USDC as usize], ONE);
@@ -569,21 +572,27 @@ fn concurrent_changes_checkpoint_once_then_reprice_the_next_interval() {
     t.block(START + year);
     let rate = 989;
     t.tx(ADMIN, |_, c| {
-        let m = c.reserve(USDC);
+        let reserve = c.reserve(USDC);
         assert_eq!(
-            (m.rate_bps, m.cash + m.debt, m.shares),
+            (
+                reserve.rate_bps,
+                reserve.cash + reserve.debt,
+                reserve.shares
+            ),
             (rate, 253200, 240000 * ONE)
         );
     })
     .assert_success();
     t.block(START + 2 * year);
     t.tx(ADMIN, |_, c| {
-        let m = c.reserve(USDC);
-        assert_eq!(m.debt, 111000 * (10000 + rate) / 10000);
-        assert_eq!(m.cash, 142200);
+        let reserve = c.reserve(USDC);
+        assert_eq!(reserve.debt, 111_000 * (10_000 + rate) / 10_000);
+        assert_eq!(reserve.cash, 142_200);
         assert_eq!(
-            m.price.claim(c.position(&CAROL).shares[USDC as usize]),
-            (m.cash + m.debt) / 12
+            reserve
+                .price
+                .claim(c.position(&CAROL).shares[USDC as usize]),
+            (reserve.cash + reserve.debt) / 12
         );
     })
     .assert_success();
