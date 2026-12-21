@@ -65,7 +65,7 @@ async fn measure(mut ctx: AgentContext) -> Result<()> {
             question: "Will the home team win?".try_into().unwrap(),
             collateral: collateral.into(),
             resolver: owner,
-            window: 2,
+            window_len: 2,
             close: 1000,
             deadline: 1001,
         }),
@@ -126,7 +126,6 @@ async fn dense_batch() -> Result<()> {
     let mut config = LocalNetworkConfig::default();
     config.block_driver = BlockDriverConfig::manual();
     config.initial_account_tokens = 1_000_000_000_000;
-    config.hog_devnode_binary = std::env::var_os("THRUPUT_DEVNODE_BINARY").map(Into::into);
     let scenario = Scenario::builder("dense-auction")
         .network(NetworkConfig::local(config))
         .artifact("erc20", root.join("erc20.rv32a"))

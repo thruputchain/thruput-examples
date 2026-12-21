@@ -82,7 +82,7 @@ fn window_boundaries_and_timeout() {
         );
         assert_eq!(
             m.try_clear(0).unwrap_err().try_as(),
-            Some(Error::WrongWindow)
+            Some(Error::WrongBatch)
         );
     })
     .assert_success();
@@ -92,11 +92,11 @@ fn window_boundaries_and_timeout() {
         assert_eq!(m.current_batch(), Some(1));
         assert_eq!(
             m.try_submit(0, No, 38, 1).unwrap_err().try_as(),
-            Some(Error::WrongWindow)
+            Some(Error::WrongBatch)
         );
         assert_eq!(
             m.try_cancel(&id).unwrap_err().try_as(),
-            Some(Error::WrongWindow)
+            Some(Error::WrongBatch)
         );
         assert_eq!(m.clear(0).yes_price, None);
     })

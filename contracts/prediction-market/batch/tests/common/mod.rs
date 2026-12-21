@@ -17,8 +17,8 @@ pub fn contention(scale: i128, outcome: Outcome, order: impl Iterator<Item = u8>
         .collect();
     t.close();
     t.tx(ADMIN, |m, _| {
-        let c = m.clear(0);
-        assert_eq!((c.yes_price, c.pairs), (Some(62), 64 * scale));
+        let clearing = m.clear(0);
+        assert_eq!((clearing.yes_price, clearing.pairs), (Some(62), 64 * scale));
         m.resolve(outcome);
     })
     .assert_success();
@@ -30,9 +30,9 @@ pub fn contention(scale: i128, outcome: Outcome, order: impl Iterator<Item = u8>
     };
     for id in ids.iter().rev() {
         t.tx(CAROL, |m, _| {
-            let s = m.settle(id);
-            assert_eq!((s.numerator, s.denominator), (64 * scale, 65 * scale));
-            assert_eq!((s.refund, s.win, s.void), (refund, win, void));
+            let fill = m.settle(id);
+            assert_eq!((fill.numerator, fill.denominator), (64 * scale, 65 * scale));
+            assert_eq!((fill.refund, fill.win, fill.void), (refund, win, void));
         })
         .assert_success();
     }
@@ -117,6 +117,7 @@ pub fn price_priority() {
 pub fn clearing_without_rationing(outcome: Outcome) {
     let users: Vec<_> = (10..16).map(|i| ContractAddress::new([i; 32])).collect();
     let t = Test::new(&users);
+    // Side, limit, quantity, expected fill, expected refund.
     let orders = [
         (Yes, 70, 100, 100, 500),
         (Yes, 65, 200, 200, 0),
@@ -134,15 +135,18 @@ pub fn clearing_without_rationing(outcome: Outcome) {
     let market = t.market;
     t.tx(ADMIN, |m, token| {
         assert_eq!(token.get_balance_of(&market), 55250);
-        let c = m.clear(0);
-        assert_eq!((c.yes_price, c.pairs, c.boundary), (Some(65), 300, None));
+        let clearing = m.clear(0);
+        assert_eq!(
+            (clearing.yes_price, clearing.pairs, clearing.boundary),
+            (Some(65), 300, None)
+        );
     })
     .assert_success();
     t.env.advance_block();
     for (id, (_, _, _, filled, refund)) in ids.iter().zip(orders) {
         t.tx(BOB, |m, _| {
-            let s = m.settle(id);
-            assert_eq!((s.win, s.refund), (100 * filled, refund));
+            let fill = m.settle(id);
+            assert_eq!((fill.win, fill.refund), (100 * filled, refund));
         })
         .assert_success();
     }

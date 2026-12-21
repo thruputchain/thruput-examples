@@ -41,32 +41,37 @@ pub fn clear(yes: &mut Book, no: &mut Book) -> Clearing {
         yes_price: None,
         boundary: None,
     };
-    for p in ticks.clone() {
-        result.pairs = result.pairs.max(yes[p].min(no[PAR as usize - p]));
+    for yes_price in ticks.clone() {
+        let no_price = PAR as usize - yes_price;
+        result.pairs = result.pairs.max(yes[yes_price].min(no[no_price]));
     }
-    let q = result.pairs;
-    if q == 0 {
+    let pairs = result.pairs;
+    if pairs == 0 {
         return result;
     }
 
     // All better bids must fit. The feasible prices form a single interval.
-    let mut feasible = ticks.filter(|&p| {
-        let n = PAR as usize - p;
-        yes[p + 1] <= q && q <= yes[p] && no[n + 1] <= q && q <= no[n]
+    let mut feasible = ticks.filter(|&yes_price| {
+        let no_price = PAR as usize - yes_price;
+        yes[yes_price + 1] <= pairs
+            && pairs <= yes[yes_price]
+            && no[no_price + 1] <= pairs
+            && pairs <= no[no_price]
     });
     let low = feasible.next().unwrap();
     let high = feasible.next_back().unwrap_or(low);
-    let p = (low + high).div_ceil(2);
-    result.yes_price = Some(p as u32);
+    let yes_price = (low + high).div_ceil(2);
+    let no_price = PAR as usize - yes_price;
+    result.yes_price = Some(yes_price as u32);
 
     // The smaller side sets volume, so at most one side needs rationing.
-    for (side, book, tick) in [(Side::Yes, yes, p), (Side::No, no, PAR as usize - p)] {
+    for (side, book, tick) in [(Side::Yes, yes, yes_price), (Side::No, no, no_price)] {
         let better = book[tick + 1];
-        assert!(better <= q && q <= book[tick]);
-        if book[tick] > q {
+        assert!(better <= pairs && pairs <= book[tick]);
+        if book[tick] > pairs {
             result.boundary = Some(Boundary {
                 side,
-                available: q - better,
+                available: pairs - better,
                 requested: book[tick] - better,
             });
         }

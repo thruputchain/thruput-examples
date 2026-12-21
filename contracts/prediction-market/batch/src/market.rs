@@ -12,7 +12,7 @@ pub struct Config {
     pub question: Question,
     pub collateral: Address<ERC20Client>,
     pub resolver: ContractAddress,
-    pub window: i64,
+    pub window_len: i64,
     pub close: i64,
     pub deadline: i64,
 }
@@ -41,7 +41,7 @@ pub enum Error {
     InvalidConfig = 2,
     InvalidPrice = 3,
     InvalidSize = 4,
-    WrongWindow = 5,
+    WrongBatch = 5,
     EmptyBatch = 6,
     AlreadyCleared = 7,
     NotCleared = 8,
@@ -119,20 +119,20 @@ impl BatchMarket {
     }
 
     // At close this advances past the last batch, even for a short final window.
-    fn window_index(&self, cfg: &Config) -> i64 {
+    fn batch_index(&self, cfg: &Config) -> i64 {
         let start = self.start();
         if height() >= cfg.close {
-            (cfg.close - 1 - start) / cfg.window + 1
+            (cfg.close - 1 - start) / cfg.window_len + 1
         } else {
-            (height() - start) / cfg.window
+            (height() - start) / cfg.window_len
         }
     }
 
     fn collateral_while_open(&self, batch: i64) -> Address<ERC20Client> {
         let cfg = self.config();
         ensure(
-            height() < cfg.close && batch == self.window_index(&cfg),
-            Error::WrongWindow,
+            height() < cfg.close && batch == self.batch_index(&cfg),
+            Error::WrongBatch,
         );
         cfg.collateral
     }
@@ -152,7 +152,7 @@ impl BatchMarket {
             !cfg.question.trim().is_empty()
                 && cfg.collateral != Address::default()
                 && cfg.resolver != ContractAddress::default()
-                && cfg.window > 0
+                && cfg.window_len > 0
                 && height() < cfg.close
                 && cfg.close < cfg.deadline,
             Error::InvalidConfig,
@@ -171,7 +171,7 @@ impl BatchMarket {
 
     pub fn current_batch(&self) -> Option<i64> {
         let cfg = self.config();
-        (height() < cfg.close).then(|| self.window_index(&cfg))
+        (height() < cfg.close).then(|| self.batch_index(&cfg))
     }
 
     pub fn order(&self, id: &OrderId) -> Option<Order> {
@@ -241,8 +241,8 @@ impl BatchMarket {
     /// Read only the frozen histogram, regardless of the number of orders.
     pub fn clear(&mut self, batch: i64) -> Clearing {
         ensure(
-            (0..self.window_index(&self.config())).contains(&batch),
-            Error::WrongWindow,
+            (0..self.batch_index(&self.config())).contains(&batch),
+            Error::WrongBatch,
         );
         ensure(self.clearing(batch).is_none(), Error::AlreadyCleared);
         let mut yes: Book = [0; PAR as usize + 1];

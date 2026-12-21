@@ -44,7 +44,7 @@ impl Test {
                     question: "Will the home team win in regulation?".try_into().unwrap(),
                     collateral: token,
                     resolver: ADMIN,
-                    window: 5,
+                    window_len: 5,
                     close,
                     deadline: close + 2,
                 });

@@ -1,4 +1,4 @@
-//! RV32 binary for the prediction market. See contracts/counter/src/main.rs.
+//! RV32 binary for the order-book prediction market. See contracts/counter/src/main.rs.
 #![no_std]
 #![no_main]
 
