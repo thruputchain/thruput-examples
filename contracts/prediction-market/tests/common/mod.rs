@@ -26,7 +26,7 @@ impl Test {
     pub fn new(users: &[ContractAddress]) -> Self {
         let env = TestEnvironment::new(None);
         let token_hash = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
-        let hash = super::register_market(&env);
+        let market_hash = super::register_market(&env);
         let token_nonce = DeployNonce::new([1; 32].into());
         let market_nonce = DeployNonce::new([2; 32].into());
         env.setup_grant_storage_tokens(&ADMIN, 1_000_000_000);
@@ -34,7 +34,7 @@ impl Test {
             tx.call(&ADMIN).run(|| {
                 [
                     *token_hash.deploy_address(&token_nonce),
-                    *hash.deploy_address(&market_nonce),
+                    *market_hash.deploy_address(&market_nonce),
                 ]
             })
         });
@@ -46,7 +46,7 @@ impl Test {
             tx.call(&ADMIN).run(|| {
                 let token = token_hash.deploy(&token_nonce);
                 token.client().initialize(&ADMIN);
-                let market = hash.deploy(&market_nonce);
+                let market = market_hash.deploy(&market_nonce);
                 let close = get_block_height().as_blocks() + 8;
                 market.client().initialize(Config {
                     question: "Will the home team win in regulation?".try_into().unwrap(),
@@ -77,9 +77,11 @@ impl Test {
         who: ContractAddress,
         f: impl FnOnce(PredictionMarketClient, ERC20Client) + std::panic::UnwindSafe,
     ) -> TransactResult {
-        let (m, t) = (self.market, self.token);
-        self.env
-            .transact(|tx| tx.call(&who).run(move || f(m.client(), t.client())))
+        let (market, token) = (self.market, self.token);
+        self.env.transact(|tx| {
+            tx.call(&who)
+                .run(move || f(market.client(), token.client()))
+        })
     }
 
     pub fn close(&self) {

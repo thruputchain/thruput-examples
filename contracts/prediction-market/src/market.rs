@@ -4,6 +4,8 @@ use thruput_sdk::*;
 
 /// Collateral atoms per complete set. One winning share pays this many atoms.
 pub const PAR: u32 = 100;
+
+/// The binary question, capped at 256 UTF-8 bytes to keep the market configuration small.
 pub type Question = heapless::String<256>;
 
 #[contract_type]
@@ -113,7 +115,7 @@ pub struct PredictionMarket {
 
 enum Fill {
     IssuePair,
-    Resale,
+    ResellShares,
 }
 
 fn ensure_positive(quantity: i128) {
@@ -137,7 +139,7 @@ impl PredictionMarket {
         cfg.collateral
     }
 
-    fn change(&mut self, bid: Bid, delta: i128) {
+    fn adjust_bid(&mut self, bid: Bid, delta: i128) {
         ensure((1..PAR).contains(&bid.price), Error::InvalidPrice);
         let mut remaining = self.bids.at_mut(&bid);
         let mut level = self.depth.at_mut(&(bid.side, bid.price));
@@ -173,11 +175,11 @@ impl PredictionMarket {
 
     fn fill(&mut self, bid: Bid, other: ContractAddress, price: u32, quantity: i128, kind: Fill) {
         ensure(bid.maker != other, Error::SelfTrade);
-        self.change(bid, -quantity);
+        self.adjust_bid(bid, -quantity);
         self.credit(bid.maker, bid.side, quantity);
         match kind {
             Fill::IssuePair => self.credit(other, bid.side.opposite(), quantity),
-            Fill::Resale => self.burn(other, bid.side, quantity),
+            Fill::ResellShares => self.burn(other, bid.side, quantity),
         }
         log_event(&Trade {
             buyer: &bid.maker,
@@ -233,7 +235,7 @@ impl PredictionMarket {
         let token = self.collateral_while_open();
         ensure_positive(quantity);
         let maker = get_caller();
-        self.change(Bid { maker, side, price }, quantity);
+        self.adjust_bid(Bid { maker, side, price }, quantity);
         token
             .client()
             .transfer_from(&maker, &get_current_address(), cost(price, quantity));
@@ -243,7 +245,7 @@ impl PredictionMarket {
     pub fn cancel(&mut self, side: Side, price: u32, quantity: i128) {
         ensure_positive(quantity);
         let maker = get_caller();
-        self.change(Bid { maker, side, price }, -quantity);
+        self.adjust_bid(Bid { maker, side, price }, -quantity);
         self.config()
             .collateral
             .client()
@@ -268,7 +270,7 @@ impl PredictionMarket {
         let token = self.collateral_while_open();
         ensure_positive(quantity);
         let taker = get_caller();
-        self.fill(bid, taker, bid.price, quantity, Fill::Resale);
+        self.fill(bid, taker, bid.price, quantity, Fill::ResellShares);
         token.client().transfer(&taker, cost(bid.price, quantity));
     }
 
@@ -286,7 +288,7 @@ impl PredictionMarket {
             Error::InvalidPrice,
         );
         ensure(yes.price + no.price >= PAR, Error::NotCrossed);
-        self.change(no, -quantity);
+        self.adjust_bid(no, -quantity);
         let surplus = yes.price + no.price - PAR;
         let yes_refund = surplus / 2;
         let no_refund = surplus - yes_refund;
