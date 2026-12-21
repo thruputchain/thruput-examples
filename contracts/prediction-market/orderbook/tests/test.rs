@@ -2,7 +2,7 @@ mod common;
 use common::*;
 
 fn register_market(env: &TestEnvironmentHandle) -> ContractHash<PredictionMarketClient> {
-    ContractHash::of_mock(&prediction_market::register_mock_contract(env))
+    ContractHash::of_mock(&prediction_market_orderbook::register_mock_contract(env))
 }
 
 #[test]

@@ -3,6 +3,9 @@
 An example port (not for production) of [SPEEDEX], a batch exchange, to Thruput: several assets,
 one set of valuation prices per batch, and every offer in the batch trading at those prices.
 
+For a smaller example of aggregation, clearing and independent settlement,
+see the [binary prediction market](../prediction-market/batch/README.md).
+
 - [`engine`](src/engine.rs): the arithmetic -- the limit-price grid, tâtonnement over aggregate
   supply and demand, the circulation that turns its prices into exact trades, and the rule that
   settles one offer. Plain functions over plain numbers, with no storage behind them, tested on their

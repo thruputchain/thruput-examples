@@ -1,0 +1,45 @@
+[package]
+name = "prediction-market-batch"
+description = "A binary prediction market with frequent batch auctions"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev", "unique-ids/dev"]
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "prediction_market_batch"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[dependencies]
+unique-ids = { path = "../../swap/unique-ids" }
+thruput-sdk = { workspace = true }
+thruput-erc20-if = { workspace = true }
+heapless.workspace = true
+
+[dev-dependencies]
+prediction-market-batch = { path = ".", features = ["dev"] }
+erc20 = { path = "../../erc20", features = ["dev"] }
+prediction-market-orderbook = { path = "../orderbook", features = ["dev"] }
+thruput-testkit.workspace = true
+thruput-sdk = { workspace = true, features = ["remote"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "compare"
+path = "../bench/compare.rs"
+
+[[test]]
+name = "gas"
+path = "../bench/gas.rs"

@@ -2267,12 +2267,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "prediction-market"
+name = "prediction-market-batch"
 version = "0.1.0"
 dependencies = [
  "erc20",
  "heapless",
- "prediction-market",
+ "prediction-market-batch",
+ "prediction-market-orderbook",
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "thruput-testkit",
+ "tokio",
+ "unique-ids",
+]
+
+[[package]]
+name = "prediction-market-orderbook"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "heapless",
+ "prediction-market-orderbook",
  "thruput-erc20-if",
  "thruput-sdk",
 ]

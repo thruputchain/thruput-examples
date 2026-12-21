@@ -2,4 +2,4 @@
 #![no_std]
 #![no_main]
 
-extern crate prediction_market;
+extern crate prediction_market_orderbook;
