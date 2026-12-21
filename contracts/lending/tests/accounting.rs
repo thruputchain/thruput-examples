@@ -39,6 +39,6 @@ fn rounding_never_overstates_receivables() {
                 assert_eq!(index.repay(units, u128::MAX), (index.debt(units), units));
             }
         }
-        assert_eq!(up(u128::MAX, u128::MAX, u128::MAX), u128::MAX);
+        assert_eq!(mul_div_ceil(u128::MAX, u128::MAX, u128::MAX), u128::MAX);
     });
 }

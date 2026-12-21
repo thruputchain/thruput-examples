@@ -15,24 +15,29 @@ pub enum Error {
     Overflow = 4,
     InvalidPrice = 5,
     InsufficientCollateral = 6,
-    Healthy = 7,
+    NotLiquidatable = 7,
     Slippage = 8,
     InsufficientCash = 9,
     Repricing = 10,
     InvalidCollateral = 11,
 }
 
-pub fn down(a: u128, b: u128, d: u128) -> u128 {
-    checked_mul_div_u128(a, b, d).or_throw(Error::Overflow)
+pub fn mul_div_floor(a: u128, b: u128, denominator: u128) -> u128 {
+    checked_mul_div_u128(a, b, denominator).or_throw(Error::Overflow)
 }
 
-pub fn up(a: u128, b: u128, d: u128) -> u128 {
-    U256::checked_mul_div_rounding(U256::from(a), U256::from(b), U256::from(d), Rounding::Ceil)
-        .and_then(|n| u128::try_from(n).ok())
-        .or_throw(Error::Overflow)
+pub fn mul_div_ceil(a: u128, b: u128, denominator: u128) -> u128 {
+    U256::checked_mul_div_rounding(
+        U256::from(a),
+        U256::from(b),
+        U256::from(denominator),
+        Rounding::Ceil,
+    )
+    .and_then(|n| u128::try_from(n).ok())
+    .or_throw(Error::Overflow)
 }
 
-/// Debt shares start at ONE per atom. Price them up for a payoff and down
+/// Debt units start at `ONE` per atom. Round up for a payoff and down
 /// for the pool, so the sum of payoffs always covers the book value.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,13 +48,13 @@ pub struct Index {
 
 impl Index {
     pub fn debt(self, units: u128) -> u128 {
-        up(units, self.value, SCALE)
+        mul_div_ceil(units, self.value, SCALE)
     }
     pub fn book(self, units: u128) -> u128 {
-        down(units, self.value, SCALE)
+        mul_div_floor(units, self.value, SCALE)
     }
     pub fn borrow(self, amount: u128) -> u128 {
-        up(amount, SCALE, self.value)
+        mul_div_ceil(amount, SCALE, self.value)
     }
 
     /// A capped payment, with a separate full-close path to clear fractional dust.
@@ -58,7 +63,7 @@ impl Index {
         if limit >= due {
             (due, units)
         } else {
-            (limit, down(limit, SCALE, self.value))
+            (limit, mul_div_floor(limit, SCALE, self.value))
         }
     }
 
@@ -77,7 +82,7 @@ impl Index {
         }
         let debt = self.book(units);
         let rate = rate_bps(cash, debt);
-        let interest = down(self.value, rate * u128::from(elapsed), YEAR * 10_000);
+        let interest = mul_div_floor(self.value, rate * u128::from(elapsed), YEAR * 10_000);
         Self {
             value: self.value.checked_add(interest).or_throw(Error::Overflow),
             seconds: now,
@@ -91,5 +96,5 @@ pub fn rate_bps(cash: u128, debt: u128) -> u128 {
         return BASE_RATE_BPS;
     }
     let assets = cash.checked_add(debt).or_throw(Error::Overflow);
-    BASE_RATE_BPS + down(UTILIZATION_SLOPE_BPS, debt, assets)
+    BASE_RATE_BPS + mul_div_floor(UTILIZATION_SLOPE_BPS, debt, assets)
 }

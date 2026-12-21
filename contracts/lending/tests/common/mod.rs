@@ -207,7 +207,7 @@ pub fn loan() -> Test {
     let t = Test::new(10);
     t.fund(&[ALICE, BOB, CAROL]);
     t.tx(ALICE, |_, c| {
-        c.supply(10000, 0);
+        c.supply(10_000, 0);
     })
     .assert_success();
     t.tx(BOB, |_, c| c.pledge(0, 1000)).assert_success();
@@ -264,7 +264,7 @@ pub fn crash() {
         assert_eq!(c.health(&BOB).liquidation_limit, 8000);
         assert_eq!(
             c.try_liquidate(&BOB, 0, 3000, 0).unwrap_err().try_as(),
-            Some(Error::Healthy)
+            Some(Error::NotLiquidatable)
         );
     })
     .assert_success();
