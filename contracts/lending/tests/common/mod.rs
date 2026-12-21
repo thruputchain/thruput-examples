@@ -240,6 +240,22 @@ pub fn mutual_loans() {
         assert_eq!(s.tokens[0].client().get_balance_of(&CAROL), 980_000);
     })
     .assert_success();
+    // Another $600 payment leaves 3.05 ETH. Rounding to 3 ETH would allow
+    // a third liquidation even though the debt is below the $3,416 limit.
+    t.tx(CAROL, |_, c| {
+        c.liquidate(&ALICE, USDC, ETH, 6000, 0);
+        let health = c.health(&ALICE);
+        assert_eq!(health.collateral, 42_700 * USD);
+        assert_eq!(health.debt, 34_000 * USD);
+        assert_eq!(health.liquidation_limit, 34_160 * USD);
+        assert_eq!(
+            c.try_liquidate(&ALICE, USDC, ETH, 34_000, 0)
+                .unwrap_err()
+                .try_as(),
+            Some(Error::NotLiquidatable)
+        );
+    })
+    .assert_success();
 }
 
 pub fn cascading_losses() {

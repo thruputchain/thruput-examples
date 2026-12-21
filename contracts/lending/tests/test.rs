@@ -145,7 +145,7 @@ fn a_fractional_claim_survives_until_the_last_fill() {
         assert_eq!(half.seized_shares, ONE / 2);
         let eth = c.liquidate(&BOB, USDC, ETH, 4000, 0);
         assert_eq!(eth.losses, [0; ASSETS]);
-        assert_eq!(c.health(&BOB).collateral, 0);
+        assert_eq!(c.health(&BOB).collateral, 1_050_000);
         assert_eq!(
             c.try_write_off(&BOB).unwrap_err().try_as(),
             Some(Error::NotLiquidatable)

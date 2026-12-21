@@ -111,13 +111,6 @@ fn push(token: &Token, amount: u128) {
         .transfer(&get_caller(), positive_delta(amount));
 }
 
-fn add_value(total: u128, amount: u128, price: u128) -> u128 {
-    amount
-        .checked_mul(price)
-        .and_then(|value| total.checked_add(value))
-        .or_throw(Error::Overflow)
-}
-
 impl Lending {
     fn save(&mut self, owner: &ContractAddress, position: Position) {
         let mut slot = self.positions.at_mut(owner);
@@ -138,8 +131,8 @@ impl Lending {
     }
 
     fn value(&self, cfg: &Config, position: &Position) -> (Health, [u128; ASSETS]) {
-        let mut collateral = 0;
-        let mut debt = 0;
+        let mut collateral = 0u128;
+        let mut debt = 0u128;
         let mut prices = [0; ASSETS];
         for (i, price) in prices.iter_mut().enumerate() {
             if position.shares[i] == 0 && position.units[i] == 0 {
@@ -148,9 +141,14 @@ impl Lending {
             *price = oracle::read(&cfg.oracle, &cfg.tokens[i], cfg.max_age);
             let reserve = self.reserves.at(i as u32).view();
             if position.shares[i] > 0 {
-                collateral = add_value(collateral, reserve.price.claim(position.shares[i]), *price);
+                let value = reserve.price.value(position.shares[i], *price);
+                collateral = collateral.checked_add(value).or_throw(Error::Overflow);
             } else {
-                debt = add_value(debt, reserve.index.debt(position.units[i]), *price);
+                let payoff = reserve.index.debt(position.units[i]);
+                debt = payoff
+                    .checked_mul(*price)
+                    .and_then(|v| debt.checked_add(v))
+                    .or_throw(Error::Overflow);
             }
         }
         let borrow_limit = mul_div_floor(collateral, BORROW_LTV, 100);

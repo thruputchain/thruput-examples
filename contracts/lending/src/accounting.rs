@@ -131,6 +131,17 @@ impl SharePrice {
         mul_div_floor(shares, self.assets, self.shares)
     }
 
+    /// Value fractional atoms before rounding down to the monetary unit.
+    pub(crate) fn value(self, shares: u128, price: u128) -> u128 {
+        U256::checked_mul_div(
+            U256::from(shares),
+            U256::from(self.assets) * U256::from(price),
+            U256::from(self.shares),
+        )
+        .and_then(|n| u128::try_from(n).ok())
+        .or_throw(Error::Overflow)
+    }
+
     pub(crate) fn liquidation(self, collateral_price: u128, debt_price: u128) -> Exchange {
         ensure(self.assets > 0, Error::NoAssets);
         // Each price is a u64 oracle quote. Both products fit in 256 bits.
