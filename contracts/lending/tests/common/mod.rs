@@ -172,6 +172,141 @@ pub fn users(n: u8) -> Vec<ContractAddress> {
     (0..n).map(|i| ContractAddress::new([10 + i; 32])).collect()
 }
 
+// Ten atoms per token so the example can pay out exactly 1.5 ETH.
+pub fn mutual_loans() {
+    let t = Test::new(2);
+    t.fund(&[ALICE, BOB, CAROL]);
+    t.tx(ADMIN, |s, _| s.price(1, 2_000_000_000, START))
+        .assert_success();
+    t.tx(ALICE, |_, c| {
+        c.supply(ETH, 50, 0);
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| {
+        c.supply(USDC, 200_000, 0);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(ALICE, |_, c| {
+        assert_eq!(c.health(&ALICE).available, 70_000 * USD);
+        c.borrow(USDC, 60_000);
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| c.borrow(ETH, 50)).assert_success();
+    t.tx(ADMIN, |s, _| s.price(1, 1_400_000_000, START))
+        .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.reserve(ETH).rate_bps, 2000);
+        assert_eq!(c.reserve(USDC).rate_bps, 740);
+        assert_eq!(c.health(&ALICE).liquidation_limit, 56_000 * USD);
+        let fill = c.liquidate(&ALICE, USDC, ETH, 20_000, 15 * ONE);
+        assert_eq!((fill.paid, fill.seized_shares), (20_000, 15 * ONE));
+        assert_eq!(c.health(&ALICE).debt, 40_000 * USD);
+        assert_eq!(c.health(&CAROL).available, 0);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(BOB, |_, c| assert_eq!(c.repay(ETH, 20), 20))
+        .assert_success();
+    t.tx(CAROL, |_, c| {
+        assert_eq!(
+            c.try_redeem(ETH, 15 * ONE, 0).unwrap_err().try_as(),
+            Some(Error::InsufficientCash)
+        );
+        assert_eq!(c.receipts(&CAROL, ETH), 15 * ONE);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(
+            c.try_redeem(ETH, 15 * ONE, 16).unwrap_err().try_as(),
+            Some(Error::Slippage)
+        );
+        assert_eq!(c.redeem(ETH, 15 * ONE, 15), 15);
+    })
+    .assert_success();
+    t.tx(CAROL, |_, c| {
+        c.redeem(ETH, 15 * ONE, 0);
+    })
+    .assert_commit_failed_nondeterministically();
+    t.block(START);
+    t.tx(ADMIN, |s, c| {
+        let eth = c.reserve(ETH);
+        assert_eq!((eth.cash, eth.debt, eth.shares), (5, 30, 35 * ONE));
+        assert_eq!(eth.shares, c.position(&ALICE).shares[1]);
+        assert_eq!(c.receipts(&CAROL, ETH), 0);
+        assert_eq!(s.tokens[1].client().get_balance_of(&CAROL), 1_000_015);
+        assert_eq!(s.tokens[0].client().get_balance_of(&CAROL), 980_000);
+    })
+    .assert_success();
+}
+
+pub fn cascading_losses() {
+    let t = Test::new(3);
+    t.fund(&[ALICE, BOB, CAROL, ADMIN]);
+    t.tx(ALICE, |_, c| {
+        c.supply(USDC, 400, 0);
+    })
+    .assert_success();
+    t.tx(BOB, |_, c| {
+        c.supply(ETH, 100, 0);
+    })
+    .assert_success();
+    t.tx(ADMIN, |_, c| {
+        c.supply(BTC, 15, 0);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(BOB, |_, c| {
+        c.borrow(USDC, 400);
+        c.borrow(BTC, 15);
+        assert_eq!(c.health(&BOB).available, 0);
+    })
+    .assert_success();
+    t.tx(ADMIN, |s, c| {
+        c.borrow(ETH, 20);
+        s.price(1, 1_000_000, START);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(
+            c.try_write_off(&ADMIN).unwrap_err().try_as(),
+            Some(Error::NotLiquidatable)
+        );
+        let fill = c.liquidate(&BOB, USDC, ETH, 400, 100 * ONE);
+        assert_eq!(fill.paid, 96);
+        assert_eq!(fill.losses, [304, 0, 15]);
+        assert_eq!(
+            c.try_supply(USDC, 1, 0).unwrap_err().try_as(),
+            Some(Error::Repricing)
+        );
+    })
+    .assert_success();
+    // The ETH loan relies on BTC shares that just lost all their value.
+    t.tx(ADMIN, |_, c| c.borrow(ETH, 1))
+        .assert_commit_failed_nondeterministically();
+    t.block(START);
+    t.tx(ALICE, |_, c| {
+        assert_eq!(c.position(&BOB), Position::default());
+        assert_eq!(c.reserve(USDC).losses, 304);
+        assert_eq!(
+            c.try_supply(BTC, 1, 0).unwrap_err().try_as(),
+            Some(Error::NoAssets)
+        );
+        assert_eq!(c.write_off(&ADMIN), [0, 20, 0]);
+    })
+    .assert_success();
+    t.block(START);
+    t.tx(CAROL, |_, c| {
+        assert_eq!(c.position(&ADMIN), Position::default());
+        assert_eq!(c.reserve(BTC).shares, 0);
+        assert_eq!(c.redeem(ETH, 100 * ONE, 80), 80);
+    })
+    .assert_success();
+}
+
 pub fn lifecycle() {
     let t = Test::new(10);
     t.fund(&[ALICE, BOB]);
@@ -430,6 +565,19 @@ fn liquidations(n: u8, writes: Writes) {
         assert_eq!(c.reserve(ETH).cash, 0);
         assert_eq!(c.receipts(&CAROL, ETH), 420 * ONE * committed);
         assert_eq!(c.position(&CAROL), Position::default());
+        let mut shares = c.receipts(&CAROL, ETH);
+        let mut units = 0;
+        for owner in &owners {
+            let position = c.position(owner);
+            shares += position.shares[1];
+            units += position.units[0];
+        }
+        assert_eq!(shares, c.reserve(ETH).shares);
+        assert_eq!(units, m.units);
+        assert_eq!(
+            s.tokens[0].client().get_balance_of(&CAROL),
+            1_000_000 - m.cash as i128
+        );
     })
     .assert_success();
 }

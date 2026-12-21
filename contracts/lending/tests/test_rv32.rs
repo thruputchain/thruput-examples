@@ -8,6 +8,18 @@ fn lending_hash(env: &TestEnvironmentHandle) -> ContractHash<LendingClient> {
 
 #[test]
 #[ignore = "run via thruput test -p lending"]
+fn guest_mutual_loans() {
+    mutual_loans();
+}
+
+#[test]
+#[ignore = "run via thruput test -p lending"]
+fn guest_cascading_losses() {
+    cascading_losses();
+}
+
+#[test]
+#[ignore = "run via thruput test -p lending"]
 fn guest_last_redemption() {
     last_redemption();
 }

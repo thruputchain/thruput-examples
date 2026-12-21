@@ -6,6 +6,52 @@ fn lending_hash(env: &TestEnvironmentHandle) -> ContractHash<LendingClient> {
 }
 
 #[test]
+fn redeem_after_liquidity_returns() {
+    mutual_loans();
+}
+
+#[test]
+fn losses_follow_the_borrowed_assets() {
+    cascading_losses();
+}
+
+#[test]
+fn two_assets_spend_one_borrow_limit() {
+    for (first, second) in [(USDC, BTC), (BTC, USDC)] {
+        let t = Test::new(2);
+        t.fund(&[ALICE, BOB]);
+        t.tx(ALICE, |_, c| {
+            c.supply(USDC, 400, 0);
+            c.supply(BTC, 20, 0);
+        })
+        .assert_success();
+        t.tx(BOB, |_, c| {
+            c.supply(ETH, 100, 0);
+        })
+        .assert_success();
+        t.block(START);
+        let amount = |asset| if asset == USDC { 400 } else { 20 };
+        t.tx(BOB, |_, c| c.borrow(first, amount(first)))
+            .assert_success();
+        t.tx(BOB, |_, c| c.borrow(second, amount(second)))
+            .assert_commit_failed_nondeterministically();
+        t.block(START);
+        t.tx(BOB, |_, c| {
+            assert_eq!(c.health(&BOB).available, 300 * USD);
+            assert_eq!(
+                c.try_borrow(second, amount(second)).unwrap_err().try_as(),
+                Some(Error::InsufficientCollateral)
+            );
+            assert_eq!(
+                c.try_borrow(ETH, 1).unwrap_err().try_as(),
+                Some(Error::OppositePosition)
+            );
+        })
+        .assert_success();
+    }
+}
+
+#[test]
 fn last_redemption_cannot_reset_concurrent_deposit_prices() {
     last_redemption();
 }
