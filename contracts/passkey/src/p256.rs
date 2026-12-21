@@ -179,36 +179,36 @@ impl Modulus {
     pub fn mul(&self, a: &Limbs, b: &Limbs) -> Limbs {
         let m = &self.modulus;
         // The running total, one limb wider than a number, and its carry bit.
-        let mut t = [0u32; 10];
+        let mut total = [0u32; 10];
         for &b_i in b {
-            // t += a·bᵢ
+            // total += a·bᵢ
             let mut carry = 0u64;
             for j in 0..8 {
-                let sum = t[j] as u64 + a[j] as u64 * b_i as u64 + carry;
-                t[j] = sum as u32;
+                let sum = total[j] as u64 + a[j] as u64 * b_i as u64 + carry;
+                total[j] = sum as u32;
                 carry = sum >> 32;
             }
-            let sum = t[8] as u64 + carry;
-            t[8] = sum as u32;
-            t[9] = (sum >> 32) as u32;
+            let sum = total[8] as u64 + carry;
+            total[8] = sum as u32;
+            total[9] = (sum >> 32) as u32;
 
-            // t = (t + q·m) / 2³², with q chosen to make the lowest limb zero.
-            let q = t[0].wrapping_mul(self.neg_inverse) as u64;
-            let mut carry = (t[0] as u64 + q * m[0] as u64) >> 32;
+            // total = (total + q·m) / 2³², with q chosen to make the lowest limb zero.
+            let q = total[0].wrapping_mul(self.neg_inverse) as u64;
+            let mut carry = (total[0] as u64 + q * m[0] as u64) >> 32;
             for j in 1..8 {
-                let sum = t[j] as u64 + q * m[j] as u64 + carry;
-                t[j - 1] = sum as u32;
+                let sum = total[j] as u64 + q * m[j] as u64 + carry;
+                total[j - 1] = sum as u32;
                 carry = sum >> 32;
             }
-            let sum = t[8] as u64 + carry;
-            t[7] = sum as u32;
-            t[8] = t[9] + (sum >> 32) as u32;
+            let sum = total[8] as u64 + carry;
+            total[7] = sum as u32;
+            total[8] = total[9] + (sum >> 32) as u32;
         }
 
         // The total is below 2m: one subtraction at most brings it below m.
         let mut out = ZERO;
-        out.copy_from_slice(&t[..8]);
-        if t[8] != 0 || !less(&out, m) {
+        out.copy_from_slice(&total[..8]);
+        if total[8] != 0 || !less(&out, m) {
             out = sub(&out, m).0;
         }
         out

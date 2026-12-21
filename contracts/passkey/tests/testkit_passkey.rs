@@ -64,6 +64,12 @@ const GAS_LIMIT: u64 = 10_000_000;
 /// How many blocks past the tip an operation or a transaction stays valid.
 const HORIZON: i64 = 1_000;
 
+/// What the shop holds before the session pays it.
+const SHOP_FUNDS: i128 = 1_000_000_000;
+
+/// What the node gives the agent's account at the start.
+const INITIAL_ACCOUNT_TOKENS: u64 = 1_000_000_000_000;
+
 fn native_token(ctx: &AgentContext) -> ERC20Remote {
     let mut bytes = [0u8; 32];
     bytes[31] = 1;
@@ -204,7 +210,7 @@ fn admin() -> Agent {
         // A shop that already holds native tokens. (A new holder pays for its balance out of the
         // first amount it receives, which a payment of 300 would not cover.)
         let shop = ContractAddress::from([0x77; 32]);
-        native.transfer(&shop, 1_000_000_000).await?;
+        native.transfer(&shop, SHOP_FUNDS).await?;
         let before = native.get_balance_of(&shop).await?;
 
         // The session key pays, in a transaction the chain admits on its signature alone.
@@ -237,7 +243,7 @@ async fn a_session_key_pays_on_a_live_node() {
     };
 
     let mut config = LocalNetworkConfig::default();
-    config.initial_account_tokens = 1_000_000_000_000;
+    config.initial_account_tokens = INITIAL_ACCOUNT_TOKENS;
     if let Ok(bin) = std::env::var("THRUPUT_DEVNODE_BINARY") {
         config.hog_devnode_binary = Some(bin.into());
     }

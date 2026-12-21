@@ -126,7 +126,9 @@ pub struct SessionState {
 /// Why the account refused.
 #[contract_exception]
 pub enum PasskeyError {
+    /// The account has no passkey yet.
     NotInitialized = 1,
+    /// The account has its passkey already.
     AlreadyInitialized = 2,
     /// The passkey's public key is not a point on P-256.
     NotOnCurve = 3,

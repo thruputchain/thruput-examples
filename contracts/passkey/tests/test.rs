@@ -49,7 +49,7 @@ fn session_key(seed: u8) -> SigningKey {
     SigningKey::from_bytes(&[seed; 32])
 }
 
-fn public(key: &SigningKey) -> Ed25519PublicKey {
+fn public_key(key: &SigningKey) -> Ed25519PublicKey {
     Ed25519PublicKey::from(key.verifying_key().to_bytes())
 }
 
@@ -157,7 +157,7 @@ impl Fixture {
     /// Open a session for `key` that may pay `limit` native tokens over `SESSION_LENGTH`.
     fn open_session(&self, key: &SigningKey, limit: i128) {
         self.execute(Action::OpenSession(SessionTerms {
-            key: public(key),
+            key: public_key(key),
             token: NATIVE,
             limit,
             expires: self.now() + SESSION_LENGTH,
@@ -512,7 +512,7 @@ fn a_session_registers_its_key_with_the_chain() {
         f.registered(),
         Some((
             PublicKey::Ed25519 {
-                ed25519: public(&key)
+                ed25519: public_key(&key)
             },
             SESSION_WEIGHT
         ))
@@ -521,7 +521,7 @@ fn a_session_registers_its_key_with_the_chain() {
     assert!(!f.chain_accepts(&[&session_key(2)]));
 
     let state = f.session().unwrap();
-    assert_eq!(state.session.key, public(&key));
+    assert_eq!(state.session.key, public_key(&key));
     assert_eq!(state.remaining, 500);
 }
 
@@ -571,7 +571,7 @@ fn an_expired_session_ends_at_its_next_payment() {
     let paid = f.pay(1);
     paid.assert_success();
     assert!(!paid.assert_return_as::<bool>());
-    paid.assert_emitted::<SessionEnded>(&ACCOUNT, |e| e.payload().key == public(&key));
+    paid.assert_emitted::<SessionEnded>(&ACCOUNT, |e| e.payload().key == public_key(&key));
 
     assert_eq!(f.balance(SHOP), 0);
     assert_eq!(f.session(), None);
@@ -639,7 +639,7 @@ fn a_session_change_and_a_payment_in_one_block_do_not_mix() {
             f.open_session(&session_key(1), 500);
             let change = f.operation(if replace {
                 Action::OpenSession(SessionTerms {
-                    key: public(&session_key(2)),
+                    key: public_key(&session_key(2)),
                     token: NATIVE,
                     limit: 500,
                     expires: f.now() + SESSION_LENGTH,
@@ -668,7 +668,7 @@ fn a_session_change_and_a_payment_in_one_block_do_not_mix() {
             let session = f.session();
             assert_eq!(
                 session.map(|state| state.session.key),
-                key.map(|seed| public(&session_key(seed)))
+                key.map(|seed| public_key(&session_key(seed)))
             );
             assert_eq!(session.map(|state| state.remaining), remaining);
             assert_eq!(f.registered().is_some(), key.is_some());
@@ -680,7 +680,7 @@ fn a_session_change_and_a_payment_in_one_block_do_not_mix() {
 fn a_session_must_end_after_it_starts() {
     let f = Fixture::new();
     let result = f.execute(Action::OpenSession(SessionTerms {
-        key: public(&session_key(1)),
+        key: public_key(&session_key(1)),
         token: NATIVE,
         limit: 500,
         expires: f.now(),

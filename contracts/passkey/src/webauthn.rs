@@ -61,7 +61,7 @@ const TYPE_AND_CHALLENGE: &[u8] = br#"{"type":"webauthn.get","challenge":""#;
 const BEFORE_ORIGIN: &[u8] = br#"","origin":""#;
 
 /// What follows the origin when the page asking is framed by another site.
-const CROSS_ORIGIN: &[u8] = br#","crossOrigin":true"#;
+const CROSS_ORIGIN_TRUE: &[u8] = br#","crossOrigin":true"#;
 
 /// Why an assertion was refused.
 #[contract_exception]
@@ -156,7 +156,7 @@ fn check_client_data(
         return Err(AssertionError::WrongOrigin);
     }
 
-    if rest.starts_with(CROSS_ORIGIN) {
+    if rest.starts_with(CROSS_ORIGIN_TRUE) {
         return Err(AssertionError::CrossOrigin);
     }
     if !rest.starts_with(b",") && !rest.starts_with(b"}") {
