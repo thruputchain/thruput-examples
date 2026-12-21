@@ -34,6 +34,7 @@ const NATIVE: Address<ERC20Client> = Address::new(ADDRESS_NATIVE_TOKEN);
 /// What the account starts with.
 const FUNDS: i64 = 1_000_000;
 
+/// What each operation pays its relayer, in native tokens.
 const TIP: i128 = 50;
 
 /// How long a test session lasts.

@@ -178,7 +178,7 @@ pub struct SessionEnded {
 #[thruput_sdk::storage]
 pub struct PasskeyAccount {
     passkey: Value<Passkey>,
-    /// The `(nonce, block_expiry_height)` pairs of the operations carried out.
+    /// The `(block_expiry_height, nonce)` pairs of the operations carried out.
     consumed: Map<Uniquifier, Value<()>>,
     session: Value<Session>,
     /// How many sessions have opened.

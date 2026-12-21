@@ -15,7 +15,7 @@ use thruput_erc20_if::ERC20Client;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
 use thruput_sdk::*;
 
-// The guest's stack: 30 KiB of its 64, by default.
+/// The guest's stack: 30 KiB of its 64, by default.
 const STACK_LIMIT: u32 = 30 * 1024;
 
 const NATIVE: Address<ERC20Client> = Address::new(ADDRESS_NATIVE_TOKEN);
@@ -28,15 +28,15 @@ fn artifact(name: &str) -> PathBuf {
     workspace.join(target).join("thruput").join(name)
 }
 
-// What a call cost, in gas, and the deepest stack it reached, in bytes.
+/// What a call cost, in gas, and the deepest stack it reached, in bytes.
 #[derive(Debug)]
 struct Cost {
     gas: u64,
     stack: u32,
 }
 
-// Run `f` as `who` in a transaction of its own, require it to succeed, and return what it
-// returned and what it cost.
+/// Run `f` as `who` in a transaction of its own, require it to succeed, and return what it
+/// returned and what it cost.
 fn run<T: Send + 'static>(
     env: &TestEnvironmentHandle,
     who: ContractAddress,
@@ -72,8 +72,8 @@ struct Fixture {
 }
 
 impl Fixture {
-    // An account on the RV32 artifact, with storage free and some native tokens, whose passkey
-    // comes from `seed`.
+    /// An account on the RV32 artifact, with storage free and some native tokens, whose passkey
+    /// comes from `seed`.
     fn new(seed: &[u8]) -> Self {
         let env = TestEnvironment::no_cost();
         env.advance_block_at(TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000));
@@ -97,7 +97,7 @@ impl Fixture {
         }
     }
 
-    // Sign `action` with the passkey, and submit it as the relayer. Returns what it cost.
+    /// Sign `action` with the passkey, and submit it as the relayer. Returns what it cost.
     fn execute(&self, action: Action, nonce: u64) -> Cost {
         let relayer = ContractAddress::named("relayer");
         let request = Request {

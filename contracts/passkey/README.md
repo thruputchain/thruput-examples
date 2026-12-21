@@ -103,7 +103,7 @@ They run, in the RV32 guest:
 | Run | Gas |
 | --- | ---: |
 | Take a passkey: `initialize`, which checks the key is on the curve | 52k |
-| A passkey payment: `execute`, the costliest of 16 | 9.31M |
+| A passkey payment: `execute`, the costliest of 16 runs (four keys, four operations each) | 9.31M |
 | Open a session: `execute` | 9.33M |
 
 `EXECUTE_GAS`, 16 million, is what a relayer should give `execute`. A session

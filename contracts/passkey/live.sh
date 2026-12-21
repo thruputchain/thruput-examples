@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.." # the repository root
 
-if [ ! -v NO_BUILD ]; then
+if [ -z "${NO_BUILD:-}" ]; then
     thruput build -p passkey
 fi
 

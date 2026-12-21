@@ -42,7 +42,7 @@ type ERC20Remote = thruput_erc20_if::ERC20Remote<Caller>;
 // The account's interface name and version, from which `session_tx` derives the selector of the
 // transactions the session key signs.
 const ACCOUNT_INTERFACE: &str = "PasskeyAccount";
-const ACCOUNT_VERSION: &str = "0.1.0";
+const ACCOUNT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const SESSION_SEED: [u8; 32] = [0x51; 32];
 const STRANGER_SEED: [u8; 32] = [0x52; 32];
@@ -50,9 +50,17 @@ const STRANGER_SEED: [u8; 32] = [0x52; 32];
 /// What the account starts with: deployment storage, its own writes, the tip, and the fees of the
 /// session key's transactions.
 const STARTING_BALANCE: i128 = 50_000_000_000;
+
+/// What the deployment sends the new account, for its own storage.
 const DEPLOY_FUNDING: u128 = 1_000_000_000;
+
+/// What the session may pay, in native tokens.
 const LIMIT: i128 = 1_000;
+
+/// The gas each of the session key's transactions may use.
 const GAS_LIMIT: u64 = 10_000_000;
+
+/// How many blocks past the tip an operation or a transaction stays valid.
 const HORIZON: i64 = 1_000;
 
 fn native_token(ctx: &AgentContext) -> ERC20Remote {
