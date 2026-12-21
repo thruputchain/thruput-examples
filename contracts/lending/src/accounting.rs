@@ -98,3 +98,32 @@ pub fn rate_bps(cash: u128, debt: u128) -> u128 {
     let assets = cash.checked_add(debt).or_throw(Error::Overflow);
     BASE_RATE_BPS + mul_div_floor(UTILIZATION_SLOPE_BPS, debt, assets)
 }
+
+/// Keep the exact ratio. Rounding a price before multiplying would lose precision.
+#[contract_type]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SharePrice {
+    pub assets: u128,
+    pub shares: u128,
+}
+
+impl SharePrice {
+    pub fn new(assets: u128, shares: u128) -> Self {
+        if shares == 0 {
+            Self {
+                assets: 1,
+                shares: ONE,
+            }
+        } else {
+            Self { assets, shares }
+        }
+    }
+
+    pub fn mint(self, amount: u128) -> u128 {
+        mul_div_floor(amount, self.shares, self.assets)
+    }
+
+    pub fn claim(self, shares: u128) -> u128 {
+        mul_div_floor(shares, self.assets, self.shares)
+    }
+}

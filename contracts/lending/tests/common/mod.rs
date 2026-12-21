@@ -218,13 +218,21 @@ pub fn loan() -> Test {
 }
 
 pub fn last_redemption() {
+    for remainder in [1, 0] {
+        for first in [ALICE, CAROL] {
+            redeposit_after_interest_and_loss(remainder, first);
+        }
+    }
+}
+
+fn redeposit_after_interest_and_loss(remainder: u128, first: ContractAddress) {
     let t = loan();
     let later = START + YEAR as u64;
     t.block(later);
     t.tx(BOB, |_, c| assert_eq!(c.repay(u128::MAX), 7141))
         .assert_success();
     t.block(later);
-    check_redeposit(&t, later, 10_841);
+    check_redeposit(&t, later, 10_841, remainder, first);
 
     let t = loan();
     t.tx(ADMIN, |s, _| s.price(1, 4_200_000, START))
@@ -235,24 +243,26 @@ pub fn last_redemption() {
     })
     .assert_success();
     t.block(START);
-    check_redeposit(&t, START, 7700);
+    check_redeposit(&t, START, 7700, remainder, first);
 }
 
-fn check_redeposit(t: &Test, time: u64, assets: u128) {
+fn check_redeposit(t: &Test, time: u64, assets: u128, remainder: u128, first: ContractAddress) {
     let shares = 10_000 * ONE;
-    t.tx(ALICE, |_, c| {
-        assert_eq!(c.withdraw(shares, assets), assets);
-        assert_eq!(
-            c.try_supply(assets, 0).unwrap_err().try_as(),
-            Some(Error::Repricing)
-        );
-    })
-    .assert_success();
-    t.tx(CAROL, |_, c| assert_eq!(c.supply(assets, shares), shares))
+    let second = if first == ALICE { CAROL } else { ALICE };
+    for owner in [first, second] {
+        t.tx(owner, |_, c| {
+            if owner == ALICE {
+                assert_eq!(c.withdraw(shares - remainder, 0), assets - remainder);
+            }
+            assert_eq!(c.supply(assets, 0), shares);
+        })
         .assert_success();
+    }
     t.block(time);
-    t.tx(CAROL, |_, c| assert_eq!(c.withdraw(shares, assets), assets))
-        .assert_success();
+    for owner in [ALICE, CAROL] {
+        t.tx(owner, |_, c| assert_eq!(c.withdraw(shares, assets), assets))
+            .assert_success();
+    }
 }
 
 pub fn crash() {

@@ -70,9 +70,8 @@ stay outside its accounting. Only successful contract operations issue claims.
   redemption round down. Use the minimum-output arguments to bound slippage.
 - Shares and debt units use `i128` balances. At the initial scale of 10¹²
   units per atom, each total can represent about 1.7 × 10²⁶ atoms.
-- A transaction that redeems the last supplier shares cannot deposit again
-  in that transaction. It would reset the price while other deposits still
-  use the block-start price.
+- All deposits and withdrawals use the block's opening share price. A
+  withdrawal cannot change the price of a later deposit in the same transaction.
 - If a block ends with no supplier shares, the pool assigns any rounding
   remainder to locked reserve shares. If a deposit commits alongside the
   final redemptions, the new supplier shares in that remainder instead.

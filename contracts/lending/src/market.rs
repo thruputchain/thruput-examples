@@ -1,4 +1,4 @@
-use crate::accounting::{Error, Index, ONE, mul_div_ceil, mul_div_floor, rate_bps};
+use crate::accounting::{Error, Index, ONE, SharePrice, mul_div_ceil, mul_div_floor, rate_bps};
 use crate::oracle::{self, OracleClient};
 use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::{Balance, CapacityConstraint, Map, Value, deletable::Deletable};
@@ -39,6 +39,7 @@ pub struct Position {
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Market {
+    pub price: SharePrice,
     pub index: Index,
     pub cash: u128,
     pub debt: u128,
@@ -55,12 +56,16 @@ impl Market {
         self.cash.checked_add(self.debt).or_throw(Error::Overflow)
     }
     pub fn claim(&self, shares: u128) -> u128 {
-        if shares == 0 {
-            0
-        } else {
-            mul_div_floor(shares, self.assets(), self.shares)
-        }
+        self.price.claim(shares)
     }
+}
+
+#[contract_type]
+struct Opening {
+    pub block: u64,
+    pub index: Index,
+    pub price: SharePrice,
+    pub reserve_shares: u128,
 }
 
 #[contract_type]
@@ -99,12 +104,11 @@ pub struct Liquidated<'a> {
 #[storage]
 pub struct Lending {
     config: Value<Config>,
-    index: Value<Index>,
+    opening: Value<Opening>,
     positions: Map<ContractAddress, Value<Position>>,
     slots: CapacityConstraint,
     cash: CapacityConstraint,
     shares: Balance,
-    reserve_shares: Value<u128>,
     units: Balance,
     share_pricing: Value<(u64, Pricing)>,
     losses: Balance,
@@ -134,7 +138,12 @@ impl Lending {
     // Equal writes merge. The checkpoint contains no transaction-specific delta.
     fn checkpoint(&mut self) -> Market {
         let market = self.market();
-        self.index.set(&market.index);
+        self.opening.set(&Opening {
+            block: get_block_height().as_blocks() as u64,
+            index: market.index,
+            price: market.price,
+            reserve_shares: market.reserve_shares,
+        });
         market
     }
 
@@ -145,11 +154,6 @@ impl Lending {
             && block == height
         {
             ensure(previous == mode, Error::Repricing);
-            // Only our own earlier calls are visible here. After the last redemption,
-            // reopening now would reset the price while concurrent suppliers use the old one.
-            if mode == Pricing::Trade {
-                ensure(self.shares.get() > 0, Error::Repricing);
-            }
         }
         self.share_pricing.set(&(height, mode));
     }
@@ -243,10 +247,6 @@ impl Lending {
         );
         self.config.set_exclusive(&cfg);
         self.slots.set_capacity(cfg.slots.into());
-        self.index.set(&Index {
-            value: ONE,
-            seconds: oracle::now(),
-        });
     }
 
     pub fn config(&self) -> Config {
@@ -265,21 +265,43 @@ impl Lending {
         let cash = self.cash.get_remaining_capacity() as u128;
         let supplied = self.shares.get() as u128;
         let units = self.units.get() as u128;
-        let index = self.index.get().accrue(oracle::now(), cash, units);
+        let block = get_block_height().as_blocks() as u64;
+        let now = oracle::now();
+        let previous = self.opening.try_get().none_if_missing();
+        let index = match &previous {
+            Some(opening) => opening.index.accrue(now, cash, units),
+            None => Index {
+                value: ONE,
+                seconds: now,
+            },
+        };
         let debt = index.book(units);
-        // Concurrent final redemptions each round down. When nobody owns
-        // shares, assign any remainder to the pool before pricing new deposits.
-        let reserve_shares = if supplied == 0 {
-            cash.checked_add(debt)
-                .and_then(|n| n.checked_mul(ONE))
-                .or_throw(Error::Overflow)
-        } else {
-            self.reserve_shares.get()
+        // An earlier call in this transaction can change balances, never the quote.
+        let (price, reserve_shares) = match previous {
+            Some(opening) if opening.block == block => (opening.price, opening.reserve_shares),
+            _ => {
+                let assets = cash.checked_add(debt).or_throw(Error::Overflow);
+                let locked = if supplied == 0 {
+                    assets.checked_mul(ONE).or_throw(Error::Overflow)
+                } else {
+                    previous
+                        .or_throw(Error::InvalidConfiguration)
+                        .reserve_shares
+                };
+                (
+                    SharePrice::new(
+                        assets,
+                        supplied.checked_add(locked).or_throw(Error::Overflow),
+                    ),
+                    locked,
+                )
+            }
         };
         let shares = supplied
             .checked_add(reserve_shares)
             .or_throw(Error::Overflow);
         Market {
+            price,
             reserve_shares,
             index,
             cash,
@@ -298,14 +320,7 @@ impl Lending {
         let market = self.checkpoint();
         let owner = get_caller();
         let mut position = self.position(&owner);
-        if market.shares == market.reserve_shares {
-            self.reserve_shares.set(&market.reserve_shares);
-        }
-        let shares = if market.shares == 0 {
-            n.checked_mul(ONE).or_throw(Error::Overflow)
-        } else {
-            mul_div_floor(n, market.shares, market.assets())
-        };
+        let shares = market.price.mint(n);
         ensure(shares >= min_shares, Error::Slippage);
         self.shares.increase(positive_delta(shares));
         position.shares = position
