@@ -224,9 +224,14 @@ fn stale_prices_block_risk_but_allow_exit() {
             c.try_supply(USDC, 10, 0).unwrap_err().try_as(),
             Some(Error::OppositePosition)
         );
-        c.supply(BTC, 1, 0);
+        assert_eq!(
+            c.try_supply(BTC, 1, 0).unwrap_err().try_as(),
+            Some(Error::InvalidPrice)
+        );
+        c.supply(ETH, 1, 0);
         c.repay(USDC, u128::MAX);
-        c.withdraw(ETH, 1000 * ONE, 0);
+        c.supply(BTC, 1, 0);
+        c.withdraw(ETH, 1001 * ONE, 0);
         c.withdraw(BTC, ONE, 0);
     })
     .assert_success();

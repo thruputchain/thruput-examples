@@ -1,6 +1,6 @@
 use crate::accounting::{Error, mul_div_floor};
 use crate::oracle::{self, OracleClient};
-use crate::reserve::{Reserve, ReserveView, positive_delta};
+use crate::reserve::{Reserve, ReserveView, RiskAction, positive_delta};
 use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::{
     Array, Balance, CapacityConstraint, Map, Node, Value, deletable::Deletable,
@@ -164,13 +164,20 @@ impl Lending {
         (health, prices)
     }
 
-    fn check_borrow_limit(&self, cfg: &Config, position: &Position) {
+    fn check_and_mark_collateral(&mut self, cfg: &Config, position: &Position) {
         if position.units != [0; ASSETS] {
             let (health, _) = self.value(cfg, position);
             ensure(
                 health.debt <= health.borrow_limit,
                 Error::InsufficientCollateral,
             );
+            for (i, &shares) in position.shares.iter().enumerate() {
+                if shares > 0 {
+                    self.reserves
+                        .at_mut(i as u32)
+                        .record_risk(RiskAction::BackLoan);
+                }
+            }
         }
     }
 
@@ -262,6 +269,10 @@ impl Lending {
         let owner = get_caller();
         let mut position = self.position(&owner);
         ensure(position.units[i] == 0, Error::OppositePosition);
+        // A new collateral asset adds a required price to every liquidation check.
+        if position.shares[i] == 0 && position.units != [0; ASSETS] {
+            oracle::read(&cfg.oracle, &cfg.tokens[i], cfg.max_age);
+        }
         let shares = self.reserves.at_mut(asset).supply(amount, min_shares);
         position.shares[i] = position.shares[i]
             .checked_add(shares)
@@ -280,7 +291,7 @@ impl Lending {
             .checked_sub(shares)
             .or_throw(Error::InvalidAmount);
         let amount = self.reserves.at_mut(asset).redeem(shares, min_amount);
-        self.check_borrow_limit(&cfg, &position);
+        self.check_and_mark_collateral(&cfg, &position);
         self.save(&owner, position);
         push(&cfg.tokens[i], amount);
         amount
@@ -296,7 +307,7 @@ impl Lending {
         position.units[i] = position.units[i]
             .checked_add(units)
             .or_throw(Error::Overflow);
-        self.check_borrow_limit(&cfg, &position);
+        self.check_and_mark_collateral(&cfg, &position);
         self.save(&owner, position);
         push(&cfg.tokens[i], amount);
     }

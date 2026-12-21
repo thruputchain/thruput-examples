@@ -26,6 +26,13 @@ struct Opening {
     pub locked_shares: u128,
 }
 
+#[contract_type]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RiskAction {
+    BackLoan = 0,
+    WriteOff = 1,
+}
+
 #[derive(Storage)]
 pub(crate) struct Reserve {
     cash: CapacityConstraint,
@@ -33,6 +40,7 @@ pub(crate) struct Reserve {
     units: Balance,
     losses: Balance,
     opening: Value<Opening>,
+    risk: Value<(u64, RiskAction)>,
 }
 
 pub(crate) fn positive_delta(amount: u128) -> i128 {
@@ -166,7 +174,17 @@ impl Reserve {
         paid
     }
 
+    // Equal actions merge at commit. Check earlier calls in this transaction here.
+    pub fn record_risk(&mut self, action: RiskAction) {
+        let block = height();
+        if let Some((at, previous)) = self.risk.try_get().none_if_missing() {
+            ensure(at != block || previous == action, Error::CollateralConflict);
+        }
+        self.risk.set(&(block, action));
+    }
+
     pub fn write_off(&mut self, units: u128) -> u128 {
+        self.record_risk(RiskAction::WriteOff);
         let loss = self.checkpoint().index.book(units);
         self.units.decrease(positive_delta(units));
         self.losses

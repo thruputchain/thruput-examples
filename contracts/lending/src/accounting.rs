@@ -19,6 +19,7 @@ pub enum Error {
     NotLiquidatable = 7,
     Slippage = 8,
     InsufficientCash = 9,
+    CollateralConflict = 10,
     InvalidAsset = 11,
     OppositePosition = 12,
     NoAssets = 13,

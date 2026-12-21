@@ -301,6 +301,23 @@ pub fn cascading_losses() {
     .assert_success();
     t.tx(CAROL, |_, c| c.borrow(ETH, 5)).assert_success();
     t.block(START);
+    // Borrow first: the BTC shares back the loan, so BTC cannot take a loss.
+    t.tx(ADMIN, |_, c| {
+        c.borrow(ETH, 1);
+        assert_eq!(
+            c.try_liquidate(&BOB, USDC, ETH, 400, 0)
+                .unwrap_err()
+                .try_as(),
+            Some(Error::CollateralConflict)
+        );
+    })
+    .assert_success();
+    t.tx(CAROL, |_, c| {
+        c.liquidate(&BOB, USDC, ETH, 400, 0);
+    })
+    .assert_commit_failed_nondeterministically();
+    t.block(START);
+    // Liquidate first: neither a loan nor a withdrawal can rely on the old BTC price.
     t.tx(CAROL, |_, c| {
         assert_eq!(
             c.try_write_off(&ADMIN).unwrap_err().try_as(),
@@ -309,11 +326,19 @@ pub fn cascading_losses() {
         let fill = c.liquidate(&BOB, USDC, ETH, 400, 100 * ONE);
         assert_eq!(fill.paid, 96);
         assert_eq!(fill.losses, [304, 0, 15]);
+        assert_eq!(
+            c.try_borrow(ETH, 1).unwrap_err().try_as(),
+            Some(Error::CollateralConflict)
+        );
+        assert_eq!(
+            c.try_withdraw(USDC, ONE, 1).unwrap_err().try_as(),
+            Some(Error::CollateralConflict)
+        );
         assert_eq!(c.supply(USDC, 1, 0), ONE);
     })
     .assert_success();
-    // This loan uses the opening BTC price. The loss applies next block.
-    t.tx(ADMIN, |_, c| c.borrow(ETH, 1)).assert_success();
+    t.tx(ADMIN, |_, c| c.borrow(ETH, 1))
+        .assert_commit_failed_nondeterministically();
     t.block(START);
     t.tx(ALICE, |_, c| {
         assert_eq!(c.position(&BOB), Position::default());
@@ -460,8 +485,11 @@ fn check_redeposit(t: &Test, time: u64, assets: u128, remainder: u128, first: Co
 
 pub fn crash() {
     let t = loan();
-    t.tx(ADMIN, |s, _| s.price(ETH, 7_500_000, START))
-        .assert_success();
+    t.tx(ADMIN, |s, _| {
+        s.price(ETH, 7_500_000, START);
+        PricesClient::at(&s.feed).remove(&s.token(BTC));
+    })
+    .assert_success();
     // A separate transaction still sees the old price.
     t.tx(CAROL, |_, c| {
         assert_eq!(c.health(&BOB).liquidation_limit, 8000 * USD);
@@ -470,6 +498,15 @@ pub fn crash() {
                 .unwrap_err()
                 .try_as(),
             Some(Error::NotLiquidatable)
+        );
+    })
+    .assert_success();
+    t.block(START);
+    // Bob cannot introduce a missing price to block liquidation.
+    t.tx(BOB, |_, c| {
+        assert_eq!(
+            c.try_supply(BTC, 1, 0).unwrap_err().try_as(),
+            Some(Error::InvalidPrice)
         );
     })
     .assert_success();
