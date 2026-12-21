@@ -1,160 +1,162 @@
-# One portfolio, three lending reserves
+# Lending market
 
-Alice's ETH can back her USDC loan and fund Bob's ETH loan at the same time.
-Each token has a **reserve** of cash and loans. A deposit earns interest when
-someone borrows that token. It also counts as collateral immediately.
+This example shows how to build a lending market on Thruput. Users deposit
+tokens to earn interest and can borrow other tokens against their deposits.
+The contract lets borrowers share the available cash while preventing any
+one borrower from spending the same borrowing power twice.
 
-## What if Bob borrows all the ETH?
-
-Follow `mutual_loans` in the [test fixture](tests/common/mod.rs). Time stays
-fixed so the balances below exclude interest. USDC stays at $1.
-
-1. Alice supplies 5 ETH at $2,000 each. Bob supplies 20,000 USDC. They can
-   borrow up to $7,000 and $14,000 respectively.
-2. Alice borrows 6,000 USDC. Bob borrows all 5 ETH. The ETH reserve has
-   **zero cash**, but Alice still owns shares worth 5 ETH.
-3. ETH falls to $1,400. Alice's collateral is worth $7,000. Her $6,000 debt
-   exceeds the liquidation threshold of $5,600.
-4. Carol pays 2,000 USDC toward Alice's debt. With the 5% bonus, she receives
-   $2,100 worth of Alice's shares, a claim on 1.5 ETH. No ETH moves.
-   Alice still owes $4,000 against $4,900, so another liquidation is possible.
-5. Bob repays 2 ETH. In the next block Carol redeems her shares for 1.5 ETH.
-   The reserve now has 0.5 ETH in cash and 3 ETH on loan.
-
-Carol's **receipt** is a separate balance of the same shares. It earns interest
-and bears losses, but cannot back a loan. Crediting Carol's regular portfolio
-would make every liquidation compete for one exclusive write. Receipt credits
-add together, even if Carol herself owes ETH.
+The market supports three tokens. Each has its own **reserve**, which tracks
+cash, outstanding loans and interest. Each user has one **portfolio** that
+combines their deposits and debts across all three reserves.
 
 ## Run the example
 
-Run the [test](tests/test.rs) from the repository root after [setup](../../README.md#setup).
+After [setup](../../README.md#setup), run these commands from the repository
+root. You do not need a node.
 
 ```sh
-cargo test -p lending --locked --test test redeem_after_liquidity_returns
+# Follow one loan from deposit to withdrawal.
+cargo test -p lending --locked --test test earn_interest_and_close
+
+# Run all native tests.
 cargo test -p lending --locked
+
+# Build and test the lending contract on RV32.
 thruput test -p lending --no-capture
 ```
 
-The first command runs the walkthrough. The second runs the native suite.
-The third builds and tests the RV32
-lending contract. The ERC20s and test oracle run natively in both suites.
-No node or relay is needed.
+Both suites use native ERC20 contracts and a test price feed.
+
+## Follow a loan
+
+The `lifecycle` test in [tests/common/mod.rs](tests/common/mod.rs) uses
+USDC, ETH and BTC as test tokens. Amounts below are in atoms, the smallest
+unit of each token.
+
+1. **Supply.** Alice deposits 200,000 USDC atoms. She receives shares that
+   represent her portion of the USDC reserve.
+2. **Borrow.** Bob deposits ETH and BTC. At the test prices, his combined
+   deposits let him borrow up to 140,000 USDC atoms. He borrows 100,000.
+3. **Accrue interest.** Half the USDC reserve is on loan, so the annual
+   borrow rate is 11%. After one year, the reserve holds 100,000 atoms in
+   cash and records 111,000 in outstanding debt.
+4. **Repay.** Bob pays 50,000, then asks the market to collect the remaining
+   balance. The final payment is 61,001 because the partial payment rounds
+   down the number of debt units it clears. Bob withdraws his ETH and BTC.
+5. **Withdraw.** In the next block, Alice exchanges her shares for 211,001
+   USDC atoms. She receives her deposit plus the interest Bob paid.
+
+Alice's share count stayed the same throughout the loan. The value of each
+share rose as interest accrued. How much she could withdraw at any moment
+also depended on how much cash the reserve held.
 
 ## Use the market
 
 Deploy and initialize the [market](src/market.rs) together. `config()` lists
-the tokens in asset order (USDC, ETH, BTC in the tests). Approve the market
-before it pulls tokens. One owner can owe two assets, but cannot supply and
-owe the same asset. Repay or withdraw that asset in full to switch sides.
+the tokens by asset ID: `0` for USDC, `1` for ETH and `2` for BTC in the
+tests. Give the market an ERC20 allowance before it pulls tokens.
 
-| Call | Result |
+| Call | What it does |
 | --- | --- |
-| `supply(asset, amount, min_shares)` | Deposit tokens and receive portfolio shares. |
-| `withdraw(asset, shares, min_amount)` | Burn portfolio shares for available cash. |
-| `borrow(asset, amount)` | Take cash against the whole portfolio. |
-| `repay(asset, max_amount)` | Pay up to the outstanding debt. |
-| `liquidate(owner, debt_asset, collateral_asset, max_payment, min_shares)` | Pay another owner's debt for receipt shares. |
-| `redeem(asset, shares, min_amount)` | Burn receipts for available cash. |
-| `write_off(owner)` | Clear debt if all remaining collateral is worthless. |
+| `supply(asset, amount, min_shares)` | Deposit tokens and receive shares. The deposit immediately counts as collateral. |
+| `borrow(asset, amount)` | Borrow tokens from the reserve against the portfolio. |
+| `repay(asset, max_amount)` | Pay up to the outstanding balance. |
+| `withdraw(asset, shares, min_amount)` | Exchange deposit shares for tokens. |
 
-Read `position(owner)` for shares and debt units, `receipts(owner, asset)` for
-seized shares and `reserve(asset)` for cash, debt, rates and the share price.
-`health(owner)` values the portfolio in USD millionths multiplied by the
-number of atoms per token. Its available credit is a risk limit. Check cash
-separately.
+A user can borrow two assets against one deposit. To borrow an asset they
+already supply, they must first withdraw all their shares in it. To supply
+an asset they owe, they must first repay it in full.
 
-## Which writes can merge?
+Use `position(owner)` to read shares and debt units. Before borrowing, check
+both `health(owner)` for remaining borrowing power and `reserve(asset)` for
+available cash. Health values use USD millionths multiplied by the number
+of atoms per token.
 
-| State | Rule |
-| --- | --- |
-| Cash | Supply and repayment release capacity. Borrowing and redemption consume it. Other transactions can use released capacity from the next block. |
-| Total supply shares and debt units | Each operation adds or subtracts a delta from a `Balance`. |
-| Interest and share price | Each [reserve](src/reserve.rs) saves its opening index and share ratio before the first change. Equal writes merge. |
-| One owner's position | An exclusive write or delete prevents two transactions from spending the same collateral or claim. A single transaction can compose several calls. |
-| Open positions | A second capacity constraint caps the pool's storage exposure. Closing the last balance deletes the record and returns a slot. |
-| Receipts | Credits to one liquidator merge. Redemptions must fit both the receipt balance and reserve cash. |
-| Losses | Write-offs in a reserve conflict with issuing, redeeming, seizing or relying on its shares as collateral, even for a loan in another asset. |
+### Interest and share prices
 
-Commit order can choose winners when liquidity is scarce. There is no fairness
-guarantee. A stream of conflicting share trades can delay loss recognition.
-The slot limit covers portfolios only. Tiny positions can occupy all slots.
-Fund storage for receipt balances separately when sizing the market's storage
-budget. The tests fund predicted addresses before deployment.
+Each [reserve](src/reserve.rs) sets its annual borrow rate from the fraction
+of its assets on loan:
 
-## Follow the money
+```text
+utilization = debt / (cash + debt)
+annual borrow rate = 2% + 18% × utilization
+share price = (cash + debt) / total shares
+```
 
-Amounts are integer token atoms. Use three trusted, exact-transfer tokens with
-the same decimals and no clawbacks or callbacks. Direct transfers to the pool
-stay outside its accounting. Only successful contract operations issue claims.
+A debt-free reserve starts at 2%. [Accounting](src/accounting.rs) applies
+simple interest for elapsed seconds at the previous interval's rate. Interest
+compounds when the reserve saves an updated debt index. Reads project the
+index without saving it.
 
-- [Accounting](src/accounting.rs) sets each annual borrow rate to 200 basis points plus the floor of 1,800 times
-  debt divided by cash plus debt. A debt-free market quotes 200 basis points.
-  Simple interest runs for whole elapsed seconds at the previous interval's
-  opening utilization, with a 365-day year. It compounds at checkpoints.
-  A read projects the index without saving it. Checkpoint frequency therefore
-  affects compounding and truncation.
-- Debt units start at 10¹² per atom. Round new units and individual payoffs up,
-  partial burns and aggregate loan value down. A split payoff can cost an extra
-  atom. Repay with a maximum to close exactly. Suppliers share the interest
-  through the value of cash plus outstanding loans. Both share issuance and
-  redemption round down. Use the minimum-output arguments to bound slippage.
-- Shares and debt units use `i128` balances. At the initial scale of 10¹²
-  units per atom, each total can represent about 1.7 × 10²⁶ atoms.
-- All deposits and withdrawals use the block's opening share price. A
-  withdrawal cannot change the price of a later deposit in the same transaction.
-- If a block ends with no supplier shares, the pool assigns any rounding
-  remainder to locked reserve shares. If a deposit commits alongside the
-  final redemptions, the new supplier shares in that remainder instead.
-  A claim worth less than one atom cannot be redeemed alone.
-- The trusted [oracle](src/oracle.rs) quotes USD millionths per whole token. Missing,
-  zero, mismatched, future or expired quotes stop borrowing, liquidation and
-  withdrawal against debt. A source age equal to the limit is valid. A price
-  published by a separate transaction takes effect next block. Repayment,
-  deposits and debt-free withdrawals work without quotes.
-- Borrowing and withdrawal require debt at or below 70% of collateral value.
-  Liquidation starts strictly above 80%. Value each deposit down to whole
-  atoms and each debt up to its payoff. Portfolio totals must fit in `u128`.
-- A liquidator selects one debt and one deposit. Seized shares round down.
-  The cost of all selected shares rounds up. A zero seizure fails. Even a
-  fraction of an atom can have value, so settlement uses the exact share ratio.
-- Exhausting the last valuable collateral removes all residual debts from
-  their respective reserves. Each reserve's shareholders bear its losses.
-  The cumulative loss counter sums individually floored write-offs, so it
-  can differ from the change in aggregate book value by rounding. A reserve
-  with outstanding shares but no assets rejects new deposits. If a borrower
-  has only worthless collateral, anyone can call `write_off` without a price
-  feed. See `cascading_losses` in the fixture.
+Deposits and withdrawals use the block's opening share price, even across
+several calls in one transaction. Both round the output down. Use `min_shares`
+and `min_amount` to set the smallest acceptable output.
 
-## Reproduce the contention comparison
+### Collateral and liquidation
+
+After a borrow or withdrawal, debt must be at most **70%** of the remaining
+collateral value. If debt rises above **80%**, another user can repay part
+of the debt in exchange for collateral shares with a 5% bonus.
+
+For example, if ETH costs $1,400, paying $2,000 of debt earns a claim on
+1.5 ETH. `liquidate(owner, debt_asset, collateral_asset, max_payment, min_shares)`
+moves those shares to the liquidator's `receipts(owner, asset)` balance.
+Receipts earn interest and bear losses but cannot back loans. The liquidator
+can call `redeem(asset, shares, min_amount)` when the reserve has cash.
+
+If the last valuable collateral is gone, each affected reserve writes off
+its remaining loan to that borrower. Its shareholders bear the loss. If a
+loss leaves another borrower with only worthless collateral, anyone can
+call `write_off(owner)`. A fractional claim still has value even when it
+rounds down to zero atoms.
+
+## Which transactions can commit together?
+
+In `liquidity_and_position_conflicts_roll_back_transfers` in the
+[native tests](tests/test.rs), four transactions see the same 100 atoms
+of available cash. Each request fits on its own. In this commit order:
+
+| Request | Result | Reason |
+| --- | --- | --- |
+| Bob borrows 40 | Commits | The reserve has enough cash. |
+| Bob borrows 40 again | Conflicts | The first transaction already changed Bob's portfolio. |
+| Alice withdraws 61 | Conflicts | Only 60 atoms of capacity remain. |
+| Carol borrows 60 | Commits | Her portfolio is independent and the loan fits. |
+
+The contract uses different storage rules for different constraints:
+
+- A `CapacityConstraint` limits spending to each reserve's available cash.
+  Other transactions can use deposits and repayments from the next block.
+- An exclusive `Value` protects each portfolio, even when two transactions
+  borrow different assets. A conflict rolls back the entire transaction,
+  including token transfers.
+- `Balance` updates add together for total shares, debt units and receipt
+  credits. Equal writes of the opening interest index and share price merge.
+- A write-off conflicts with transactions that use the affected reserve's
+  share price, including loans backed by those shares in another reserve.
+  Conflicting trades can delay loss recognition.
+
+Try moving Alice's withdrawal before Bob's first loan. Which requests fit now?
+
+### Run the concurrency experiment
 
 ```sh
 thruput test -p lending --match-test guest_storm --no-capture
 ```
 
-One liquidator attempts 64 partial liquidations on distinct borrowers in one
-block. All ETH is on loan. In the control, every transaction writes the same payment of 3,000
-to one shared test cell. The writes conflict because they are exclusive,
-even though the values match. Both runs use the same lending code, borrowers,
-price drop and allowances.
+One liquidator settles loans for 64 different borrowers against one block
+snapshot. With the market's normal updates, all 64 transactions commit.
+Adding one exclusive write to a shared test cell reduces that to one commit.
+The test checks which transactions can commit together, not network throughput.
 
-| RV32 workload | Attempts | Commits | Commit conflicts |
-| --- | ---: | ---: | ---: |
-| With shared exclusive write | 64 | 1 | 63 |
-| With the market's normal updates | 64 | 64 | 0 |
+## Assumptions and limits
 
-The test reconciles cash, loans, shares, receipts and the liquidator's allowance.
-It prints elapsed harness time, gas per attempted liquidation
-(excluding the control write) and peak guest stack bytes. The executor submits
-transactions sequentially against one snapshot. These counts measure which
-transactions fit together. They do not establish network TPS or wall-clock
-speedup.
-
-**Try a change.** In `liquidity_and_position_conflicts_roll_back_transfers`
-in the [native tests](tests/test.rs), two borrowers request 40 and 60 atoms.
-A supplier wants to withdraw 61. A donation gives the contract 101 tokens,
-but only 100 count as cash. Move the withdrawal before the first borrow.
-Predict which requests commit, then update the assertions and rerun the test.
-
-This is a research example. It has no live price service, insurance fund,
-close factor, liquidation scheduler or independent security audit.
+- Use three trusted tokens with equal precision, exact transfers, no callbacks
+  and no clawbacks. Direct transfers to the market do not increase lending capacity.
+- The [oracle](src/oracle.rs) must supply fresh, positive USD prices for the
+  assets used in a health check. Deposits, repayments and debt-free withdrawals
+  work without prices. Only the tests provide a price publisher.
+- The market limits open portfolios. Fund storage for receipt balances as
+  well. The tests fund the predicted contract addresses before deployment.
+- A reserve with shares but no assets rejects deposits. This teaching example
+  has no insurance fund or mechanism to recapitalize a failed reserve.
