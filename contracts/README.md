@@ -55,7 +55,7 @@ README gives its crates in reading order.
 | [Waitlist](waitlist/README.md) | A fee steered by a backlog, shared by concurrent callers | |
 | [Canary](canary/README.md) | Bounties on discrete logarithms, on curves the contract checks, and an account that drops its Ed25519 key for an ML-DSA-65 one when a curve falls | |
 | [Speedex](speedex/README.md) | Multi-asset batch exchange and clearing (research) | Benchmarks |
-| [Lending](lending/README.md) | Share liquidity across concurrent loans and settle a liquidation wave | RV32 contention test |
+| [Lending](lending/README.md) | Borrow across three reserves and settle concurrent liquidations with deposit shares | RV32 contention test |
 
 Swap and Speedex include benchmarks. They are in each project's `bench/` folder,
 and the project README tells how to run them and read the results.
