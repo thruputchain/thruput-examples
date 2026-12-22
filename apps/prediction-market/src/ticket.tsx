@@ -20,6 +20,7 @@ export type Send = (
   calls: readonly ContractCall[],
   action: string,
 ) => void;
+export type CheckCalls = (calls: readonly ContractCall[]) => string | undefined;
 
 export function Progress({ children }: { children: string }) {
   return (
@@ -34,6 +35,7 @@ export function Ticket({
   address,
   batch,
   balance,
+  checkCalls,
   send,
   placing,
   blocked,
@@ -43,6 +45,7 @@ export function Ticket({
   address: ContractAddress;
   batch: bigint;
   balance: bigint | undefined;
+  checkCalls: CheckCalls;
   send: Send;
   placing: boolean;
   blocked: boolean;
@@ -73,10 +76,15 @@ export function Ticket({
   // Round down to the contract's smallest share unit so we never exceed the budget.
   const quantity = limit ? budget / limit : 0n;
   const deposit = limit * quantity;
+  const calls =
+    deposit > 0n
+      ? bid(address, { expectedBatch: batch, side, limit, quantity })
+      : undefined;
+  const issue = calls && connected ? checkCalls(calls) : undefined;
   const insufficient = balance !== undefined && deposit >= balance;
   const label = `Place ${nameOf(side)} order`;
   const enabled =
-    !blocked && balance !== undefined && !insufficient && deposit > 0n;
+    !blocked && balance !== undefined && !insufficient && !issue && !!calls;
   return (
     <Card>
       <CardHeader>
@@ -86,12 +94,7 @@ export function Ticket({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (enabled)
-              send(
-                label,
-                bid(address, { expectedBatch: batch, side, limit, quantity }),
-                "place",
-              );
+            if (enabled) send(label, calls, "place");
           }}
         >
           <FieldGroup>
@@ -219,9 +222,10 @@ export function Ticket({
               </Button>
             )}
             <p className="text-sm text-muted-foreground">
-              {insufficient
-                ? `Available: ${tokens(balance)} native tokens. Keep some for transactions.`
-                : "Assumes a full match at close. Unmatched funds are refunded."}
+              {issue ??
+                (insufficient
+                  ? `Available: ${tokens(balance)} native tokens. Keep some for transactions.`
+                  : "Assumes a full match at close. Unmatched funds are refunded.")}
             </p>
             <Button disabled={!enabled} aria-busy={placing}>
               {placing ? (

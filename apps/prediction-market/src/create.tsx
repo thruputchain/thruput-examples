@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useClient, useWalletClient } from "@thruputchain/react";
+import {
+  getClientQueryKey,
+  useClient,
+  useTokenBalance,
+  useWalletClient,
+} from "@thruputchain/react";
 import {
   addressFromBase58,
   prepareContractDeployment,
   toBase58,
 } from "@thruputchain/client";
 import { parseSignedTransactionHex } from "@thruputchain/client/provider";
-import { ERC20 } from "@thruputchain/client/contracts";
 import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
 import { PageHeader } from "./components/app-shell";
 import { Button } from "./components/ui/button";
@@ -49,22 +53,13 @@ export function CreateMarket({
   const [resolveDate, setResolveDate] = useState("");
   const [error, setError] = useState("");
   const reserve = useQuery({
-    queryKey: ["funding"],
+    queryKey: [...getClientQueryKey(client), "market-funding", artifact.length],
     queryFn: () => funding(client, artifact.length),
   });
-  const balance = useQuery({
-    queryKey: ["free-balance", account],
-    queryFn: async () => {
-      const caller = addressFromBase58(account);
-      const { value } = await ERC20.v0_1.getBalanceOf.view({
-        client,
-        address: NATIVE_TOKEN_ADDRESS,
-        caller,
-        args: { addr: caller },
-      });
-      return value;
-    },
-    refetchInterval: 5000,
+  const balance = useTokenBalance({
+    token: NATIVE_TOKEN_ADDRESS,
+    address: account,
+    query: { select: (data) => data.rawBalance, refetchInterval: 5000 },
   });
   // The compute limit is a scheduling requirement, not an extra fee.
   const required =

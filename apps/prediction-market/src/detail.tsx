@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useClient } from "@thruputchain/react";
+import {
+  contractViewQueryOptions,
+  getClientQueryKey,
+  useClient,
+  useWallet,
+  useWalletClient,
+} from "@thruputchain/react";
 import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import {
   addressFromBase58,
   formatUnits,
   hashFromBase58,
   toBase58,
+  type ContractCall,
 } from "@thruputchain/client";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
@@ -30,7 +37,6 @@ import {
 import {
   orderId,
   readAccount,
-  readBids,
   readMarket,
   type MarketInfo,
 } from "./contracts/read";
@@ -43,14 +49,15 @@ import {
 } from "./records";
 import { useRecord } from "./transactions/saved-record";
 import type { Trading } from "./routes";
-import { Bids, Progress, Ticket, type Send } from "./ticket";
+import { Bids, Progress, Ticket, type CheckCalls, type Send } from "./ticket";
+import { transactionGas } from "./transactions/use-wallet-transaction";
 import { Activity, useActivity } from "./activity";
 
 export function MarketPage(props: Trading) {
   const id = useParams().address!;
   const client = useClient();
   const { data, error } = useQuery({
-    queryKey: [props.directory, id],
+    queryKey: [...getClientQueryKey(client), "market", id],
     queryFn: () => readMarket(client, id),
     staleTime: Infinity,
     retry: false,
@@ -72,6 +79,30 @@ export function MarketPage(props: Trading) {
   return <Detail key={id} {...props} {...data} />;
 }
 
+function useClearing({
+  address,
+  batch,
+  enabled,
+}: {
+  address: MarketInfo["address"];
+  batch: bigint;
+  enabled: boolean;
+}) {
+  const client = useClient();
+  return useQuery({
+    ...contractViewQueryOptions({
+      client,
+      method: market.clearing,
+      address,
+      caller: NATIVE_TOKEN_ADDRESS,
+      args: { batch },
+      enabled,
+    }),
+    refetchInterval: (q) => (q.state.data?.value ? false : 4000),
+    select: (view) => view.value,
+  });
+}
+
 function Detail({
   address,
   start,
@@ -83,22 +114,15 @@ function Detail({
   const client = useClient();
   const id = toBase58(address);
   const key = `${directory}:${id}:${account}`;
-  const history = useQuery({
-    queryKey: ["market-history", key],
-    enabled: !!account,
-    queryFn: async () => {
-      const page = await client.getEvents({
-        filters: [{ addresses: [address] }],
-        start: { order: "descending", anchor: { kind: "atEnd" } },
-        limit: 100,
-      });
-      if (!account) return null;
-      const totals = recordReceipt(key, id, account, {
-        events: page.events.map((entry) => entry.event).reverse(),
-      });
-      if (page.nextCursor || page.oldestIndexedBlockHeight > start) return null;
-      return { totals };
-    },
+  const prefix = getClientQueryKey(client);
+  const signingWallet = useWalletClient();
+  const { provider } = useWallet();
+  const capabilities = useQuery({
+    queryKey: [...prefix, "capabilities", provider?.info.id, account],
+    queryFn: signingWallet ? () => signingWallet.getCapabilities() : skipToken,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
   });
   const rows =
     useRecord<SavedOrder[]>(key, (value) =>
@@ -107,7 +131,7 @@ function Detail({
   const caller = account ? addressFromBase58(account) : NATIVE_TOKEN_ADDRESS;
   const base = { client, address, caller };
   const state = useQuery({
-    queryKey: ["trading", id, account],
+    queryKey: [...prefix, "trading", id, account],
     refetchInterval: (q) => (q.state.data?.outcome ? false : 3000),
     queryFn: async () => {
       const {
@@ -129,10 +153,64 @@ function Detail({
     },
   });
   const wallet = useQuery({
-    queryKey: ["account", key, rows],
+    queryKey: [...prefix, "account", key, rows],
     enabled: !!account,
     refetchInterval: 5000,
     queryFn: () => readAccount(client, address, caller, rows),
+  });
+  const outcome = state.data?.outcome;
+  const claims = wallet.data?.claims;
+  const payout = outcome && claims?.[Number(outcome) - 1];
+  const confirmed =
+    tx.completed?.context.market === id
+      ? tx.completed.receipt.blockHeight
+      : undefined;
+  const snapshot = outcome ? state.data?.height : undefined;
+  const through =
+    confirmed !== undefined && (snapshot === undefined || confirmed > snapshot)
+      ? confirmed
+      : snapshot;
+  const noClaim = payout === 0n;
+  const history = useQuery({
+    queryKey: [
+      ...prefix,
+      "market-history",
+      key,
+      String(start),
+      outcome?.toString(),
+      through?.toString(),
+      noClaim,
+    ],
+    enabled: !!account && !!state.data,
+    queryFn: async ({ signal }) => {
+      const page = await client.getEvents(
+        {
+          filters: [{ addresses: [address] }],
+          start: { order: "descending", anchor: { kind: "atEnd" } },
+          limit: 100,
+        },
+        { signal },
+      );
+      signal.throwIfAborted();
+      if (!account) return null;
+      if (through !== undefined && page.latestIndexedBlockHeight < through)
+        return { syncing: true };
+      const totals = recordReceipt(
+        key,
+        id,
+        account,
+        {
+          events: page.events.map((entry) => entry.event).reverse(),
+        },
+        outcome,
+      );
+      if (page.nextCursor || page.oldestIndexedBlockHeight > start) return null;
+      // An empty claim can mean redemption arrived before its event.
+      if (noClaim && totals && totals.earned !== totals.paid)
+        return { syncing: true };
+      return { totals, syncing: false };
+    },
+    refetchInterval: ({ state: { data } }) => (data?.syncing ? 3000 : false),
   });
   const [input, setInput] = useState("");
   async function importOrder() {
@@ -178,7 +256,21 @@ function Detail({
     void tx.send(label, () => ({ calls }), { market: id, action });
   };
   const resolver = toBase58(config.resolver);
-  const blocked = tx.blocked || !account || state.isError;
+  const blocked =
+    tx.blocked || !account || state.isError || !wallet.data || wallet.isError;
+  const maxCalls = capabilities.data?.atomicBatch?.maxCalls ?? 1;
+  const checkCalls: CheckCalls = (calls) => {
+    if (calls.length > 1 && capabilities.isPending)
+      return "Checking wallet support…";
+    if (calls.length > 1 && capabilities.error)
+      return "Could not check wallet support. Reconnect your wallet.";
+    if (calls.length > maxCalls)
+      return `Use a wallet that supports ${calls.length} calls in one transaction.`;
+    const required = transactionGas(calls);
+    const balance = wallet.data?.balance;
+    if (balance !== undefined && balance < required)
+      return `This transaction needs ${tokens(required)} free native tokens for scheduling. You have ${tokens(balance)}.`;
+  };
   const batches = [...new Set(rows.map((row) => row.batch))];
   const finalBatch = (config.close - start - 1n) / config.window_len;
   const activity = useActivity(
@@ -187,44 +279,41 @@ function Detail({
     state.data?.batch === null ? finalBatch : state.data?.batch,
     state.data?.batch === null ? config.close : undefined,
   );
-  function resolve(outcome: 1n | 2n | 3n) {
-    if (!confirm(`Resolve as ${nameOf(outcome)}? This decision is permanent.`))
-      return;
-    const action = `resolve:${outcome}`;
-    setSigning(action);
-    void tx.send(
-      "Resolve market",
-      async () => {
-        const args = { batch: finalBatch };
-        const clearing = await market.clearing.view({ ...base, args });
-        const calls = [];
-        // Empty batches cannot clear. Check depth if the event index shows no bids.
-        if (
-          !clearing.value &&
-          (activity.data?.levels.length ||
-            (await readBids(client, address, finalBatch, config.close)).length)
-        ) {
-          calls.push(market.clear.call({ address, gasLimit: clearGas, args }));
-        }
-        calls.push(
-          market.resolve.call({ address, gasLimit, args: { outcome } }),
-        );
-        return { calls };
-      },
-      { market: id, action },
-    );
-  }
+  const canResolve =
+    account === resolver && state.data?.batch === null && !outcome;
+  const finalClearing = useClearing({
+    address,
+    batch: finalBatch,
+    enabled: canResolve,
+  });
+  const resolutionCalls = (outcome: 1n | 2n | 3n) => {
+    const calls: ContractCall[] = [];
+    if (!finalClearing.data && activity.data?.levels.length)
+      calls.push(
+        market.clear.call({
+          address,
+          gasLimit: clearGas,
+          args: { batch: finalBatch },
+        }),
+      );
+    calls.push(market.resolve.call({ address, gasLimit, args: { outcome } }));
+    return calls;
+  };
   const lastPayout = useRecord(`${key}:lastPayout`, (value) =>
     typeof value === "string" ? value : null,
   );
   if (!state.data)
     return <PageHeader title={state.error?.message ?? "Reading auction…"} />;
-  const { batch, height, outcome } = state.data;
+  const { batch, height } = state.data;
+  const resolutions = canResolve
+    ? outcomes.map((choice) => ({ choice, calls: resolutionCalls(choice) }))
+    : [];
+  const resolveIssue = resolutions[0] && checkCalls(resolutions[0].calls);
+  const redemption = [market.redeem.call({ address, gasLimit })];
+  const redeemIssue = checkCalls(redemption);
   const end =
     batch === null ? config.close : start + (batch + 1n) * config.window_len;
   const cutoff = end < config.close ? end : config.close;
-  const claims = wallet.data?.claims;
-  const payout = outcome && claims?.[Number(outcome) - 1];
   const showRecovery = history.isError || history.data === null;
   const totals = history.data?.totals;
   const receipt =
@@ -232,7 +321,7 @@ function Detail({
     !showRecovery &&
     totals &&
     totals.count === rows.length &&
-    payout === 0n &&
+    noClaim &&
     !wallet.isError ? (
       <Receipt {...totals} />
     ) : null;
@@ -298,7 +387,8 @@ function Detail({
                 send={send}
                 placing={action === "place"}
                 balance={wallet.data?.balance}
-                blocked={blocked || wallet.isError}
+                checkCalls={checkCalls}
+                blocked={blocked}
               />
             )
           ) : !account ? (
@@ -316,13 +406,30 @@ function Detail({
                 <CardContent>
                   {account === resolver ? (
                     <div className="flex flex-wrap gap-2">
-                      {outcomes.map((choice) => (
+                      {resolutions.map(({ choice, calls }) => (
                         <Button
                           key={String(choice)}
-                          disabled={blocked}
+                          disabled={
+                            blocked ||
+                            !!resolveIssue ||
+                            !activity.data ||
+                            finalClearing.isPending ||
+                            finalClearing.isError
+                          }
                           aria-busy={action === `resolve:${choice}`}
                           variant="outline"
-                          onClick={() => resolve(choice)}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                `Resolve as ${nameOf(choice)}? This decision is permanent.`,
+                              )
+                            )
+                              send(
+                                "Resolve market",
+                                calls,
+                                `resolve:${choice}`,
+                              );
+                          }}
                         >
                           {action === `resolve:${choice}` ? (
                             <Progress>Resolving…</Progress>
@@ -331,6 +438,10 @@ function Detail({
                           )}
                         </Button>
                       ))}
+                      {resolveIssue && <p role="status">{resolveIssue}</p>}
+                      {finalClearing.error && (
+                        <p role="alert">Could not read clearing.</p>
+                      )}
                     </div>
                   ) : (
                     "The resolver can now decide the outcome."
@@ -339,7 +450,10 @@ function Detail({
               </Card>
             )
           )}
-          {receipt ??
+          {history.data?.syncing ? (
+            <p role="status">Updating your receipt…</p>
+          ) : (
+            (receipt ??
             (claims && (claims.some((c) => c > 0n) || !!lastPayout) && (
               <Card>
                 <CardHeader>
@@ -375,14 +489,8 @@ function Detail({
                       {!!payout && (
                         <Button
                           aria-busy={action === "redeem"}
-                          disabled={blocked || wallet.isError}
-                          onClick={() =>
-                            send(
-                              "Redeem",
-                              [market.redeem.call({ address, gasLimit })],
-                              "redeem",
-                            )
-                          }
+                          disabled={blocked || !!redeemIssue}
+                          onClick={() => send("Redeem", redemption, "redeem")}
                         >
                           {action === "redeem" ? (
                             <Progress>Collecting…</Progress>
@@ -391,11 +499,15 @@ function Detail({
                           )}
                         </Button>
                       )}
+                      {!!payout && redeemIssue && (
+                        <p role="status">{redeemIssue}</p>
+                      )}
                     </>
                   )}
                 </CardContent>
               </Card>
-            ))}
+            )))
+          )}
         </aside>
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-1">
           {activity.error && (
@@ -438,7 +550,9 @@ function Detail({
                   open={wallet.data?.open}
                   action={action}
                   send={send}
-                  blocked={blocked || wallet.isError}
+                  checkCalls={checkCalls}
+                  maxCalls={maxCalls}
+                  blocked={blocked}
                 />
               ))}
             </section>
@@ -516,11 +630,11 @@ function Receipt({
             {profitText(net, invested)}
           </dd>
         </dl>
-        <p className="text-xs text-muted-foreground">
-          {net !== 0n &&
-            `Return on ${tokens(invested)} native tokens invested. `}
-          Before transaction fees.
-        </p>
+        {net !== 0n && (
+          <p className="text-xs text-muted-foreground">
+            Return on {tokens(invested)} native tokens invested.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
@@ -534,6 +648,8 @@ function Batch({
   awaitingResult,
   rows,
   open,
+  checkCalls,
+  maxCalls,
   action,
   send,
   blocked,
@@ -545,37 +661,28 @@ function Batch({
   awaitingResult: boolean;
   rows: SavedOrder[];
   open: string[] | undefined;
+  checkCalls: CheckCalls;
+  maxCalls: number;
   action: string | undefined;
   send: Send;
   blocked: boolean;
 }) {
-  const client = useClient();
-  const clearing = useQuery({
-    queryKey: ["clearing", toBase58(address), String(batch)],
-    enabled: ended,
-    queryFn: async () =>
-      (
-        await market.clearing.view({
-          client,
-          address,
-          caller: NATIVE_TOKEN_ADDRESS,
-          args: { batch },
-        })
-      ).value,
-    refetchInterval: (q) => (q.state.data ? false : 4000),
-  });
+  const clearing = useClearing({ address, batch, enabled: ended });
   const price = clearing.data?.yes_price;
   const outstanding = rows.filter((row) => open?.includes(row.id));
-  // Leave room in the wallet batch for clearing and redemption.
-  const selected = outstanding.slice(0, 8);
+  const extraCall = !clearing.data || resolved ? 1 : 0;
+  const selected = outstanding.slice(
+    0,
+    Math.max(1, Math.min(8, maxCalls - extraCall)),
+  );
   const collecting = action === `collect:${batch}`;
   const result = clearing.data;
   const filled =
     result &&
     selected.some((row) => hasFill(result, row.side, BigInt(row.limit)));
-  function collect() {
-    const calls = [];
-    if (!clearing.data)
+  const calls: ContractCall[] = [];
+  if (ended && selected.length && result !== undefined) {
+    if (!result)
       calls.push(
         market.clear.call({ address, gasLimit: clearGas, args: { batch } }),
       );
@@ -589,6 +696,9 @@ function Batch({
       );
     if (resolved && filled)
       calls.push(market.redeem.call({ address, gasLimit }));
+  }
+  const issue = calls.length ? checkCalls(calls) : undefined;
+  function collect() {
     send(resolved ? "Collect" : "Process orders", calls, `collect:${batch}`);
   }
   return (
@@ -618,7 +728,7 @@ function Batch({
               </p>
               <Button
                 variant="outline"
-                disabled={blocked}
+                disabled={blocked || !!issue}
                 onClick={collect}
                 aria-busy={collecting}
               >
@@ -630,13 +740,17 @@ function Batch({
               </Button>
             </details>
           ) : (
-            <Button disabled={blocked} onClick={collect} aria-busy={collecting}>
+            <Button
+              disabled={blocked || !!issue}
+              onClick={collect}
+              aria-busy={collecting}
+            >
               {collecting ? (
                 <Progress>{resolved ? "Collecting…" : "Processing…"}</Progress>
               ) : !resolved ? (
                 "Process orders"
               ) : selected.length < outstanding.length ? (
-                "Collect next 8 orders"
+                `Collect next ${selected.length} ${selected.length === 1 ? "order" : "orders"}`
               ) : !result ? (
                 "Calculate refund"
               ) : filled ? (
@@ -647,9 +761,17 @@ function Batch({
             </Button>
           ))}
         {clearing.error && <p role="alert">Could not read clearing.</p>}
+        {issue && <p role="status">{issue}</p>}
       </div>
       {rows.map((row) => {
-        const args = { id: orderId(row.id) };
+        const cancel = [
+          market.cancel.call({
+            address,
+            gasLimit,
+            args: { id: orderId(row.id) },
+          }),
+        ];
+        const cancelIssue = checkCalls(cancel);
         return (
           <div
             className="flex flex-wrap items-center justify-between gap-3 text-sm"
@@ -690,24 +812,21 @@ function Batch({
               ) : !open.includes(row.id) ? (
                 "Order unavailable"
               ) : !ended ? (
-                <Button
-                  variant="outline"
-                  disabled={blocked}
-                  aria-busy={action === row.id}
-                  onClick={() =>
-                    send(
-                      "Cancel order",
-                      [market.cancel.call({ address, gasLimit, args })],
-                      row.id,
-                    )
-                  }
-                >
-                  {action === row.id ? (
-                    <Progress>Cancelling…</Progress>
-                  ) : (
-                    "Cancel"
-                  )}
-                </Button>
+                <>
+                  {cancelIssue && <p role="status">{cancelIssue}</p>}
+                  <Button
+                    variant="outline"
+                    disabled={blocked || !!cancelIssue}
+                    aria-busy={action === row.id}
+                    onClick={() => send("Cancel order", cancel, row.id)}
+                  >
+                    {action === row.id ? (
+                      <Progress>Cancelling…</Progress>
+                    ) : (
+                      "Cancel"
+                    )}
+                  </Button>
+                </>
               ) : null)}
           </div>
         );

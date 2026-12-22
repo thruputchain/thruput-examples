@@ -32,7 +32,11 @@ const funds = { initialStorageTokens: 1_000_000_000n };
 await withLocalScenario(
   {
     seed: "market-browser",
-    accounts: { alice: funds, bob: funds },
+    accounts: {
+      alice: funds,
+      bob: funds,
+      limited: { initialStorageTokens: 3_000_000n },
+    },
     ramDatabaseBytes: 1024 ** 3,
   },
   async (scenario) => {
@@ -49,6 +53,7 @@ await withLocalScenario(
       alice.account,
       scenario.actor("bob").account,
       createPubkeyAccount({ signer: new Ed25519Signer(randomBytes(32)) }),
+      scenario.actor("limited").account,
     ];
     const network = toBase58(client.network.networkHash);
     process.env.THRUPUT_RPC_URL = scenario.local.rpcUrl;
@@ -135,7 +140,7 @@ await withLocalScenario(
  async request(req){
  if(req.method==="connect"){session={...session,accounts};listeners.forEach(f=>f(session));return session}
  if(req.method==="getSession")return session
- if(req.method==="getCapabilities")return {...req.params,atomicBatch:{maxCalls:16}}
+ if(req.method==="getCapabilities")return {...req.params,atomicBatch:req.params.account===accounts[2].address?null:{maxCalls:16}}
  return window.marketWallet(req)
  }}
  const announce=()=>window.dispatchEvent(new CustomEvent("${ANNOUNCE_PROVIDER_EVENT}",{detail:provider}))
@@ -224,13 +229,25 @@ await withLocalScenario(
             .getByRole("heading", { name: /No compatible market/ })
             .waitFor();
           await directory.close();
+          const amount = page.getByLabel("Amount (native tokens)");
+          const place = page.getByRole("button", { name: "Place Yes order" });
+          await switchTo(2);
+          await amount.fill("0.1");
+          await page.getByText(/supports 2 calls/).waitFor();
+          assert.ok(await place.isDisabled());
+          await switchTo(3);
+          await amount.fill("0.1");
+          await page
+            .getByText(/0.4 free native tokens for scheduling/)
+            .waitFor();
+          assert.ok(await place.isDisabled());
+          await switchTo(0);
           await click("+1");
           await click("+5");
           await page.getByText("12 tokens", { exact: true }).waitFor();
           await page.locator("summary").filter({ hasText: "0.50" }).waitFor();
           await page.getByText("Edit", { exact: true }).click();
           await page.getByLabel("Maximum price (native tokens)").fill("0.62");
-          const amount = page.getByLabel("Amount (native tokens)");
           await amount.fill("5");
           await page.getByText("4.9999962", { exact: true }).waitFor();
           await amount.fill("6.20");
@@ -332,9 +349,27 @@ await withLocalScenario(
           await grid.getByText("Yes 71%", { exact: true }).waitFor();
           await grid.getByText("No 29%", { exact: true }).waitFor();
           await grid.close();
+          // Replay settlements before the newest redemption is available.
+          let holdRedemption = true;
+          await page.route("**/thruput-rpc", async (route) => {
+            const request = route.request().postDataJSON();
+            if (
+              !holdRedemption ||
+              request.method !== "getEvents" ||
+              request.params.filters.length !== 1
+            )
+              return route.continue();
+            const response = await route.fetch();
+            const json = await response.json();
+            json.result.events.shift();
+            await route.fulfill({ response, json });
+          });
           await page.evaluate(() => localStorage.clear());
           await page.reload();
           await click("Connect wallet");
+          await page.getByText("Updating your receipt…").waitFor();
+          assert.equal(await page.getByText(/−100%/).count(), 0);
+          holdRedemption = false;
           await page.getByText("+2.28 (+61.29%)", { exact: true }).waitFor();
           await page.getByText(/refunded 2.48/).waitFor();
           await switchTo(1);

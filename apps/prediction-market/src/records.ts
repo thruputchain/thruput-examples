@@ -70,6 +70,7 @@ export function recordReceipt(
   market: string,
   account: string,
   receipt: Pick<TransactionReceipt, "events">,
+  outcome?: BatchMarket.v0_1.OutcomeResult,
 ) {
   const address = addressFromBase58(market);
   const redemptions = events.Redeemed.allFromReceipt(receipt, {
@@ -93,6 +94,7 @@ export function recordReceipt(
     added.push(row);
   }
   let refunded = 0n;
+  let earned = 0n;
   let finished = 0;
   for (const { topics, fields } of events.Settled.allFromReceipt(receipt, {
     address,
@@ -101,6 +103,9 @@ export function recordReceipt(
     if (!row) continue;
     row.result = receiptText(row, fields.settlement);
     refunded += fields.settlement.refund;
+    if (outcome === 3n) earned += fields.settlement.void;
+    else if (outcome && row.side === nameOf(outcome))
+      earned += fields.settlement.win;
     finished++;
   }
   for (const { topics, fields } of events.Cancelled.allFromReceipt(receipt, {
@@ -124,6 +129,7 @@ export function recordReceipt(
       0n,
     ),
     refunded,
+    earned,
     paid: redemptions.reduce((sum, event) => sum + event.fields.payout, 0n),
   };
 }

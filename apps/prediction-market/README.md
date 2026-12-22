@@ -81,8 +81,12 @@ the app reads the contract's price levels instead and omits the chart.
 - [Contract calls](src/contracts/market.ts) adjust the native allowance by
   the deposit and submit the order atomically. A token is 10,000,000 atoms.
   A displayed share is 100,000 raw units, each worth 100 atoms on a win.
+- [The market page](src/detail.tsx) checks the wallet's atomic call limit
+  and the unlocked balance before signing. An order needs 0.4 native tokens
+  of scheduling capacity. This is not a fee or an addition to the deposit.
 - [Order receipts](src/records.ts) use the settlement event for exact amounts.
-  [The market page](src/detail.tsx) reads claims directly from the contract.
+  The app shows final profit or loss only when the contract has no payout
+  left to collect and redemptions match the amount due from settlements.
   Clearing sets prices. Resolution decides the outcome.
 
 The contract uses its native balance for both storage and escrow. Creation

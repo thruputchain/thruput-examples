@@ -1,7 +1,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { toBase58 } from "@thruputchain/client";
 import type { ContractAddress } from "@thruputchain/protocol";
-import { useClient } from "@thruputchain/react";
+import { getClientQueryKey, useClient } from "@thruputchain/react";
 import { readActivity, type Point } from "./auction";
 import { tokens } from "./contracts/market";
 
@@ -14,8 +14,10 @@ export function useActivity(
   const client = useClient();
   return useQuery({
     queryKey: [
+      ...getClientQueryKey(client),
       "activity",
       toBase58(address),
+      String(start),
       String(batch),
       closedAt?.toString(),
     ],

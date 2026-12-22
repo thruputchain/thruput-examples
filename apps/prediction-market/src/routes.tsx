@@ -7,7 +7,13 @@ import {
   useMatch,
   useNavigate,
 } from "react-router-dom";
-import { useClient, useWallet } from "@thruputchain/react";
+import {
+  contractViewQueryOptions,
+  getClientQueryKey,
+  useClient,
+  useWallet,
+} from "@thruputchain/react";
+import { addressFromBase58 } from "@thruputchain/client";
 import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
 import {
   queryOptions,
@@ -61,6 +67,7 @@ export type Trading = SessionProps & {
 };
 
 function Session({ account, directory }: SessionProps) {
+  const client = useClient();
   const navigate = useNavigate();
   const queries = useQueryClient();
   const pendingKey = `${directory}:${account}:pending`;
@@ -78,7 +85,7 @@ function Session({ account, directory }: SessionProps) {
             receipt,
           );
       }
-      void queries.invalidateQueries();
+      void queries.invalidateQueries({ queryKey: getClientQueryKey(client) });
     },
   );
   // Keep the account locked across navigation and account switches, even before signing.
@@ -161,7 +168,7 @@ function PendingStatus({ tx }: Pick<Trading, "tx">) {
     tx.pending?.context?.action && tx.pending.context.market === market;
   const { hash, expiresAt, label } = tx.pending!;
   const tip = useQuery({
-    queryKey: ["pending-height", hash],
+    queryKey: [...getClientQueryKey(client), "pending-height", hash],
     queryFn: async () => (await client.getChainTip()).blockHeight,
     refetchInterval: 3000,
   });
@@ -203,7 +210,7 @@ function Markets({ directory, account }: SessionProps) {
   const client = useClient();
   const [filter, setFilter] = useState("All");
   const recent = useInfiniteQuery({
-    queryKey: ["recent", directory],
+    queryKey: [...getClientQueryKey(client), "recent-markets"],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => recentMarketCandidates(client, pageParam),
     getNextPageParam: (page) => page.nextCursor,
@@ -218,7 +225,7 @@ function Markets({ directory, account }: SessionProps) {
   ];
   const markets = useQueries({
     queries: ids.map((id) => ({
-      queryKey: [directory, id],
+      queryKey: [...getClientQueryKey(client), "market", id],
       queryFn: () => readMarket(client, id),
       staleTime: Infinity,
       retry: false,
@@ -227,15 +234,14 @@ function Markets({ directory, account }: SessionProps) {
   const statuses = useQueries({
     queries: ids.map((id, i) =>
       queryOptions({
-        queryKey: ["status", id],
-        enabled: !!markets[i]?.data,
+        ...contractViewQueryOptions({
+          client,
+          method: market.outcome,
+          address: addressFromBase58(id),
+          caller: NATIVE_TOKEN_ADDRESS,
+          enabled: !!markets[i]?.data,
+        }),
         refetchInterval: (q) => (q.state.data?.value ? false : 10000),
-        queryFn: () =>
-          market.outcome.view({
-            client,
-            address: markets[i]!.data!.address,
-            caller: NATIVE_TOKEN_ADDRESS,
-          }),
       }),
     ),
   });
