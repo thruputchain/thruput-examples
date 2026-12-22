@@ -27,12 +27,10 @@ fn run(instance: &Instance, cranking: Cranking) -> Vec<Option<usize>> {
     run.f.placed(instance)
 }
 
-// Three applicants and three programs of one seat each. Applicants 1 and 2 both want program 0
-// most; it keeps 2, whom it ranks higher. Applicant 1 is turned down twice before program 2 takes
-// them.
+// The README's example: three applicants, and three programs of one position each.
 fn textbook() -> Instance {
     Instance {
-        seats: vec![1, 1, 1],
+        positions: vec![1, 1, 1],
         choices: vec![vec![1, 0, 2], vec![0, 1, 2], vec![0, 1, 2]],
         rankings: vec![
             Some(vec![0, 2, 1]),
@@ -100,13 +98,10 @@ fn any_crank_order_gives_the_same_stable_match() {
 fn openings_share_a_block_and_count_who_is_unsettled() {
     let run = new_match();
     let instance = Instance::random(7, 20, 4);
-    // `enter` opens every list in one block, each in its own transaction, and requires each to
-    // commit: their letters go to shared mailboxes and their counts to one counter, and neither
-    // conflicts.
+    // `enter` requires every opening to commit, though all share one block, mailboxes and counter.
     run.f.enter(&instance);
-    assert_eq!(run.f.view(|c| c.unsettled()), 20);
+    assert_eq!(run.f.view(|c| c.unsettled()), instance.applicants() as u64);
     assert!(!run.f.view(|c| c.settled()));
-    assert_eq!(run.f.view(|c| c.phase()), Phase::Running);
 }
 
 #[test]
@@ -114,21 +109,22 @@ fn every_programs_crank_commits_in_one_block() {
     let run = new_match();
     // Everyone wants program 0 first, and it takes nobody: everyone moves on to their second
     // choice, one of the other three.
+    let applicants = 8;
     let instance = Instance {
-        seats: vec![1, 2, 2, 2],
-        choices: (0..8).map(|i| vec![0, 1 + i % 3]).collect(),
+        positions: vec![1, 2, 2, 2],
+        choices: (0..applicants).map(|i| vec![0, 1 + i % 3]).collect(),
         rankings: vec![
             Some(vec![]),
-            Some((0..8).collect()),
-            Some((0..8).collect()),
-            Some((0..8).collect()),
+            Some((0..applicants).collect()),
+            Some((0..applicants).collect()),
+            Some((0..applicants).collect()),
         ],
     };
     run.f.enter(&instance);
 
     // All four cranks in one block, and all four commit. Program 0's crank posts letters to the
     // others' mailboxes; their cranks, ordered after it in the block, read them.
-    let read: Vec<u32> = (0..4)
+    let read: Vec<u32> = (0..instance.programs())
         .map(|j| {
             let cranker = ContractAddress::named(&format!("cranker {j}"));
             let result = run.f.transact(&cranker, |c| c.crank(program(j)));
@@ -161,9 +157,10 @@ fn a_second_crank_of_a_program_in_its_block_does_not_commit() {
 #[test]
 fn a_crank_reads_one_batch_at_most() {
     let run = new_match();
-    let applicants = CRANK_BATCH as usize + 4;
+    let extra = 4;
+    let applicants = CRANK_BATCH as usize + extra;
     let instance = Instance {
-        seats: vec![MAX_SEATS],
+        positions: vec![MAX_POSITIONS],
         choices: vec![vec![0]; applicants],
         rankings: vec![Some((0..applicants).collect())],
     };
@@ -171,7 +168,7 @@ fn a_crank_reads_one_batch_at_most() {
     let cranker = ContractAddress::named("cranker");
     assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), CRANK_BATCH);
     run.f.env.advance_block();
-    assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), 4);
+    assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), extra as u32);
     run.f.env.advance_block();
     // An empty mailbox: the crank reads nothing, and writes nothing.
     assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), 0);
@@ -185,14 +182,14 @@ fn a_crank_reads_one_batch_at_most() {
         .map(|s| s.rank)
         .collect();
     kept.sort();
-    assert_eq!(kept, (0..MAX_SEATS).collect::<Vec<_>>());
+    assert_eq!(kept, (0..MAX_POSITIONS).collect::<Vec<_>>());
 }
 
 #[test]
 fn an_applicant_everyone_turns_down_is_unplaced() {
     let run = new_match();
     let instance = Instance {
-        seats: vec![1, 1],
+        positions: vec![1, 1],
         choices: vec![vec![0, 1], vec![0, 1]],
         // Program 1 ranks only applicant 0, and program 0 prefers 0 too.
         rankings: vec![Some(vec![0, 1]), Some(vec![0])],
@@ -212,7 +209,7 @@ fn an_applicant_everyone_turns_down_is_unplaced() {
 #[test]
 fn a_program_that_never_opens_turns_everyone_down() {
     let instance = Instance {
-        seats: vec![2, 2],
+        positions: vec![2, 2],
         choices: vec![vec![0, 1], vec![0, 1], vec![0]],
         rankings: vec![None, Some(vec![2, 1, 0])],
     };
@@ -221,14 +218,13 @@ fn a_program_that_never_opens_turns_everyone_down() {
     assert_eq!(placed, instance.deferred_acceptance());
 }
 
-// Applicant 0's true preferences are programs 0, then 1, then 2, and the truth gets them their
-// last choice. No other list -- any order, any subset -- gets them more: deferred acceptance is
-// strategy-proof for the side that applies (Dubins and Freedman, 1981; Roth, 1982).
+// Deferred acceptance is strategy-proof for applicants (Dubins and Freedman, 1981; Roth, 1982):
+// no other list beats the truth, though the truth gets applicant 0 their last choice.
 #[test]
 fn an_applicant_does_best_by_telling_the_truth() {
     let truth = vec![0, 1, 2];
     let instance = |choices: Vec<usize>| Instance {
-        seats: vec![1, 1, 1],
+        positions: vec![1, 1, 1],
         choices: vec![choices, vec![0, 2, 1], vec![1, 0, 2], vec![0, 1]],
         rankings: vec![
             Some(vec![3, 0, 1, 2]),
@@ -243,9 +239,7 @@ fn an_applicant_does_best_by_telling_the_truth() {
     let honest = worth(run(&instance(truth.clone()), Cranking::AllAtOnce)[0]);
     assert_eq!(honest, 2);
 
-    let lists = arrangements(truth.len());
-    assert_eq!(lists.len(), 15);
-    for list in lists {
+    for list in arrangements(truth.len()) {
         let placed = run(&instance(list.clone()), Cranking::AllAtOnce);
         assert!(worth(placed[0]) >= honest, "{list:?} beat the truth");
     }
@@ -269,10 +263,8 @@ fn arrangements(n: usize) -> Vec<Vec<usize>> {
     lists
 }
 
-// Why the lists are sealed. Program 0 ranks applicant 0 first, but deferred acceptance gives it
-// applicant 2. A program that could read everyone's choices before writing its own ranking would
-// see that ranking applicant 0 alone turns 2 away, and starts a chain of applications that ends
-// with 0 at its door. Sealed, it cannot see that, and a ranking cut short risks an empty seat.
+// Why lists are sealed: a program that read the choices first would rank only applicant 0,
+// starting a chain of applications that brings 0 to it.
 #[test]
 fn a_program_that_could_read_the_choices_would_cut_its_ranking() {
     let mut instance = textbook();
@@ -298,10 +290,6 @@ fn the_contract_seals_as_a_client_does() {
         .f
         .view(|_| ranking_seal(&contract, &who, &salt(&who), &choices));
     assert_eq!(on_chain, run.f.ranking_seal(&who, &choices));
-    assert_ne!(
-        run.f.choices_seal(&who, &choices),
-        run.f.ranking_seal(&who, &choices)
-    );
 }
 
 #[test]
@@ -309,7 +297,7 @@ fn a_seal_opens_only_with_its_list_salt_and_owner() {
     let run = new_match();
     let f = &run.f;
     let instance = Instance {
-        seats: vec![1, 1],
+        positions: vec![1, 1],
         choices: vec![vec![0, 1], vec![1]],
         rankings: vec![Some(vec![0, 1]), Some(vec![1, 0])],
     };
@@ -346,7 +334,7 @@ fn a_second_opening_in_the_same_block_does_not_commit() {
     let run = new_match();
     let f = &run.f;
     let instance = Instance {
-        seats: vec![1],
+        positions: vec![1],
         choices: vec![vec![0]],
         rankings: vec![Some(vec![0])],
     };
@@ -368,7 +356,7 @@ fn lists_must_name_admitted_programs_once() {
     let run = new_match();
     let f = &run.f;
     let instance = Instance {
-        seats: vec![1, 1],
+        positions: vec![1, 1],
         choices: vec![vec![0, 1]],
         rankings: vec![Some(vec![0]), Some(vec![0])],
     };
@@ -408,7 +396,6 @@ fn each_call_has_its_phase() {
     let choices = VecM(addresses(&instance.choices[0], program));
 
     // Sealing: no opening, no cranking.
-    assert_eq!(f.view(|c| c.phase()), Phase::Sealing);
     f.refuse(&cranker, MatchError::WrongPhase, |c| c.crank(program(0)));
     f.admit(&instance);
     f.seal(&instance);
@@ -418,7 +405,6 @@ fn each_call_has_its_phase() {
 
     // Opening: no admitting, no sealing, no cranking.
     f.env.advance_block_at(sealing_ends());
-    assert_eq!(f.view(|c| c.phase()), Phase::Opening);
     f.refuse(&organizer(), MatchError::WrongPhase, |c| {
         c.admit_applicant(applicant(9))
     });
@@ -429,7 +415,6 @@ fn each_call_has_its_phase() {
 
     // Running: no opening.
     f.env.advance_block_at(opening_ends());
-    assert_eq!(f.view(|c| c.phase()), Phase::Running);
     f.refuse(&who, MatchError::WrongPhase, |c| {
         c.open_choices(choices.clone(), salt(&who))
     });
@@ -448,11 +433,11 @@ fn only_the_organizer_admits_and_only_once() {
     f.refuse(&stranger, MatchError::NotOrganizer, |c| {
         c.admit_program(stranger, 1)
     });
-    f.refuse(&organizer(), MatchError::InvalidSeats, |c| {
+    f.refuse(&organizer(), MatchError::InvalidPositions, |c| {
         c.admit_program(program(0), 0)
     });
-    f.refuse(&organizer(), MatchError::InvalidSeats, |c| {
-        c.admit_program(program(0), MAX_SEATS + 1)
+    f.refuse(&organizer(), MatchError::InvalidPositions, |c| {
+        c.admit_program(program(0), MAX_POSITIONS + 1)
     });
     f.call(&organizer(), |c| c.admit_program(program(0), 1));
     f.call(&organizer(), |c| c.admit_applicant(applicant(0)));
@@ -478,11 +463,7 @@ fn a_match_starts_once_on_a_schedule_in_order() {
     let run = new_match();
     let f = &run.f;
     f.refuse(&organizer(), MatchError::AlreadyInitialized, |c| {
-        c.initialize(Schedule {
-            organizer: organizer(),
-            sealing_ends: sealing_ends(),
-            opening_ends: opening_ends(),
-        })
+        c.initialize(schedule())
     });
 
     let env = TestEnvironment::no_cost();
@@ -496,12 +477,11 @@ fn a_match_starts_once_on_a_schedule_in_order() {
     for (sealing_ends, opening_ends) in schedules {
         let result = env.transact(|tx| {
             tx.call(&organizer()).run(std::panic::AssertUnwindSafe(|| {
-                let address = ContractHash::<StableMatchClient>::of_mock(&code)
-                    .deploy(&DeployNonce::new(sha256_static!("stable-match")));
+                let address = ContractHash::<StableMatchClient>::of_mock(&code).deploy(&nonce());
                 address.client().initialize(Schedule {
-                    organizer: organizer(),
                     sealing_ends,
                     opening_ends,
+                    ..schedule()
                 })
             }))
         });

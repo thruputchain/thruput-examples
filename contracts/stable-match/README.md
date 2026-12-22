@@ -24,7 +24,7 @@ node or npm:
 cargo test -p stable-match --locked --test test
 ```
 
-Expected: **17 tests pass**, in about 20 seconds. The expected exceptions
+Expected: **17 tests pass**. The expected exceptions
 appear in the output; the final result is what determines success.
 
 To run the contract compiled to RV32, and print what its calls cost:
@@ -46,9 +46,10 @@ A match has three phases, set by two deadlines when it starts:
    their first choice's **mailbox**.
 3. **Running.** Anyone may **crank** any program. A crank reads up to 16 letters
    from the program's mailbox. The program holds a seat for each applicant it
-   ranks, while it has seats. When it is full, it keeps the applicants it ranks
-   highest. Each applicant it turns down, or lets go, gets a letter in their
-   next choice's mailbox. An applicant with no choices left is **unplaced**.
+   ranks, while it has positions free. When it is full, it keeps the applicants
+   it ranks highest. Each applicant it turns down, or lets go, gets a letter in
+   their next choice's mailbox. An applicant with no choices left is
+   **unplaced**.
 
 When no mailbox has mail, the match is **settled**. Each seat held is then
 final, and the match is stable: no applicant and program both prefer each other
@@ -57,7 +58,7 @@ to what they got.
 ### An example
 
 The `the_textbook_match` test has three applicants and three programs, with one
-seat each:
+position each:
 
 | | First | Second | Third |
 | --- | --- | --- | --- |
@@ -83,7 +84,7 @@ program 0. All three cranks commit in the same block.
 
 ## Read
 
-1. [Implementation](src/implementation.rs): `StableMatch`'s doc comment, then
+1. [Implementation](src/implementation.rs): `StableMatch`'s storage, then
    `crank`. A crank reads the program's seats once, reads its mail, writes back
    the seats that changed, and only then posts letters for those it turned down.
 2. [Tests](tests/test.rs): `any_crank_order_gives_the_same_stable_match` runs
@@ -132,15 +133,8 @@ posts one letter, and adds one to `unsettled`
 | A program that never opens its ranking | Its cranks turn everyone down, and its applicants move on | `a_program_that_never_opens_turns_everyone_down` |
 | Storage | Only admitted participants write, and each a bounded amount: an applicant up to 12 choices, a program up to 48 ranks and 8 seats, and one letter in a mailbox per applicant at a time. The contract pays for storage from its native-token balance, which the organizer funds, so the organizer knows the cost when it admits | |
 
-On RV32 (`thruput test -p stable-match --no-capture`):
-
-| Call | Gas |
-| --- | ---: |
-| `open_ranking`, 48 applicants | 2.03M |
-| `open_choices`, 12 programs | 0.67M |
-| `crank`, 16 letters, each displacing someone who applies on | 2.49M |
-| `crank`, 16 letters, filling 8 seats and displacing 8 | 1.54M |
-| `crank`, an empty mailbox | 0.20M |
+`thruput test -p stable-match --no-capture` prints what the costliest calls cost
+on RV32.
 
 What the contract does not protect against:
 

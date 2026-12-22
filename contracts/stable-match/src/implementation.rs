@@ -10,7 +10,7 @@ pub const MAX_CHOICES: u32 = 12;
 pub const MAX_RANKED: u32 = 48;
 
 /// The most positions a program may offer.
-pub const MAX_SEATS: u32 = 8;
+pub const MAX_POSITIONS: u32 = 8;
 
 /// The most proposals one crank takes from a program's mailbox. A crank takes this many, or all
 /// there are, so that a crank's gas is bounded and a small crank cannot hold a program back.
@@ -18,7 +18,7 @@ pub const CRANK_BATCH: u32 = 16;
 
 // The same limits as storage lengths.
 const CHOICES: usize = MAX_CHOICES as usize;
-const SEATS: usize = MAX_SEATS as usize;
+const POSITIONS: usize = MAX_POSITIONS as usize;
 
 /// An applicant's rank list: programs, the most wanted first.
 pub type Choices = VecM<ContractAddress, MAX_CHOICES>;
@@ -28,7 +28,7 @@ pub type Choices = VecM<ContractAddress, MAX_CHOICES>;
 pub type Ranking = VecM<ContractAddress, MAX_RANKED>;
 
 /// The seats a program holds.
-pub type Seats = VecM<Seat, MAX_SEATS>;
+pub type Seats = VecM<Seat, MAX_POSITIONS>;
 
 /// Tags an applicant's sealed choices.
 pub const CHOICES_DOMAIN: &[u8] = b"thruput-examples/stable-match/choices";
@@ -47,9 +47,8 @@ pub struct Schedule {
     pub opening_ends: TimePoint,
 }
 
-#[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
+enum Phase {
     /// The organizer admits; applicants and programs seal their lists.
     Sealing = 0,
     /// Applicants and programs open what they sealed.
@@ -94,8 +93,8 @@ pub enum MatchError {
     NotAdmitted = 6,
     /// Already admitted in that role.
     AlreadyAdmitted = 7,
-    /// A program offers from 1 to `MAX_SEATS` positions.
-    InvalidSeats = 8,
+    /// A program offers from 1 to `MAX_POSITIONS` positions.
+    InvalidPositions = 8,
     /// The list and salt do not open what was sealed.
     WrongSeal = 9,
     /// Already opened.
@@ -174,9 +173,8 @@ fn seal(
 
 #[thruput_sdk::storage]
 pub struct Applicant {
-    // Admission writes the zero hash, which no list opens, so an admitted applicant always has a
-    // seal.
-    seal: Value<SHA256Hash>,
+    // Present once admitted, and `Some` once sealed.
+    seal: Value<Option<SHA256Hash>>,
     choices: Array<Value<ContractAddress>, CHOICES>,
     // How many choices were opened; absent until they are.
     choice_count: Value<u32>,
@@ -185,36 +183,22 @@ pub struct Applicant {
 #[thruput_sdk::storage]
 pub struct Program {
     // The positions it offers, set at admission: present exactly when the program is admitted.
-    seats: Value<u32>,
+    positions: Value<u32>,
     seal: Value<SHA256Hash>,
     opened: Value<bool>,
     // Each ranked applicant's place in the ranking, 0 the best.
     ranks: Map<ContractAddress, Value<u32>>,
     // The seats held, in slots 0..held_count.
-    held: Array<Value<Seat>, SEATS>,
+    held: Array<Value<Seat>, POSITIONS>,
     held_count: Value<u32>,
     // Applications waiting to be read. Any number of transactions add to it in a block; one crank
     // reads from it.
     mailbox: RCQ<Proposal>,
 }
 
-/// A two-sided match, run by deferred acceptance.
-///
-/// The organizer admits applicants and programs, and gives each program its number of positions.
-/// Each applicant ranks programs, and each program ranks applicants. The lists are sealed, then
-/// opened. Then each applicant applies to their first choice, by a letter in its mailbox.
-///
-/// A crank reads a program's mail. The program holds a seat for each applicant it ranks, while it
-/// has seats; when it is full, it keeps those it ranks highest. Anyone it turns down, or lets go,
-/// applies to their next choice. Nothing is final until no program has mail: then each held seat
-/// is a match, and the match is stable. No applicant and program prefer each other to what they
-/// got.
-///
-/// The outcome does not depend on the order the mail is read in (McVitie and Wilson, 1970). So
-/// anyone may crank any program at any time, and the organizer cannot change who goes where by
-/// cranking, or by not cranking. Every program's crank can run in one block: a crank writes only
-/// its own program's seats, appends to other programs' mailboxes, and adds to one mergeable
-/// counter.
+/// A two-sided match by deferred acceptance over sealed rank lists; the README explains the
+/// phases. Anyone may crank any program, since the outcome does not depend on the order the mail is
+/// read in (McVitie and Wilson, 1970).
 #[thruput_sdk::storage]
 pub struct StableMatch {
     schedule: Value<Schedule>,
@@ -223,6 +207,13 @@ pub struct StableMatch {
     // Applicants with a letter in some mailbox. Opening adds to it and cranks take from it; the
     // match is settled when it is zero.
     unsettled: NNInt,
+}
+
+impl Program {
+    fn held(&self) -> Vec<Seat> {
+        let count = self.held_count.try_get().none_if_missing().unwrap_or(0);
+        (0..count).map(|i| self.held.at(i).get()).collect()
+    }
 }
 
 impl StableMatch {
@@ -242,18 +233,9 @@ impl StableMatch {
         schedule
     }
 
-    fn require_organizer(&self) {
+    fn require_organizer_while_sealing(&self) {
         let schedule = self.require(Phase::Sealing);
         ensure(get_caller() == schedule.organizer, MatchError::NotOrganizer);
-    }
-
-    fn is_program(&self, program: &ContractAddress) -> bool {
-        self.programs
-            .at(program)
-            .seats
-            .try_get()
-            .none_if_missing()
-            .is_some()
     }
 
     // Send the applicant of a turned-down `proposal` on to their next choice. Returns how that
@@ -277,8 +259,8 @@ impl StableMatch {
     }
 }
 
-/// The phase a match with `schedule` is in at `now`.
-pub fn phase_at(schedule: &Schedule, now: TimePoint) -> Phase {
+// The phase a match with `schedule` is in at `now`.
+fn phase_at(schedule: &Schedule, now: TimePoint) -> Phase {
     if now < schedule.sealing_ends {
         Phase::Sealing
     } else if now < schedule.opening_ends {
@@ -307,21 +289,28 @@ impl StableMatch {
 
     /// Admit `applicant`. The organizer only, while sealing.
     pub fn admit_applicant(&mut self, applicant: ContractAddress) {
-        self.require_organizer();
+        self.require_organizer_while_sealing();
         let mut entry = self.applicants.at_mut(&applicant);
         ensure(
             entry.seal.try_get().none_if_missing().is_none(),
             MatchError::AlreadyAdmitted,
         );
-        entry.seal.set_exclusive(&SHA256Hash::default());
+        entry.seal.set_exclusive(&None);
     }
 
-    /// Admit `program`, with `seats` positions. The organizer only, while sealing.
-    pub fn admit_program(&mut self, program: ContractAddress, seats: u32) {
-        self.require_organizer();
-        ensure((1..=MAX_SEATS).contains(&seats), MatchError::InvalidSeats);
-        ensure(!self.is_program(&program), MatchError::AlreadyAdmitted);
-        self.programs.at_mut(&program).seats.set_exclusive(&seats);
+    /// Admit `program`, with `positions` positions. The organizer only, while sealing.
+    pub fn admit_program(&mut self, program: ContractAddress, positions: u32) {
+        self.require_organizer_while_sealing();
+        ensure(
+            (1..=MAX_POSITIONS).contains(&positions),
+            MatchError::InvalidPositions,
+        );
+        let mut entry = self.programs.at_mut(&program);
+        ensure(
+            entry.positions.try_get().none_if_missing().is_none(),
+            MatchError::AlreadyAdmitted,
+        );
+        entry.positions.set_exclusive(&positions);
     }
 
     /// Seal the caller's choices: see [`choices_seal`]. An admitted applicant, while sealing; a
@@ -333,16 +322,19 @@ impl StableMatch {
             applicant.seal.try_get().none_if_missing().is_some(),
             MatchError::NotAdmitted,
         );
-        applicant.seal.set(&seal);
+        applicant.seal.set(&Some(seal));
     }
 
     /// Seal the caller's ranking: see [`ranking_seal`]. An admitted program, while sealing; a
     /// later seal replaces an earlier one.
     pub fn seal_ranking(&mut self, seal: SHA256Hash) {
         self.require(Phase::Sealing);
-        let caller = get_caller();
-        ensure(self.is_program(&caller), MatchError::NotAdmitted);
-        self.programs.at_mut(&caller).seal.set(&seal);
+        let mut program = self.programs.at_mut(&get_caller());
+        ensure(
+            program.positions.try_get().none_if_missing().is_some(),
+            MatchError::NotAdmitted,
+        );
+        program.seal.set(&seal);
     }
 
     /// Open the caller's sealed choices, and apply to the first. An admitted applicant, while
@@ -352,7 +344,11 @@ impl StableMatch {
         ensure(!choices.is_empty(), MatchError::InvalidList);
         for (index, program) in choices.iter().enumerate() {
             ensure(!choices[..index].contains(program), MatchError::InvalidList);
-            ensure(self.is_program(program), MatchError::NotAdmitted);
+            let admitted = self.programs.at(program).positions.try_get();
+            ensure(
+                admitted.none_if_missing().is_some(),
+                MatchError::NotAdmitted,
+            );
         }
 
         let caller = get_caller();
@@ -367,7 +363,13 @@ impl StableMatch {
             MatchError::AlreadyOpened,
         );
         ensure(
-            sealed == choices_seal(&get_current_address(), &caller, &salt, &choices),
+            sealed
+                == Some(choices_seal(
+                    &get_current_address(),
+                    &caller,
+                    &salt,
+                    &choices,
+                )),
             MatchError::WrongSeal,
         );
 
@@ -393,7 +395,7 @@ impl StableMatch {
     pub fn open_ranking(&mut self, ranking: Ranking, salt: SHA256Hash) {
         self.require(Phase::Opening);
         let caller = get_caller();
-        ensure(self.is_program(&caller), MatchError::NotAdmitted);
+        // Only an admitted program can have sealed.
         let mut program = self.programs.at_mut(&caller);
         let sealed = program
             .seal
@@ -410,35 +412,31 @@ impl StableMatch {
         );
 
         for (rank, applicant) in ranking.iter().enumerate() {
-            let mut entry = program.ranks.at_mut(applicant);
             ensure(
-                entry.try_get().none_if_missing().is_none(),
+                !ranking[..rank].contains(applicant),
                 MatchError::InvalidList,
             );
-            entry.set(&(rank as u32));
+            program.ranks.at_mut(applicant).set(&(rank as u32));
         }
         program.opened.set_exclusive(&true);
     }
 
-    /// Read `program`'s mail: up to [`CRANK_BATCH`] applications, or all there are. Anyone, once
-    /// the match runs. Returns how many were read.
-    ///
-    /// Only one crank of a program commits in a block, because only one transaction may read from
-    /// a mailbox. Cranks of different programs never conflict.
+    /// Read up to [`CRANK_BATCH`] of `program`'s letters, and return how many. Anyone, once the
+    /// match runs; only one crank of a program commits in a block.
     pub fn crank(&mut self, program: ContractAddress) -> u32 {
         self.require(Phase::Running);
         let mut entry = self.programs.at_mut(&program);
-        let seats = entry
-            .seats
+        let positions = entry
+            .positions
             .try_get()
             .none_if_missing()
             .or_throw(MatchError::NotAdmitted);
         let opened = entry.opened.try_get().none_if_missing().is_some();
 
         // The seats, read once and written back once.
-        let held_count = entry.held_count.try_get().none_if_missing().unwrap_or(0);
-        let mut held: Vec<Seat> = (0..held_count).map(|i| entry.held.at(i).get()).collect();
-        let mut changed = [false; SEATS];
+        let mut held = entry.held();
+        let held_count = held.len();
+        let mut changed = [false; POSITIONS];
 
         // Who was turned down or let go: they apply on, once this program's seats are settled.
         let mut turned_down: Vec<Proposal> = Vec::new();
@@ -470,7 +468,7 @@ impl StableMatch {
             };
 
             // A free seat: the applicant takes it, and is settled for now.
-            if held.len() < seats as usize {
+            if held.len() < positions as usize {
                 changed[held.len()] = true;
                 held.push(seat);
                 unsettled -= 1;
@@ -488,7 +486,7 @@ impl StableMatch {
                 .iter()
                 .enumerate()
                 .max_by_key(|(_, held)| held.rank)
-                .expect("a program offers at least one seat");
+                .expect("a program offers at least one position");
             if rank < held[lowest].rank {
                 let released = core::mem::replace(&mut held[lowest], seat);
                 changed[lowest] = true;
@@ -515,16 +513,14 @@ impl StableMatch {
                 entry.held.at_mut(slot as u32).set(seat);
             }
         }
-        if held.len() as u32 != held_count {
+        if held.len() != held_count {
             entry.held_count.set(&(held.len() as u32));
         }
 
         for proposal in &turned_down {
             unsettled += self.pass_on(proposal);
         }
-        // Every crank adds to the one counter, and additions merge, so cranks of different
-        // programs share a block. No crank can take it below zero: it counts real letters, and a
-        // crank removes only letters it read.
+        // Never below zero: a crank removes only letters it read.
         if unsettled != 0 {
             self.unsettled.inc(unsettled);
         }
@@ -536,11 +532,6 @@ impl StableMatch {
         self.schedule()
     }
 
-    /// The match's phase now.
-    pub fn phase(&self) -> Phase {
-        phase_at(&self.schedule(), get_block_timepoint())
-    }
-
     /// How many applicants have a letter in a mailbox.
     pub fn unsettled(&self) -> u64 {
         self.unsettled.get() as u64
@@ -548,7 +539,8 @@ impl StableMatch {
 
     /// Whether the match is over: it runs, and no program has mail. Every seat held is then final.
     pub fn settled(&self) -> bool {
-        self.phase() == Phase::Running && self.unsettled.get() == 0
+        phase_at(&self.schedule(), get_block_timepoint()) == Phase::Running
+            && self.unsettled.get() == 0
     }
 
     /// Whether `program` has mail: whether a crank of it would read anything.
@@ -563,15 +555,6 @@ impl StableMatch {
 
     /// The seats `program` holds, in no particular order. Final once the match is settled.
     pub fn seats(&self, program: ContractAddress) -> Seats {
-        let entry = self.programs.at(&program);
-        let held_count = entry.held_count.try_get().none_if_missing().unwrap_or(0);
-        VecM((0..held_count).map(|i| entry.held.at(i).get()).collect())
-    }
-
-    /// The choices `applicant` opened, if they have.
-    pub fn choices(&self, applicant: ContractAddress) -> Choices {
-        let entry = self.applicants.at(&applicant);
-        let count = entry.choice_count.try_get().none_if_missing().unwrap_or(0);
-        VecM((0..count).map(|i| entry.choices.at(i).get()).collect())
+        VecM(self.programs.at(&program).held())
     }
 }

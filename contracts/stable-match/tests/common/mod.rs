@@ -25,6 +25,20 @@ pub fn organizer() -> ContractAddress {
     ContractAddress::named("organizer")
 }
 
+/// The schedule every test match starts on.
+pub fn schedule() -> Schedule {
+    Schedule {
+        organizer: organizer(),
+        sealing_ends: sealing_ends(),
+        opening_ends: opening_ends(),
+    }
+}
+
+/// The nonce every test match is deployed with.
+pub fn nonce() -> DeployNonce {
+    DeployNonce::new(sha256_static!("stable-match"))
+}
+
 pub fn applicant(i: usize) -> ContractAddress {
     ContractAddress::named(&format!("applicant {i}"))
 }
@@ -57,11 +71,11 @@ pub fn client_seal(
     SHA256Hash::from(hasher.finalize().0)
 }
 
-/// A match to run: each program's seats, each applicant's choices (program indexes), and each
+/// A match to run: each program's positions, each applicant's choices (program indexes), and each
 /// program's ranking (applicant indexes). A program with `None` for a ranking never opens one.
 #[derive(Clone, Debug)]
 pub struct Instance {
-    pub seats: Vec<u32>,
+    pub positions: Vec<u32>,
     pub choices: Vec<Vec<usize>>,
     pub rankings: Vec<Option<Vec<usize>>>,
 }
@@ -72,7 +86,7 @@ impl Instance {
     }
 
     pub fn programs(&self) -> usize {
-        self.seats.len()
+        self.positions.len()
     }
 
     /// Where `a` is in program `p`'s ranking, if it ranks them.
@@ -101,7 +115,7 @@ impl Instance {
                 continue;
             }
             held[p].push(a);
-            if held[p].len() > self.seats[p] as usize {
+            if held[p].len() > self.positions[p] as usize {
                 let (lowest, _) = held[p]
                     .iter()
                     .enumerate()
@@ -137,7 +151,7 @@ impl Instance {
                 let holding: Vec<usize> = (0..self.applicants())
                     .filter(|&x| placed[x] == Some(p))
                     .collect();
-                let program_wants = holding.len() < self.seats[p] as usize
+                let program_wants = holding.len() < self.positions[p] as usize
                     || holding.iter().any(|&x| rank < self.rank(p, x).unwrap());
                 if applicant_wants && program_wants && placed[a] != Some(p) {
                     return Some((a, p));
@@ -147,12 +161,12 @@ impl Instance {
         None
     }
 
-    /// A random instance, from `seed`: `programs` programs of 1 to 3 seats, `applicants`
+    /// A random instance, from `seed`: `programs` programs of 1 to 3 positions, `applicants`
     /// applicants who each choose up to `MAX_CHOICES` programs, and rankings of up to
     /// `MAX_RANKED` of the applicants who chose the program, and a few who did not.
     pub fn random(seed: u64, applicants: usize, programs: usize) -> Self {
         let mut rng = Rng(seed);
-        let seats = (0..programs).map(|_| 1 + rng.below(3) as u32).collect();
+        let positions = (0..programs).map(|_| 1 + rng.below(3) as u32).collect();
         let choices: Vec<Vec<usize>> = (0..applicants)
             .map(|_| {
                 let mut list: Vec<usize> = (0..programs).collect();
@@ -178,7 +192,7 @@ impl Instance {
             })
             .collect();
         Self {
-            seats,
+            positions,
             choices,
             rankings,
         }
@@ -234,12 +248,8 @@ impl Fixture {
         let mut address = Address::<StableMatchClient>::default();
         env.transact(|tx| {
             tx.call(&organizer()).run(AssertUnwindSafe(|| {
-                address = code.deploy(&DeployNonce::new(sha256_static!("stable-match")));
-                address.client().initialize(Schedule {
-                    organizer: organizer(),
-                    sealing_ends: sealing_ends(),
-                    opening_ends: opening_ends(),
-                });
+                address = code.deploy(&nonce());
+                address.client().initialize(schedule());
             }))
         })
         .assert_success();
@@ -317,8 +327,8 @@ impl Fixture {
     }
 
     pub fn admit(&self, instance: &Instance) {
-        for (j, &seats) in instance.seats.iter().enumerate() {
-            self.call(&organizer(), |c| c.admit_program(program(j), seats));
+        for (j, &positions) in instance.positions.iter().enumerate() {
+            self.call(&organizer(), |c| c.admit_program(program(j), positions));
         }
         for i in 0..instance.applicants() {
             self.call(&organizer(), |c| c.admit_applicant(applicant(i)));

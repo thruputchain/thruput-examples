@@ -1,8 +1,5 @@
-//! The match compiled to RV32 and run by the mock executor: the same path as on chain.
-//!
-//! `cargo test` runs the contract natively. This runs the artifact `thruput build` produced, under
-//! the guest's memory and gas meter, at the sizes the contract allows. Run it with
-//! `thruput test -p stable-match`.
+//! The compiled RV32 contract on the mock executor, under the guest's memory and gas meter.
+//! Run with `thruput test -p stable-match`.
 
 mod common;
 
@@ -53,11 +50,11 @@ fn guest_matches_the_reference() {
 #[ignore = "run via thruput test -p stable-match"]
 fn guest_costs() {
     let f = new_match();
-    // 40 applicants want program 0, then program 1. Program 0 has every seat there is, and ranks
+    // 40 applicants want program 0, then program 1. Program 0 offers the most positions it can, and ranks
     // later applicants higher, so that once it is full each letter displaces someone.
     let applicants = 40;
     let mut instance = Instance {
-        seats: vec![MAX_SEATS, 1],
+        positions: vec![MAX_POSITIONS, 1],
         choices: vec![vec![0, 1]; applicants],
         rankings: vec![
             Some((0..applicants).rev().collect()),
@@ -67,7 +64,7 @@ fn guest_costs() {
     // Program 1 ranks the most it can, and one more applicant chooses the most programs: 12, of
     // which the other ten rank nobody.
     let programs = MAX_CHOICES as usize;
-    instance.seats.resize(programs, 1);
+    instance.positions.resize(programs, 1);
     instance.rankings[1] = Some((0..MAX_RANKED as usize).collect());
     instance.rankings.resize(programs, Some(vec![]));
     instance.choices.push((0..programs).rev().collect());
@@ -110,6 +107,6 @@ fn guest_costs() {
     // match. The bounds are about 1.5 times what was measured.
     assert!(displacing < 3_750_000, "{displacing}");
     assert!(filling < displacing);
-    assert!(longest_ranking < 3_000_000, "{longest_ranking}");
+    assert!(longest_ranking < 400_000, "{longest_ranking}");
     assert!(longest_choices < 1_000_000, "{longest_choices}");
 }
