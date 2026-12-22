@@ -27,7 +27,13 @@ import {
   sharePrice,
   tokens,
 } from "./contracts/market";
-import { orderId, readAccount, readBids, readMarket } from "./contracts/read";
+import {
+  orderId,
+  readAccount,
+  readBids,
+  readMarket,
+  type MarketInfo,
+} from "./contracts/read";
 import {
   profitText,
   recordReceipt,
@@ -46,6 +52,7 @@ export function MarketPage(props: Trading) {
   const { data, error } = useQuery({
     queryKey: [props.directory, id],
     queryFn: () => readMarket(client, id),
+    staleTime: Infinity,
     retry: false,
   });
   useEffect(() => {
@@ -54,14 +61,17 @@ export function MarketPage(props: Trading) {
   if (!data)
     return (
       <PageHeader
-        title={error?.message ?? "Loading market…"}
+        title={
+          data === null
+            ? "No compatible market at this address. Check the network and link."
+            : (error?.message ?? "Loading market…")
+        }
         actions={<Link to="/markets">Back to markets</Link>}
       />
     );
   return <Detail key={id} {...props} {...data} />;
 }
 
-type Info = Awaited<ReturnType<typeof readMarket>>;
 function Detail({
   address,
   start,
@@ -69,7 +79,7 @@ function Detail({
   account,
   tx,
   directory,
-}: Trading & Info) {
+}: Trading & MarketInfo) {
   const client = useClient();
   const id = toBase58(address);
   const key = `${directory}:${id}:${account}`;
@@ -174,7 +184,7 @@ function Detail({
     address,
     start,
     state.data?.batch === null ? finalBatch : state.data?.batch,
-    state.data?.batch === null,
+    state.data?.batch === null ? "closed" : "open",
   );
   function resolve(outcome: 1n | 2n | 3n) {
     if (!confirm(`Resolve as ${nameOf(outcome)}? This decision is permanent.`))
@@ -527,7 +537,7 @@ function Batch({
   send,
   blocked,
 }: {
-  address: Info["address"];
+  address: MarketInfo["address"];
   batch: bigint;
   ended: boolean;
   resolved: boolean;

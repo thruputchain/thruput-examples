@@ -30,7 +30,11 @@ import {
 } from "./components/ui/empty";
 import { useWalletTransaction } from "./transactions/use-wallet-transaction";
 import { list, recordReceipt, remember } from "./records";
-import { readMarket, recentMarkets } from "./contracts/read";
+import {
+  readMarket,
+  recentMarketCandidates,
+  type MarketInfo,
+} from "./contracts/read";
 import { market, nameOf, tokens } from "./contracts/market";
 import type { AppConfig } from "./config";
 import { CreateMarket } from "./create";
@@ -174,9 +178,9 @@ function Markets({ directory, account }: SessionProps) {
   const client = useClient();
   const [filter, setFilter] = useState("All");
   const recent = useInfiniteQuery({
-    queryKey: [directory, "recent"],
+    queryKey: ["recent", directory],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => recentMarkets(client, pageParam),
+    queryFn: ({ pageParam }) => recentMarketCandidates(client, pageParam),
     getNextPageParam: (page) => page.nextCursor,
     refetchInterval: (query) =>
       query.state.data?.pages.length === 1 ? 15000 : false,
@@ -213,6 +217,7 @@ function Markets({ directory, account }: SessionProps) {
   const cards = ids
     .map((id, i) => {
       const info = markets[i]!.data;
+      if (info === null) return null;
       const status = statuses[i]!.data;
       if (!info || !status)
         return (
@@ -307,7 +312,7 @@ function MarketLink({
   outcome,
 }: {
   id: string;
-  info: Awaited<ReturnType<typeof readMarket>>;
+  info: MarketInfo;
   height: bigint;
   outcome: 1n | 2n | 3n | null;
 }) {
@@ -315,7 +320,12 @@ function MarketLink({
   const closed = height >= config.close;
   const batch =
     ((closed ? config.close - 1n : height) - start) / config.window_len;
-  const activity = useActivity(address, start, batch, closed);
+  const activity = useActivity(
+    address,
+    start,
+    batch,
+    closed ? "closed" : "open",
+  );
   const prices = activity.data?.prices;
   const url = `/markets/${id}`;
   return (

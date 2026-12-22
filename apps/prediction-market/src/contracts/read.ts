@@ -23,7 +23,7 @@ const hash = hashContract(rv32Contract(artifact));
 const viewsPerRequest = 16;
 // Each deployment transfers the storage reserve from the creator to the market.
 // The amount narrows the search. Only the code hash identifies a market.
-export async function recentMarkets(
+export async function recentMarketCandidates(
   client: CoreThruputClient,
   cursor: string | null,
 ) {
@@ -46,26 +46,12 @@ export async function recentMarkets(
     if (payment?.fields.amount === reserve)
       candidates.add(toBase58(payment.topics.to));
   }
-  const verified = await Promise.all(
-    [...candidates].map(async (id) => {
-      const { deployment } = await client.getContractDeployment({
-        address: addressFromBase58(id),
-      });
-      return deployment && bytesEqual(deployment.hash, hash) ? id : null;
-    }),
-  );
-  return {
-    ids: verified.filter((id) => id !== null),
-    nextCursor: page.nextCursor,
-  };
+  return { ids: [...candidates], nextCursor: page.nextCursor };
 }
 export async function readMarket(client: CoreThruputClient, id: string) {
   const address = addressFromBase58(id);
   const { deployment } = await client.getContractDeployment({ address });
-  if (!deployment || !bytesEqual(deployment.hash, hash))
-    throw new Error(
-      "No compatible market at this address. Check the network and link.",
-    );
+  if (!deployment || !bytesEqual(deployment.hash, hash)) return null;
   const view = { address, caller: native };
   const {
     results: [config, start],
@@ -78,6 +64,7 @@ export async function readMarket(client: CoreThruputClient, id: string) {
     throw new Error("This market does not use native tokens.");
   return { address, config: config.value, start: start.value };
 }
+export type MarketInfo = NonNullable<Awaited<ReturnType<typeof readMarket>>>;
 export async function readAccount(
   client: CoreThruputClient,
   address: ContractAddress,

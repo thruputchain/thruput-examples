@@ -9,16 +9,16 @@ export function useActivity(
   address: ContractAddress,
   start: bigint,
   batch: bigint | undefined,
-  closed: boolean,
+  phase: "open" | "closed",
 ) {
   const client = useClient();
   return useQuery({
-    queryKey: ["activity", toBase58(address), String(batch), closed],
+    queryKey: ["activity", toBase58(address), String(batch), phase],
     queryFn:
       batch === undefined
         ? skipToken
         : () => readActivity(client, address, start, batch),
-    refetchInterval: closed ? false : 10000,
+    refetchInterval: phase === "closed" ? false : 10000,
     staleTime: 3000,
   });
 }

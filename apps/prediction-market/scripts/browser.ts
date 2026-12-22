@@ -183,6 +183,14 @@ await withLocalScenario(
           await click("Create market");
           await page.getByText("No bids yet").first().waitFor();
           const directory = await browser.newPage();
+          let deploymentReads = 0;
+          directory.on("request", (request) => {
+            if (
+              request.url().endsWith("/thruput-rpc") &&
+              request.postDataJSON()?.method === "getContractDeployment"
+            )
+              deploymentReads++;
+          });
           await directory.goto(server.resolvedUrls!.local[0]!);
           await directory.getByRole("radio", { name: "Resolved" }).click();
           await directory.getByText("No resolved markets").waitFor();
@@ -194,6 +202,13 @@ await withLocalScenario(
           await directory.getByRole("heading", { name: "Heads?" }).waitFor();
           await directory
             .getByRole("radio", { name: "No", exact: true, checked: true })
+            .waitFor();
+          assert.equal(deploymentReads, 1);
+          await directory.goto(
+            `${server.resolvedUrls!.local[0]}markets/${toBase58(native)}`,
+          );
+          await directory
+            .getByRole("heading", { name: /No compatible market/ })
             .waitFor();
           await directory.close();
           await click("+1");
