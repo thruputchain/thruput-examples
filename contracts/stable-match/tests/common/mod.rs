@@ -109,29 +109,29 @@ impl Instance {
         let mut next = vec![0; self.applicants()];
         let mut held: Vec<Vec<usize>> = vec![Vec::new(); self.programs()];
         let mut free: Vec<usize> = (0..self.applicants()).rev().collect();
-        while let Some(a) = free.pop() {
-            let Some(&p) = self.choices[a].get(next[a]) else {
+        while let Some(applicant) = free.pop() {
+            let Some(&program) = self.choices[applicant].get(next[applicant]) else {
                 continue;
             };
-            next[a] += 1;
-            if self.rank(p, a).is_none() {
-                free.push(a);
+            next[applicant] += 1;
+            if self.rank(program, applicant).is_none() {
+                free.push(applicant);
                 continue;
             }
-            held[p].push(a);
-            if held[p].len() > self.positions[p] as usize {
-                let (lowest, _) = held[p]
+            held[program].push(applicant);
+            if held[program].len() > self.positions[program] as usize {
+                let (lowest, _) = held[program]
                     .iter()
                     .enumerate()
-                    .max_by_key(|(_, x)| self.rank(p, **x))
+                    .max_by_key(|(_, holder)| self.rank(program, **holder))
                     .unwrap();
-                free.push(held[p].remove(lowest));
+                free.push(held[program].remove(lowest));
             }
         }
         let mut placed = vec![None; self.applicants()];
-        for (p, seats) in held.iter().enumerate() {
-            for &a in seats {
-                placed[a] = Some(p);
+        for (program, seats) in held.iter().enumerate() {
+            for &applicant in seats {
+                placed[applicant] = Some(program);
             }
         }
         placed
@@ -140,25 +140,27 @@ impl Instance {
     /// The applicant and program that would both rather have each other than what `placed` gave
     /// them, if any: the match is stable when there are none.
     pub fn blocking_pair(&self, placed: &[Option<usize>]) -> Option<(usize, usize)> {
-        for a in 0..self.applicants() {
-            for p in 0..self.programs() {
-                let Some(choice) = self.choice(a, p) else {
+        for applicant in 0..self.applicants() {
+            for program in 0..self.programs() {
+                let Some(choice) = self.choice(applicant, program) else {
                     continue;
                 };
-                let Some(rank) = self.rank(p, a) else {
+                let Some(rank) = self.rank(program, applicant) else {
                     continue;
                 };
-                let applicant_wants = match placed[a] {
+                let applicant_wants = match placed[applicant] {
                     None => true,
-                    Some(q) => choice < self.choice(a, q).unwrap(),
+                    Some(current) => choice < self.choice(applicant, current).unwrap(),
                 };
                 let holding: Vec<usize> = (0..self.applicants())
-                    .filter(|&x| placed[x] == Some(p))
+                    .filter(|&holder| placed[holder] == Some(program))
                     .collect();
-                let program_wants = holding.len() < self.positions[p] as usize
-                    || holding.iter().any(|&x| rank < self.rank(p, x).unwrap());
-                if applicant_wants && program_wants && placed[a] != Some(p) {
-                    return Some((a, p));
+                let program_wants = holding.len() < self.positions[program] as usize
+                    || holding
+                        .iter()
+                        .any(|&holder| rank < self.rank(program, holder).unwrap());
+                if applicant_wants && program_wants && placed[applicant] != Some(program) {
+                    return Some((applicant, program));
                 }
             }
         }

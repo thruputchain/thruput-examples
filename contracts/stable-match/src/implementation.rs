@@ -16,7 +16,8 @@ pub const MAX_POSITIONS: u32 = 8;
 /// there are, so that a crank's gas is bounded and a small crank cannot hold a program back.
 pub const CRANK_BATCH: u32 = 16;
 
-// The same limits as storage lengths: the slots an applicant's choices and a program's seats take.
+// The limits above as storage array lengths: an applicant's choice slots and a program's seat
+// slots.
 const CHOICE_SLOTS: usize = MAX_CHOICES as usize;
 const SEAT_SLOTS: usize = MAX_POSITIONS as usize;
 
@@ -224,7 +225,7 @@ impl StableMatch {
             .or_throw(MatchError::NotInitialized)
     }
 
-    fn require(&self, phase: Phase) -> Schedule {
+    fn require_phase(&self, phase: Phase) -> Schedule {
         let schedule = self.require_schedule();
         ensure(
             phase_at(&schedule, get_block_timepoint()) == phase,
@@ -234,13 +235,13 @@ impl StableMatch {
     }
 
     fn require_organizer_while_sealing(&self) {
-        let schedule = self.require(Phase::Sealing);
+        let schedule = self.require_phase(Phase::Sealing);
         ensure(get_caller() == schedule.organizer, MatchError::NotOrganizer);
     }
 
-    // Send the applicant of a turned-down `proposal` on to their next choice. Returns how that
-    // changes `unsettled`: 0 if they have one, and -1 if they do not.
-    fn pass_on(&mut self, proposal: &Proposal) -> i128 {
+    // Send the applicant of a turned-down `proposal` on to their next choice. Returns whether they
+    // had one.
+    fn pass_on(&mut self, proposal: &Proposal) -> bool {
         let applicant = self.applicants.at(&proposal.applicant);
         let next = proposal.choice + 1;
         if next < applicant.choice_count.get() {
@@ -249,12 +250,12 @@ impl StableMatch {
                 applicant: proposal.applicant,
                 choice: next,
             });
-            0
+            true
         } else {
             log_event(&Unplaced {
                 applicant: proposal.applicant,
             });
-            -1
+            false
         }
     }
 }
@@ -316,7 +317,7 @@ impl StableMatch {
     /// Seal the caller's choices: see [`choices_seal`]. An admitted applicant, while sealing; a
     /// later seal replaces an earlier one.
     pub fn seal_choices(&mut self, seal: SHA256Hash) {
-        self.require(Phase::Sealing);
+        self.require_phase(Phase::Sealing);
         let mut applicant = self.applicants.at_mut(&get_caller());
         ensure(
             applicant.seal.try_get().none_if_missing().is_some(),
@@ -328,7 +329,7 @@ impl StableMatch {
     /// Seal the caller's ranking: see [`ranking_seal`]. An admitted program, while sealing; a
     /// later seal replaces an earlier one.
     pub fn seal_ranking(&mut self, seal: SHA256Hash) {
-        self.require(Phase::Sealing);
+        self.require_phase(Phase::Sealing);
         let mut program = self.programs.at_mut(&get_caller());
         ensure(
             program.positions.try_get().none_if_missing().is_some(),
@@ -340,7 +341,7 @@ impl StableMatch {
     /// Open the caller's sealed choices, and apply to the first. An admitted applicant, while
     /// opening, once.
     pub fn open_choices(&mut self, choices: Choices, salt: SHA256Hash) {
-        self.require(Phase::Opening);
+        self.require_phase(Phase::Opening);
         ensure(!choices.is_empty(), MatchError::InvalidList);
         for (index, program) in choices.iter().enumerate() {
             ensure(!choices[..index].contains(program), MatchError::InvalidList);
@@ -397,7 +398,7 @@ impl StableMatch {
     /// Open the caller's sealed ranking. An admitted program, while opening, once. A program that
     /// does not open its ranking turns everyone down.
     pub fn open_ranking(&mut self, ranking: Ranking, salt: SHA256Hash) {
-        self.require(Phase::Opening);
+        self.require_phase(Phase::Opening);
         let caller = get_caller();
         // Only an admitted program can have sealed.
         let mut program = self.programs.at_mut(&caller);
@@ -428,7 +429,7 @@ impl StableMatch {
     /// Read up to [`CRANK_BATCH`] of `program`'s letters, and return how many. Anyone, once the
     /// match runs; only one crank of a program commits in a block.
     pub fn crank(&mut self, program: ContractAddress) -> u32 {
-        self.require(Phase::Running);
+        self.require_phase(Phase::Running);
         let mut entry = self.programs.at_mut(&program);
         let positions = entry
             .positions
@@ -523,7 +524,9 @@ impl StableMatch {
         }
 
         for proposal in &turned_down {
-            unsettled_change += self.pass_on(proposal);
+            if !self.pass_on(proposal) {
+                unsettled_change -= 1;
+            }
         }
         // Never below zero: a crank removes only letters it read.
         if unsettled_change != 0 {
