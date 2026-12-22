@@ -11,6 +11,7 @@ The public URL is https://examples-gateway-production.up.railway.app/.
 | `/swap/`      | Swap             | `swap.railway.internal:3000`            | `/swap/`                   |
 | `/voting/`    | Voting           | `voting.railway.internal:3000`          | `/voting/`                 |
 | `/airdrop/`   | Airdrop          | `airdrop.railway.internal:3000`         | `/airdrop/`                |
+| `/prediction-market/` | Prediction markets | `prediction-market.railway.internal:3000` | `/prediction-market/` |
 
 The gateway removes the path prefix before forwarding. Browser routes, API
 requests, workers, fonts, and contract artifacts retain the prefix in public URLs.
@@ -26,11 +27,12 @@ are `npm run build --workspace apps/<app>`; start commands are
 `/healthz` as the health check. The root `railpack.json` excludes private local files.
 
 The gateway uses `apps/gateway/Dockerfile`, `PORT=8080`, and `/healthz`.
-`COUNTER_UPSTREAM`, `LAUNCHPAD_UPSTREAM`, `SWAP_UPSTREAM`, `VOTING_UPSTREAM`, and `AIRDROP_UPSTREAM`
+`COUNTER_UPSTREAM`, `LAUNCHPAD_UPSTREAM`, `SWAP_UPSTREAM`, `VOTING_UPSTREAM`, `AIRDROP_UPSTREAM`, and `PREDICTION_MARKET_UPSTREAM`
 can override its upstream addresses. Watch each app's directory plus the root
 `package.json`, `package-lock.json`, `.npmrc`, and `railpack.json` for deployments.
 
-All six services follow `main`.
+All services follow `main`. See [Prediction markets](../prediction-market/README.md#railway)
+for its network settings.
 
 The existing `railway.json` files describe the service settings for older Railway
 workflows. Railway now rejects newly assigning a config-file path through its API;

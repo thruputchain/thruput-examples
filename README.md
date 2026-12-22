@@ -52,6 +52,8 @@ Expected: **3 tests pass**. You need no npm install, wallet, or node. Read
    factory, and index its events into a database.
 7. **[Swap app](apps/swap/README.md):** queued swap requests, cranking, and
    liquidity.
+8. **[Prediction markets](apps/prediction-market/README.md):** place native-token
+   orders, clear an auction, and redeem a winning claim.
 
 ## Contract examples
 
@@ -68,8 +70,8 @@ order, in three tiers:
 
 ## Applications
 
-Five teaching apps show complete flows: Counter, Voting, Airdrop, Token
-Launchpad, and Swap. They are not production services. Start with
+Six teaching apps show complete flows: Counter, Voting, Airdrop, Token
+Launchpad, Swap, and Prediction markets. They are not production services. Start with
 [apps/README.md](apps/README.md).
 
 ## Setup
