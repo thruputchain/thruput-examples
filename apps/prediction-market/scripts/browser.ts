@@ -68,9 +68,23 @@ await withLocalScenario(
         page.setDefaultTimeout(12000);
         page.on("dialog", (dialog) => void dialog.accept());
         page.on("pageerror", (error) => console.error(error));
+        let lastHash = "";
         await page.exposeFunction("marketWallet", async (input: unknown) => {
           const request = parseProviderRequest(input);
           if (request.method === "signTransaction") {
+            if (!lastHash) {
+              await page
+                .getByRole("link", { name: "Markets", exact: true })
+                .first()
+                .click();
+              await page
+                .getByRole("link", { name: "Create market" })
+                .first()
+                .click();
+              const pending = page.getByRole("button", { name: "Creating…" });
+              await pending.waitFor();
+              assert.ok(await pending.isDisabled());
+            }
             const account = accounts.find(
               (a) => toBase58(a.address) === request.params.account,
             )!;
@@ -94,12 +108,11 @@ await withLocalScenario(
             const signedTransaction = serializeSignedTransaction(
               parseSignedTransactionHex(request.params.signedTransaction),
             );
-            return {
-              hash: toBase58(
-                (await client.sendTransaction({ signedTransaction }))
-                  .transactionHash,
-              ),
-            };
+            lastHash = toBase58(
+              (await client.sendTransaction({ signedTransaction }))
+                .transactionHash,
+            );
+            return { hash: lastHash };
           }
           throw new Error("Unexpected wallet request");
         });
@@ -295,9 +308,27 @@ await withLocalScenario(
           await page.getByText(/refunded 2.48/).waitFor();
           await page.getByText("8.48 native tokens", { exact: true }).waitFor();
           await page.getByText("+2.28 (+61.29%)", { exact: true }).waitFor();
+          // The event index has not caught up with the final bids.
+          let delayedIndex = false;
+          await grid.route("**/thruput-rpc", async (route) => {
+            const request = route.request().postDataJSON();
+            if (
+              request.method !== "getEvents" ||
+              request.params.filters.length !== 2
+            )
+              return route.continue();
+            const response = await route.fetch();
+            const json = await response.json();
+            delayedIndex = true;
+            json.result.events = [];
+            json.result.latestIndexedBlockHeight =
+              json.result.oldestIndexedBlockHeight;
+            await route.fulfill({ response, json });
+          });
           await grid.reload();
           await grid.getByText("Resolved · Yes").waitFor();
           await grid.getByText("Funding at close").waitFor();
+          assert.ok(delayedIndex);
           await grid.getByText("Yes 71%", { exact: true }).waitFor();
           await grid.getByText("No 29%", { exact: true }).waitFor();
           await grid.close();
@@ -321,10 +352,30 @@ await withLocalScenario(
           await page
             .getByRole("button", { name: "Cancel", exact: true })
             .waitFor();
+          const submissionHash = lastHash;
           await client.dev_produceBlocks({ count: 120 });
           await click("Resolve Yes");
           await click("Get refund");
           await page.getByText("Fully refunded", { exact: true }).waitFor();
+          await page
+            .getByText(/0 filled. Deposited 5, refunded 5, paid 0/)
+            .waitFor();
+          // Keep the settlement in history but omit its older submission.
+          await page.route("**/thruput-rpc", async (route) => {
+            const request = route.request().postDataJSON();
+            if (request.method !== "getEvents") return route.continue();
+            request.params.limit = 1;
+            await route.continue({ postData: JSON.stringify(request) });
+          });
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+          await click("Connect wallet");
+          await switchTo(1);
+          await page.getByText("Recover a missing order").click();
+          await page
+            .getByLabel("Order ID or submission hash")
+            .fill(submissionHash);
+          await click("Import order");
           await page
             .getByText(/0 filled. Deposited 5, refunded 5, paid 0/)
             .waitFor();

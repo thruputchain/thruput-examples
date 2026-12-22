@@ -7,4 +7,4 @@ bash scripts/check-thruput-version.sh "$("$cli" --version)"
 dest=apps/prediction-market/src/contracts/generated
 "$cli" codegen ts target/thruput/prediction_market_batch.spec.xdr -o "$dest/market.ts"
 npx prettier --write "$dest/market.ts"
-base64 -w0 target/thruput/prediction_market_batch.rv32a > "$dest/market.b64"
+base64 < target/thruput/prediction_market_batch.rv32a | tr -d '\n' > "$dest/market.b64"

@@ -63,6 +63,7 @@ export async function readActivity(
   address: ContractAddress,
   start: bigint,
   batch: bigint,
+  closedAt: bigint | undefined,
 ) {
   const filters = [
     events.Submitted.filter({ addresses: [address] }),
@@ -74,8 +75,12 @@ export async function readActivity(
     limit: 100,
   });
   // Missing submissions would give a false total. Use current contract depth instead.
-  if (page.nextCursor || page.oldestIndexedBlockHeight > start) {
-    const levels = await readBids(client, address, batch);
+  if (
+    page.nextCursor ||
+    page.oldestIndexedBlockHeight > start ||
+    (closedAt !== undefined && page.latestIndexedBlockHeight < closedAt)
+  ) {
+    const levels = await readBids(client, address, batch, closedAt);
     return { levels, points: null, prices: quote(levels) };
   }
   const orders = new Map<string, Level>();

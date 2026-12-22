@@ -29,11 +29,13 @@ import { userErrorMessage } from "./lib/errors";
 export function CreateMarket({
   account,
   pendingKey,
+  deploy,
   pending,
   blocked,
 }: {
   account: string;
   pendingKey: string;
+  deploy: (work: () => Promise<void>) => Promise<void>;
   pending: boolean;
   blocked: boolean;
 }) {
@@ -45,7 +47,6 @@ export function CreateMarket({
   const [dates, setDates] = useState(false);
   const [endDate, setEndDate] = useState("");
   const [resolveDate, setResolveDate] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const reserve = useQuery({
     queryKey: ["funding"],
@@ -75,8 +76,7 @@ export function CreateMarket({
     ["Resolution period after close (blocks)", period, setPeriod],
   ] as const;
   async function submit() {
-    if (!wallet || !reserve.data || blocked || busy || insufficient) return;
-    setBusy(true);
+    if (!wallet || !reserve.data || blocked || insufficient) return;
     setError("");
     try {
       const [{ blockHeight }, latest] = await Promise.all([
@@ -164,8 +164,6 @@ export function CreateMarket({
       );
     } catch (reason) {
       setError(userErrorMessage(reason, "Could not create this market."));
-    } finally {
-      setBusy(false);
     }
   }
   return (
@@ -175,10 +173,10 @@ export function CreateMarket({
         className="flex flex-col gap-6 sm:max-w-2xl"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          void deploy(submit);
         }}
       >
-        <fieldset disabled={busy || blocked}>
+        <fieldset disabled={blocked}>
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="question">Question</FieldLabel>
@@ -272,12 +270,11 @@ export function CreateMarket({
           )}
           <Button
             className="self-start"
-            aria-busy={busy || pending}
+            aria-busy={pending}
             disabled={
               !bytes ||
               bytes > 768 ||
               !wallet ||
-              busy ||
               blocked ||
               balance.data === undefined ||
               balance.isError ||
@@ -285,7 +282,7 @@ export function CreateMarket({
               !reserve.data
             }
           >
-            {busy || pending ? (
+            {pending ? (
               <>
                 <LoaderCircle
                   aria-hidden

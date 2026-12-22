@@ -109,6 +109,7 @@ export async function readBids(
   client: CoreThruputClient,
   address: ContractAddress,
   batch: bigint,
+  minStateBlockHeight: bigint | undefined,
 ) {
   const levels = ([1n, 2n] as const).flatMap((side) =>
     Array.from({ length: 99 }, (_, i) => ({
@@ -121,6 +122,7 @@ export async function readBids(
   for (let i = 0; i < levels.length; i += viewsPerRequest) {
     const chunk = levels.slice(i, i + viewsPerRequest);
     const { results } = await client.readViews({
+      ...(minStateBlockHeight === undefined ? {} : { minStateBlockHeight }),
       calls: chunk.map((args) =>
         market.depth.viewRequest({ address, caller: native, args }),
       ),

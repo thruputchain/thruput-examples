@@ -156,6 +156,7 @@ function Detail({
         if (toBase58(submitted.value.owner) !== account) throw new Error();
         saveOrder(key, order, submitted.value);
       }
+      await history.refetch();
       setInput("");
       toast.success("Order imported");
     } catch {
@@ -184,7 +185,7 @@ function Detail({
     address,
     start,
     state.data?.batch === null ? finalBatch : state.data?.batch,
-    state.data?.batch === null ? "closed" : "open",
+    state.data?.batch === null ? config.close : undefined,
   );
   function resolve(outcome: 1n | 2n | 3n) {
     if (!confirm(`Resolve as ${nameOf(outcome)}? This decision is permanent.`))
@@ -201,7 +202,7 @@ function Detail({
         if (
           !clearing.value &&
           (activity.data?.levels.length ||
-            (await readBids(client, address, finalBatch)).length)
+            (await readBids(client, address, finalBatch, config.close)).length)
         ) {
           calls.push(market.clear.call({ address, gasLimit: clearGas, args }));
         }

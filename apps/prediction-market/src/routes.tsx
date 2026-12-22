@@ -12,6 +12,8 @@ import { NATIVE_TOKEN_ADDRESS } from "@thruputchain/protocol";
 import {
   queryOptions,
   useInfiniteQuery,
+  useIsMutating,
+  useMutation,
   useQueries,
   useQuery,
   useQueryClient,
@@ -62,7 +64,7 @@ function Session({ account, directory }: SessionProps) {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const pendingKey = `${directory}:${account}:pending`;
-  const tx = useWalletTransaction<Context>(
+  const wallet = useWalletTransaction<Context>(
     pendingKey,
     ({ context, receipt, succeeded }) => {
       if (succeeded) {
@@ -79,6 +81,24 @@ function Session({ account, directory }: SessionProps) {
       void queries.invalidateQueries();
     },
   );
+  // Keep the account locked across navigation and account switches, even before signing.
+  const mutationKey = [pendingKey];
+  const running = useIsMutating({ mutationKey }) > 0;
+  const { mutateAsync } = useMutation({
+    mutationKey,
+    mutationFn: (work: () => Promise<void>) => work(),
+    networkMode: "always",
+    gcTime: 0,
+  });
+  async function submit(work: () => Promise<void>) {
+    if (wallet.blocked || queries.isMutating({ mutationKey })) return;
+    await mutateAsync(work);
+  }
+  const tx: Trading["tx"] = {
+    ...wallet,
+    blocked: wallet.blocked || running,
+    send: (...args) => submit(() => wallet.send(...args)),
+  };
   return (
     <>
       {tx.completed && !tx.completed.succeeded && !tx.pending && (
@@ -109,7 +129,12 @@ function Session({ account, directory }: SessionProps) {
               <CreateMarket
                 account={account}
                 pendingKey={pendingKey}
-                pending={!!tx.pending?.context?.create && !tx.unknownOutcome}
+                deploy={submit}
+                pending={
+                  tx.pending
+                    ? !!tx.pending.context?.create && !tx.unknownOutcome
+                    : running && !wallet.busy
+                }
                 blocked={tx.blocked}
               />
             ) : (
@@ -324,7 +349,7 @@ function MarketLink({
     address,
     start,
     batch,
-    closed ? "closed" : "open",
+    closed ? config.close : undefined,
   );
   const prices = activity.data?.prices;
   const url = `/markets/${id}`;
