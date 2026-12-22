@@ -5,6 +5,7 @@ import { createServer } from "vite";
 import { chromium } from "playwright-core";
 import { withLocalScenario } from "@thruputchain/testkit";
 import {
+  addressFromBase58,
   createPubkeyAccount,
   Ed25519Signer,
   hashSignedTransaction,
@@ -26,7 +27,7 @@ import {
   networkHash,
   sha256Hash,
 } from "@thruputchain/protocol";
-import { gasLimit } from "../src/contracts/market";
+import { clearGas, gasLimit, market } from "../src/contracts/market";
 
 const funds = { initialStorageTokens: 1_000_000_000n };
 await withLocalScenario(
@@ -71,7 +72,7 @@ await withLocalScenario(
       try {
         const page = await browser.newPage();
         page.setDefaultTimeout(12000);
-        page.on("dialog", (dialog) => void dialog.accept());
+        page.once("dialog", (dialog) => void dialog.accept());
         page.on("pageerror", (error) => console.error(error));
         let lastHash = "";
         await page.exposeFunction("marketWallet", async (input: unknown) => {
@@ -319,9 +320,31 @@ await withLocalScenario(
           await page.evaluate(() => localStorage.clear());
           await page.reload();
           await click("Connect wallet");
+          await page
+            .locator("summary")
+            .filter({ hasText: "Awaiting result" })
+            .click();
+          await click("Process orders early");
+          await page.getByText(/refunded 2.48/).waitFor();
+          let lagging = true;
+          await page.route("**/thruput-rpc", async (route) => {
+            const request = route.request().postDataJSON();
+            if (
+              !lagging ||
+              request.method !== "getEvents" ||
+              request.params.filters.length !== 1
+            )
+              return route.continue();
+            const response = await route.fetch();
+            const json = await response.json();
+            json.result.latestIndexedBlockHeight =
+              json.result.oldestIndexedBlockHeight;
+            await route.fulfill({ response, json });
+          });
           await click("Resolve Yes");
           await page.getByText("Resolved · Yes").waitFor();
-          await click("Collect");
+          await click("Collect 6 native tokens");
+          lagging = false;
           await page.getByText(/refunded 2.48/).waitFor();
           await page.getByText("8.48 native tokens", { exact: true }).waitFor();
           await page.getByText("+2.28 (+61.29%)", { exact: true }).waitFor();
@@ -389,6 +412,19 @@ await withLocalScenario(
             .waitFor();
           const submissionHash = lastHash;
           await client.dev_produceBlocks({ count: 120 });
+          const address = addressFromBase58(
+            new URL(page.url()).pathname.split("/").at(-1)!,
+          );
+          page.once("dialog", async (dialog) => {
+            await alice.call([
+              market.clear.call({
+                address,
+                gasLimit: clearGas,
+                args: { batch: 0n },
+              }),
+            ]);
+            await dialog.accept();
+          });
           await click("Resolve Yes");
           await click("Get refund");
           await page.getByText("Fully refunded", { exact: true }).waitFor();

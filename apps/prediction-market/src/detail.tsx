@@ -120,7 +120,8 @@ function Detail({
   const capabilities = useQuery({
     queryKey: [...prefix, "capabilities", provider?.info.id, account],
     queryFn: signingWallet ? () => signingWallet.getCapabilities() : skipToken,
-    staleTime: Infinity,
+    // Receipt invalidation can run before the wallet is idle again.
+    staleTime: "static",
     gcTime: 0,
     retry: false,
   });
@@ -286,9 +287,12 @@ function Detail({
     batch: finalBatch,
     enabled: canResolve,
   });
-  const resolutionCalls = (outcome: 1n | 2n | 3n) => {
+  function resolutionCalls(
+    outcome: 1n | 2n | 3n,
+    clearing: typeof finalClearing.data,
+  ) {
     const calls: ContractCall[] = [];
-    if (!finalClearing.data && activity.data?.levels.length)
+    if (!clearing && activity.data?.levels.length)
       calls.push(
         market.clear.call({
           address,
@@ -298,17 +302,34 @@ function Detail({
       );
     calls.push(market.resolve.call({ address, gasLimit, args: { outcome } }));
     return calls;
-  };
+  }
+  function resolve(choice: 1n | 2n | 3n) {
+    if (!confirm(`Resolve as ${nameOf(choice)}? This decision is permanent.`))
+      return;
+    const action = `resolve:${choice}`;
+    setSigning(action);
+    void tx.send(
+      "Resolve market",
+      async () => {
+        // Another trader can clear the auction during confirmation.
+        const { data } = await finalClearing.refetch({ throwOnError: true });
+        const calls = resolutionCalls(choice, data);
+        const issue = checkCalls(calls);
+        if (issue) throw new Error(issue);
+        return { calls };
+      },
+      { market: id, action },
+    );
+  }
   const lastPayout = useRecord(`${key}:lastPayout`, (value) =>
     typeof value === "string" ? value : null,
   );
   if (!state.data)
     return <PageHeader title={state.error?.message ?? "Reading auction…"} />;
   const { batch, height } = state.data;
-  const resolutions = canResolve
-    ? outcomes.map((choice) => ({ choice, calls: resolutionCalls(choice) }))
-    : [];
-  const resolveIssue = resolutions[0] && checkCalls(resolutions[0].calls);
+  // All outcomes have the same call count and gas budget.
+  const resolveIssue =
+    canResolve && checkCalls(resolutionCalls(outcomes[0], finalClearing.data));
   const redemption = [market.redeem.call({ address, gasLimit })];
   const redeemIssue = checkCalls(redemption);
   const end =
@@ -406,7 +427,7 @@ function Detail({
                 <CardContent>
                   {account === resolver ? (
                     <div className="flex flex-wrap gap-2">
-                      {resolutions.map(({ choice, calls }) => (
+                      {outcomes.map((choice) => (
                         <Button
                           key={String(choice)}
                           disabled={
@@ -418,18 +439,7 @@ function Detail({
                           }
                           aria-busy={action === `resolve:${choice}`}
                           variant="outline"
-                          onClick={() => {
-                            if (
-                              confirm(
-                                `Resolve as ${nameOf(choice)}? This decision is permanent.`,
-                              )
-                            )
-                              send(
-                                "Resolve market",
-                                calls,
-                                `resolve:${choice}`,
-                              );
-                          }}
+                          onClick={() => resolve(choice)}
                         >
                           {action === `resolve:${choice}` ? (
                             <Progress>Resolving…</Progress>
@@ -450,7 +460,7 @@ function Detail({
               </Card>
             )
           )}
-          {history.data?.syncing ? (
+          {history.data?.syncing && !payout ? (
             <p role="status">Updating your receipt…</p>
           ) : (
             (receipt ??
