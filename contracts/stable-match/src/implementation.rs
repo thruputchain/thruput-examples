@@ -16,9 +16,9 @@ pub const MAX_POSITIONS: u32 = 8;
 /// there are, so that a crank's gas is bounded and a small crank cannot hold a program back.
 pub const CRANK_BATCH: u32 = 16;
 
-// The same limits as storage lengths.
-const CHOICES: usize = MAX_CHOICES as usize;
-const POSITIONS: usize = MAX_POSITIONS as usize;
+// The same limits as storage lengths: the slots an applicant's choices and a program's seats take.
+const CHOICE_SLOTS: usize = MAX_CHOICES as usize;
+const SEAT_SLOTS: usize = MAX_POSITIONS as usize;
 
 /// An applicant's rank list: programs, the most wanted first.
 pub type Choices = VecM<ContractAddress, MAX_CHOICES>;
@@ -175,7 +175,7 @@ fn seal(
 pub struct Applicant {
     // Present once admitted, and `Some` once sealed.
     seal: Value<Option<SHA256Hash>>,
-    choices: Array<Value<ContractAddress>, CHOICES>,
+    choices: Array<Value<ContractAddress>, CHOICE_SLOTS>,
     // How many choices were opened; absent until they are.
     choice_count: Value<u32>,
 }
@@ -189,7 +189,7 @@ pub struct Program {
     // Each ranked applicant's place in the ranking, 0 the best.
     ranks: Map<ContractAddress, Value<u32>>,
     // The seats held, in slots 0..held_count.
-    held: Array<Value<Seat>, POSITIONS>,
+    held: Array<Value<Seat>, SEAT_SLOTS>,
     held_count: Value<u32>,
     // Applications waiting to be read. Any number of transactions add to it in a block; one crank
     // reads from it.
@@ -210,7 +210,7 @@ pub struct StableMatch {
 }
 
 impl Program {
-    fn held(&self) -> Vec<Seat> {
+    fn held_seats(&self) -> Vec<Seat> {
         let count = self.held_count.try_get().none_if_missing().unwrap_or(0);
         (0..count).map(|i| self.held.at(i).get()).collect()
     }
@@ -438,9 +438,9 @@ impl StableMatch {
         let opened = entry.opened.try_get().none_if_missing().is_some();
 
         // The seats, read once and written back once.
-        let mut held = entry.held();
+        let mut held = entry.held_seats();
         let held_count = held.len();
-        let mut changed = [false; POSITIONS];
+        let mut changed = [false; SEAT_SLOTS];
 
         // Who was turned down or let go: they apply on, once this program's seats are settled.
         let mut turned_down: Vec<Proposal> = Vec::new();
@@ -559,6 +559,6 @@ impl StableMatch {
 
     /// The seats `program` holds, in no particular order. Final once the match is settled.
     pub fn seats(&self, program: ContractAddress) -> Seats {
-        VecM(self.programs.at(&program).held())
+        VecM(self.programs.at(&program).held_seats())
     }
 }

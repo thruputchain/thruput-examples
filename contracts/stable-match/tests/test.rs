@@ -21,10 +21,10 @@ fn new_match() -> Run {
 
 /// Run `instance` to the end, cranked `cranking`'s way, and return each applicant's program.
 fn run(instance: &Instance, cranking: Cranking) -> Vec<Option<usize>> {
-    let run = new_match();
-    run.f.enter(instance);
-    run.f.settle(instance, cranking);
-    run.f.placed(instance)
+    let fixture = new_match();
+    fixture.f.enter(instance);
+    fixture.f.settle(instance, cranking);
+    fixture.f.placed(instance)
 }
 
 // The README's example: three applicants, and three programs of one position each.

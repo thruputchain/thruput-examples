@@ -61,8 +61,8 @@ fn guest_costs() {
             Some((0..applicants).collect()),
         ],
     };
-    // Program 1 ranks the most it can, and one more applicant chooses the most programs: 12, of
-    // which the other ten rank nobody.
+    // Program 1 ranks the most it can, and one more applicant chooses the most programs, of which
+    // all but programs 0 and 1 rank nobody.
     let programs = MAX_CHOICES as usize;
     instance.positions.resize(programs, 1);
     instance.rankings[1] = Some((0..MAX_RANKED as usize).collect());
@@ -89,7 +89,8 @@ fn guest_costs() {
     f.open(&instance);
     f.env.advance_block_at(opening_ends());
 
-    // The first crank fills program 0's seats and displaces 8; the second displaces 16.
+    // The first crank fills program 0's positions and displaces with the rest of its batch; the
+    // second displaces with a whole batch.
     let cranker = ContractAddress::named("cranker");
     let filling = gas(&f, &cranker, |c| c.crank(program(0)));
     f.env.advance_block();
@@ -99,7 +100,8 @@ fn guest_costs() {
 
     println!("open_ranking, {MAX_RANKED} applicants: {longest_ranking}");
     println!("open_choices, {MAX_CHOICES} programs: {longest_choices}");
-    println!("crank, a batch that fills the seats and displaces 8: {filling}");
+    let rest = CRANK_BATCH - MAX_POSITIONS;
+    println!("crank, a batch that fills {MAX_POSITIONS} seats and displaces {rest}: {filling}");
     println!("crank, a batch in which all {CRANK_BATCH} displace: {displacing}");
     println!("crank, an empty mailbox: {empty}");
 
