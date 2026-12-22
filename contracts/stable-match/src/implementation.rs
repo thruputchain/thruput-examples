@@ -439,7 +439,7 @@ impl StableMatch {
 
         // The seats, read once and written back once.
         let mut held = entry.held_seats();
-        let held_count = held.len();
+        let held_before = held.len();
         let mut changed = [false; SEAT_SLOTS];
 
         // Who was turned down or let go: they apply on, once this program's seats are settled.
@@ -473,7 +473,8 @@ impl StableMatch {
 
             // A free seat: the applicant takes it, and is settled for now.
             if held.len() < positions as usize {
-                changed[held.len()] = true;
+                let slot = held.len();
+                changed[slot] = true;
                 held.push(seat);
                 unsettled_change -= 1;
                 log_event(&Held {
@@ -517,7 +518,7 @@ impl StableMatch {
                 entry.held.at_mut(slot as u32).set(seat);
             }
         }
-        if held.len() != held_count {
+        if held.len() != held_before {
             entry.held_count.set(&(held.len() as u32));
         }
 

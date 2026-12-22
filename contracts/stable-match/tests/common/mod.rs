@@ -39,12 +39,12 @@ pub fn nonce() -> DeployNonce {
     DeployNonce::new(sha256_static!("stable-match"))
 }
 
-pub fn applicant(i: usize) -> ContractAddress {
-    ContractAddress::named(&format!("applicant {i}"))
+pub fn applicant(index: usize) -> ContractAddress {
+    ContractAddress::named(&format!("applicant {index}"))
 }
 
-pub fn program(j: usize) -> ContractAddress {
-    ContractAddress::named(&format!("program {j}"))
+pub fn program(index: usize) -> ContractAddress {
+    ContractAddress::named(&format!("program {index}"))
 }
 
 /// Each participant's salt: anything they keep to themselves until they open.
@@ -89,14 +89,17 @@ impl Instance {
         self.positions.len()
     }
 
-    /// Where `a` is in program `p`'s ranking, if it ranks them.
-    pub fn rank(&self, p: usize, a: usize) -> Option<usize> {
-        self.rankings[p].as_ref()?.iter().position(|&x| x == a)
+    /// Where `applicant` is in `program`'s ranking, if it ranks them.
+    pub fn rank(&self, program: usize, applicant: usize) -> Option<usize> {
+        self.rankings[program]
+            .as_ref()?
+            .iter()
+            .position(|&x| x == applicant)
     }
 
-    /// Where `p` is in applicant `a`'s choices, if they chose it.
-    pub fn choice(&self, a: usize, p: usize) -> Option<usize> {
-        self.choices[a].iter().position(|&x| x == p)
+    /// Where `program` is in `applicant`'s choices, if they chose it.
+    pub fn choice(&self, applicant: usize, program: usize) -> Option<usize> {
+        self.choices[applicant].iter().position(|&x| x == program)
     }
 
     /// Deferred acceptance, the textbook way: one free applicant at a time, until none is free.
@@ -238,11 +241,18 @@ pub enum Cranking {
 pub struct Fixture {
     pub env: TestEnvironmentHandle,
     pub address: Address<StableMatchClient>,
+    // The mock registration a native test runs the match on, kept alive with it.
+    _mock: Option<MockContract>,
 }
 
 impl Fixture {
-    /// A match on `code`, initialized by the organizer in the first block, at [`start`].
-    pub fn new(env: TestEnvironmentHandle, code: ContractHash<StableMatchClient>) -> Self {
+    /// A match on `code`, initialized by the organizer in the first block, at [`start`]. `mock`
+    /// is the registration `code` comes from, in a native test.
+    pub fn new(
+        env: TestEnvironmentHandle,
+        code: ContractHash<StableMatchClient>,
+        mock: Option<MockContract>,
+    ) -> Self {
         env.advance_block_at(start());
         env.set_block_time_step(Some(TimeSpan::from_secs(1)));
         let mut address = Address::<StableMatchClient>::default();
@@ -254,7 +264,11 @@ impl Fixture {
         })
         .assert_success();
         env.advance_block();
-        Self { env, address }
+        Self {
+            env,
+            address,
+            _mock: mock,
+        }
     }
 
     pub fn client(&self) -> StableMatchClient {

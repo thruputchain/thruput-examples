@@ -16,7 +16,7 @@ fn new_match() -> Fixture {
     let artifact = workspace.join(target).join("thruput/stable_match.rv32a");
     let env = TestEnvironment::no_cost();
     let code = env.setup_create_contract(&load_rv32_contract(artifact));
-    Fixture::new(env, ContractHash::new(code))
+    Fixture::new(env, ContractHash::new(code), None)
 }
 
 // Run `call` as `who`, require it to commit, and return the gas it used.
@@ -96,7 +96,9 @@ fn guest_costs() {
     f.env.advance_block();
     let displacing = gas(&f, &cranker, |c| c.crank(program(0)));
     f.env.advance_block();
-    let empty = gas(&f, &cranker, |c| c.crank(program(5)));
+    // No letter has reached program 5.
+    let without_mail = program(5);
+    let empty = gas(&f, &cranker, |c| c.crank(without_mail));
 
     println!("open_ranking, {MAX_RANKED} applicants: {longest_ranking}");
     println!("open_choices, {MAX_CHOICES} programs: {longest_choices}");

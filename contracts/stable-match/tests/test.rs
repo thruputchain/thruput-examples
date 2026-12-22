@@ -6,25 +6,19 @@ use common::*;
 use stable_match::*;
 use thruput_sdk::*;
 
-// Keep the mock registration alive for as long as the match runs on it.
-struct Run {
-    _code: MockContract,
-    f: Fixture,
-}
-
-fn new_match() -> Run {
+fn new_match() -> Fixture {
     let env = TestEnvironment::no_cost();
-    let code = register_mock_contract(&env);
-    let f = Fixture::new(env, ContractHash::of_mock(&code));
-    Run { _code: code, f }
+    let mock = register_mock_contract(&env);
+    let code = ContractHash::of_mock(&mock);
+    Fixture::new(env, code, Some(mock))
 }
 
 /// Run `instance` to the end, cranked `cranking`'s way, and return each applicant's program.
-fn run(instance: &Instance, cranking: Cranking) -> Vec<Option<usize>> {
-    let fixture = new_match();
-    fixture.f.enter(instance);
-    fixture.f.settle(instance, cranking);
-    fixture.f.placed(instance)
+fn run_match(instance: &Instance, cranking: Cranking) -> Vec<Option<usize>> {
+    let f = new_match();
+    f.enter(instance);
+    f.settle(instance, cranking);
+    f.placed(instance)
 }
 
 // The README's example: three applicants, and three programs of one position each.
@@ -43,8 +37,7 @@ fn textbook() -> Instance {
 #[test]
 fn the_textbook_match() {
     let instance = textbook();
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     f.enter(&instance);
     assert!(!f.view(|c| c.has_mail(program(2))));
 
@@ -86,7 +79,7 @@ fn any_crank_order_gives_the_same_stable_match() {
             Cranking::Random(seed),
         ] {
             assert_eq!(
-                run(&instance, cranking),
+                run_match(&instance, cranking),
                 expected,
                 "seed {seed}, cranked {cranking:?}"
             );
@@ -96,17 +89,17 @@ fn any_crank_order_gives_the_same_stable_match() {
 
 #[test]
 fn openings_share_a_block_and_count_who_is_unsettled() {
-    let run = new_match();
+    let f = new_match();
     let instance = Instance::random(7, 20, 4);
     // `enter` requires every opening to commit, though all share one block, mailboxes and counter.
-    run.f.enter(&instance);
-    assert_eq!(run.f.view(|c| c.unsettled()), instance.applicants() as u64);
-    assert!(!run.f.view(|c| c.settled()));
+    f.enter(&instance);
+    assert_eq!(f.view(|c| c.unsettled()), instance.applicants() as u64);
+    assert!(!f.view(|c| c.settled()));
 }
 
 #[test]
 fn every_programs_crank_commits_in_one_block() {
-    let run = new_match();
+    let f = new_match();
     // Everyone wants program 0 first, and it takes nobody: everyone moves on to their second
     // choice, one of the other three.
     let applicants = 8;
@@ -120,43 +113,42 @@ fn every_programs_crank_commits_in_one_block() {
             Some((0..applicants).collect()),
         ],
     };
-    run.f.enter(&instance);
+    f.enter(&instance);
 
     // All four cranks in one block, and all four commit. Program 0's crank posts letters to the
     // others' mailboxes; their cranks, ordered after it in the block, read them.
     let read: Vec<u32> = (0..instance.programs())
         .map(|j| {
             let cranker = ContractAddress::named(&format!("cranker {j}"));
-            let result = run.f.transact(&cranker, |c| c.crank(program(j)));
+            let result = f.transact(&cranker, |c| c.crank(program(j)));
             result.assert_success();
             result.assert_return_as()
         })
         .collect();
     assert_eq!(read, vec![8, 3, 3, 2]);
-    run.f.env.advance_block();
-    assert!(run.f.view(|c| c.settled()));
-    assert_eq!(run.f.placed(&instance), instance.deferred_acceptance());
+    f.env.advance_block();
+    assert!(f.view(|c| c.settled()));
+    assert_eq!(f.placed(&instance), instance.deferred_acceptance());
 }
 
 #[test]
 fn a_second_crank_of_a_program_in_its_block_does_not_commit() {
-    let run = new_match();
+    let f = new_match();
     let instance = textbook();
-    run.f.enter(&instance);
+    f.enter(&instance);
     let cranker = ContractAddress::named("cranker");
-    run.f
-        .transact(&cranker, |c| c.crank(program(0)))
+    f.transact(&cranker, |c| c.crank(program(0)))
         .assert_success();
     // The second reads the same mail, from the block's snapshot, but only one transaction a block
     // may read from a mailbox.
-    let second = run.f.transact(&cranker, |c| c.crank(program(0)));
+    let second = f.transact(&cranker, |c| c.crank(program(0)));
     assert_eq!(second.assert_return_as::<u32>(), 2);
     second.assert_commit_failed_nondeterministically();
 }
 
 #[test]
 fn a_crank_reads_one_batch_at_most() {
-    let run = new_match();
+    let f = new_match();
     let extra = 4;
     let applicants = CRANK_BATCH as usize + extra;
     let instance = Instance {
@@ -164,18 +156,17 @@ fn a_crank_reads_one_batch_at_most() {
         choices: vec![vec![0]; applicants],
         rankings: vec![Some((0..applicants).collect())],
     };
-    run.f.enter(&instance);
+    f.enter(&instance);
     let cranker = ContractAddress::named("cranker");
-    assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), CRANK_BATCH);
-    run.f.env.advance_block();
-    assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), extra as u32);
-    run.f.env.advance_block();
+    assert_eq!(f.call(&cranker, |c| c.crank(program(0))), CRANK_BATCH);
+    f.env.advance_block();
+    assert_eq!(f.call(&cranker, |c| c.crank(program(0))), extra as u32);
+    f.env.advance_block();
     // An empty mailbox: the crank reads nothing, and writes nothing.
-    assert_eq!(run.f.call(&cranker, |c| c.crank(program(0))), 0);
-    assert!(run.f.view(|c| c.settled()));
+    assert_eq!(f.call(&cranker, |c| c.crank(program(0))), 0);
+    assert!(f.view(|c| c.settled()));
     // The program kept the applicants it ranks highest.
-    let mut kept: Vec<u32> = run
-        .f
+    let mut kept: Vec<u32> = f
         .view(|c| c.seats(program(0)))
         .0
         .iter()
@@ -187,23 +178,23 @@ fn a_crank_reads_one_batch_at_most() {
 
 #[test]
 fn an_applicant_everyone_turns_down_is_unplaced() {
-    let run = new_match();
+    let f = new_match();
     let instance = Instance {
         positions: vec![1, 1],
         choices: vec![vec![0, 1], vec![0, 1]],
         // Program 1 ranks only applicant 0, and program 0 prefers 0 too.
         rankings: vec![Some(vec![0, 1]), Some(vec![0])],
     };
-    run.f.enter(&instance);
+    f.enter(&instance);
     let cranker = ContractAddress::named("cranker");
-    run.f.call(&cranker, |c| c.crank(program(0)));
-    run.f.env.advance_block();
-    let result = run.f.transact(&cranker, |c| c.crank(program(1)));
+    f.call(&cranker, |c| c.crank(program(0)));
+    f.env.advance_block();
+    let result = f.transact(&cranker, |c| c.crank(program(1)));
     result.assert_success();
-    assert_eq!(result.filter_events::<Unplaced>(&run.f.contract()).len(), 1);
-    run.f.env.advance_block();
-    assert!(run.f.view(|c| c.settled()));
-    assert_eq!(run.f.placed(&instance), vec![Some(0), None]);
+    assert_eq!(result.filter_events::<Unplaced>(&f.contract()).len(), 1);
+    f.env.advance_block();
+    assert!(f.view(|c| c.settled()));
+    assert_eq!(f.placed(&instance), vec![Some(0), None]);
 }
 
 #[test]
@@ -213,7 +204,7 @@ fn a_program_that_never_opens_turns_everyone_down() {
         choices: vec![vec![0, 1], vec![0, 1], vec![0]],
         rankings: vec![None, Some(vec![2, 1, 0])],
     };
-    let placed = run(&instance, Cranking::AllAtOnce);
+    let placed = run_match(&instance, Cranking::AllAtOnce);
     assert_eq!(placed, vec![Some(1), Some(1), None]);
     assert_eq!(placed, instance.deferred_acceptance());
 }
@@ -236,11 +227,11 @@ fn an_applicant_does_best_by_telling_the_truth() {
     let worth = |placed: Option<usize>| {
         placed.map_or(truth.len(), |p| truth.iter().position(|&x| x == p).unwrap())
     };
-    let honest = worth(run(&instance(truth.clone()), Cranking::AllAtOnce)[0]);
+    let honest = worth(run_match(&instance(truth.clone()), Cranking::AllAtOnce)[0]);
     assert_eq!(honest, 2);
 
     for list in arrangements(truth.len()) {
-        let placed = run(&instance(list.clone()), Cranking::AllAtOnce);
+        let placed = run_match(&instance(list.clone()), Cranking::AllAtOnce);
         assert!(worth(placed[0]) >= honest, "{list:?} beat the truth");
     }
 }
@@ -268,34 +259,29 @@ fn arrangements(n: usize) -> Vec<Vec<usize>> {
 #[test]
 fn a_program_that_could_read_the_choices_would_cut_its_ranking() {
     let mut instance = textbook();
-    assert_eq!(run(&instance, Cranking::AllAtOnce)[2], Some(0));
+    assert_eq!(run_match(&instance, Cranking::AllAtOnce)[2], Some(0));
     instance.rankings[0] = Some(vec![0]);
     assert_eq!(
-        run(&instance, Cranking::AllAtOnce),
+        run_match(&instance, Cranking::AllAtOnce),
         vec![Some(0), Some(2), Some(1)]
     );
 }
 
 #[test]
 fn the_contract_seals_as_a_client_does() {
-    let run = new_match();
+    let f = new_match();
     let who = applicant(0);
     let choices = addresses(&[2, 0, 1], program);
-    let contract = run.f.contract();
-    let on_chain = run
-        .f
-        .view(|_| choices_seal(&contract, &who, &salt(&who), &choices));
-    assert_eq!(on_chain, run.f.choices_seal(&who, &choices));
-    let on_chain = run
-        .f
-        .view(|_| ranking_seal(&contract, &who, &salt(&who), &choices));
-    assert_eq!(on_chain, run.f.ranking_seal(&who, &choices));
+    let contract = f.contract();
+    let on_chain = f.view(|_| choices_seal(&contract, &who, &salt(&who), &choices));
+    assert_eq!(on_chain, f.choices_seal(&who, &choices));
+    let on_chain = f.view(|_| ranking_seal(&contract, &who, &salt(&who), &choices));
+    assert_eq!(on_chain, f.ranking_seal(&who, &choices));
 }
 
 #[test]
 fn a_seal_opens_only_with_its_list_salt_and_owner() {
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     let instance = Instance {
         positions: vec![1, 1],
         choices: vec![vec![0, 1], vec![1]],
@@ -331,8 +317,7 @@ fn a_seal_opens_only_with_its_list_salt_and_owner() {
 
 #[test]
 fn a_second_opening_in_the_same_block_does_not_commit() {
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     let instance = Instance {
         positions: vec![1],
         choices: vec![vec![0]],
@@ -353,8 +338,7 @@ fn a_second_opening_in_the_same_block_does_not_commit() {
 
 #[test]
 fn lists_must_name_admitted_programs_once() {
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     let instance = Instance {
         positions: vec![1, 1],
         choices: vec![vec![0, 1]],
@@ -374,8 +358,7 @@ fn lists_must_name_admitted_programs_once() {
     }
 
     // A ranking may not name an applicant twice.
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     f.admit(&instance);
     let doubled = addresses(&[0, 0], applicant);
     let seal = f.ranking_seal(&program(0), &doubled);
@@ -388,8 +371,7 @@ fn lists_must_name_admitted_programs_once() {
 
 #[test]
 fn each_call_has_its_phase() {
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     let instance = textbook();
     let cranker = ContractAddress::named("cranker");
     let who = applicant(0);
@@ -424,8 +406,7 @@ fn each_call_has_its_phase() {
 
 #[test]
 fn only_the_organizer_admits_and_only_once() {
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     let stranger = ContractAddress::named("stranger");
     f.refuse(&stranger, MatchError::NotOrganizer, |c| {
         c.admit_applicant(stranger)
@@ -460,8 +441,7 @@ fn only_the_organizer_admits_and_only_once() {
 
 #[test]
 fn a_match_starts_once_on_a_schedule_in_order() {
-    let run = new_match();
-    let f = &run.f;
+    let f = new_match();
     f.refuse(&organizer(), MatchError::AlreadyInitialized, |c| {
         c.initialize(schedule())
     });
