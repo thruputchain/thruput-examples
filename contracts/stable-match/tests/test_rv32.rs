@@ -50,8 +50,8 @@ fn guest_matches_the_reference() {
 #[ignore = "run via thruput test -p stable-match"]
 fn guest_costs() {
     let f = new_match();
-    // 40 applicants want program 0, then program 1. Program 0 offers the most positions it can, and ranks
-    // later applicants higher, so that once it is full each letter displaces someone.
+    // 40 applicants want program 0, then program 1. Program 0 offers the most positions it can,
+    // and ranks later applicants higher, so that once it is full each letter displaces someone.
     let applicants = 40;
     let mut instance = Instance {
         positions: vec![MAX_POSITIONS, 1],

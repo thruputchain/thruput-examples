@@ -217,7 +217,7 @@ impl Program {
 }
 
 impl StableMatch {
-    fn schedule(&self) -> Schedule {
+    fn require_schedule(&self) -> Schedule {
         self.schedule
             .try_get()
             .none_if_missing()
@@ -225,7 +225,7 @@ impl StableMatch {
     }
 
     fn require(&self, phase: Phase) -> Schedule {
-        let schedule = self.schedule();
+        let schedule = self.require_schedule();
         ensure(
             phase_at(&schedule, get_block_timepoint()) == phase,
             MatchError::WrongPhase,
@@ -344,9 +344,13 @@ impl StableMatch {
         ensure(!choices.is_empty(), MatchError::InvalidList);
         for (index, program) in choices.iter().enumerate() {
             ensure(!choices[..index].contains(program), MatchError::InvalidList);
-            let admitted = self.programs.at(program).positions.try_get();
             ensure(
-                admitted.none_if_missing().is_some(),
+                self.programs
+                    .at(program)
+                    .positions
+                    .try_get()
+                    .none_if_missing()
+                    .is_some(),
                 MatchError::NotAdmitted,
             );
         }
@@ -440,7 +444,7 @@ impl StableMatch {
 
         // Who was turned down or let go: they apply on, once this program's seats are settled.
         let mut turned_down: Vec<Proposal> = Vec::new();
-        let mut unsettled: i128 = 0;
+        let mut unsettled_change: i128 = 0;
         let mut read = 0;
         while read < CRANK_BATCH {
             let Some(proposal) = entry.mailbox.try_consume().none_if_missing() else {
@@ -471,7 +475,7 @@ impl StableMatch {
             if held.len() < positions as usize {
                 changed[held.len()] = true;
                 held.push(seat);
-                unsettled -= 1;
+                unsettled_change -= 1;
                 log_event(&Held {
                     program,
                     applicant: seat.applicant,
@@ -485,7 +489,7 @@ impl StableMatch {
             let (lowest, _) = held
                 .iter()
                 .enumerate()
-                .max_by_key(|(_, held)| held.rank)
+                .max_by_key(|(_, candidate)| candidate.rank)
                 .expect("a program offers at least one position");
             if rank < held[lowest].rank {
                 let released = core::mem::replace(&mut held[lowest], seat);
@@ -518,18 +522,18 @@ impl StableMatch {
         }
 
         for proposal in &turned_down {
-            unsettled += self.pass_on(proposal);
+            unsettled_change += self.pass_on(proposal);
         }
         // Never below zero: a crank removes only letters it read.
-        if unsettled != 0 {
-            self.unsettled.inc(unsettled);
+        if unsettled_change != 0 {
+            self.unsettled.inc(unsettled_change);
         }
         read
     }
 
     /// The match's schedule.
-    pub fn get_schedule(&self) -> Schedule {
-        self.schedule()
+    pub fn schedule(&self) -> Schedule {
+        self.require_schedule()
     }
 
     /// How many applicants have a letter in a mailbox.
@@ -539,7 +543,7 @@ impl StableMatch {
 
     /// Whether the match is over: it runs, and no program has mail. Every seat held is then final.
     pub fn settled(&self) -> bool {
-        phase_at(&self.schedule(), get_block_timepoint()) == Phase::Running
+        phase_at(&self.require_schedule(), get_block_timepoint()) == Phase::Running
             && self.unsettled.get() == 0
     }
 

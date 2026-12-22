@@ -24,8 +24,8 @@ node or npm:
 cargo test -p stable-match --locked --test test
 ```
 
-Expected: **17 tests pass**. The expected exceptions
-appear in the output; the final result is what determines success.
+Expected: **17 tests pass**. The expected exceptions appear in the output; the
+final result is what determines success.
 
 To run the contract compiled to RV32, and print what its calls cost:
 
