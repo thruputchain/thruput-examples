@@ -12,7 +12,7 @@ pub const MAX_RANKED: u32 = 48;
 /// The most positions a program may offer.
 pub const MAX_POSITIONS: u32 = 8;
 
-/// The most proposals one crank takes from a program's mailbox. A crank takes this many, or all
+/// The most letters one crank takes from a program's mailbox. A crank takes this many, or all
 /// there are, so that a crank's gas is bounded and a small crank cannot hold a program back.
 pub const CRANK_BATCH: u32 = 16;
 
@@ -50,11 +50,11 @@ pub struct Schedule {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// The organizer admits; applicants and programs seal their lists.
-    Sealing = 0,
+    Sealing,
     /// Applicants and programs open what they sealed.
-    Opening = 1,
+    Opening,
     /// Anyone cranks the programs' mailboxes, until none has mail.
-    Running = 2,
+    Running,
 }
 
 /// A letter in a program's mailbox: an applicant applying to the program, which is `choice` in
@@ -212,7 +212,7 @@ pub struct StableMatch {
 impl Program {
     fn held_seats(&self) -> Vec<Seat> {
         let count = self.held_count.try_get().none_if_missing().unwrap_or(0);
-        (0..count).map(|i| self.held.at(i).get()).collect()
+        (0..count).map(|slot| self.held.at(slot).get()).collect()
     }
 }
 
@@ -445,12 +445,12 @@ impl StableMatch {
         // Who was turned down or let go: they apply on, once this program's seats are settled.
         let mut turned_down: Vec<Proposal> = Vec::new();
         let mut unsettled_change: i128 = 0;
-        let mut read = 0;
-        while read < CRANK_BATCH {
+        let mut letters_read = 0;
+        while letters_read < CRANK_BATCH {
             let Some(proposal) = entry.mailbox.try_consume().none_if_missing() else {
                 break;
             };
-            read += 1;
+            letters_read += 1;
 
             let rank = if opened {
                 entry
@@ -529,7 +529,7 @@ impl StableMatch {
         if unsettled_change != 0 {
             self.unsettled.inc(unsettled_change);
         }
-        read
+        letters_read
     }
 
     /// The match's schedule.

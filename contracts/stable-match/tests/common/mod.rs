@@ -5,6 +5,7 @@
 use sha2::{Digest, Sha256};
 use stable_match::*;
 use std::panic::AssertUnwindSafe;
+use thruput_sdk::xdr::ReadXDROwned;
 use thruput_sdk::*;
 
 /// When the match starts: later than the mock executor's first block. Blocks are a second apart
@@ -292,7 +293,7 @@ impl Fixture {
     }
 
     /// Run `f` as `who`, require it to commit, and return what it returned.
-    pub fn call<T: WriteXDR + thruput_sdk::xdr::ReadXDROwned>(
+    pub fn call<T: WriteXDR + ReadXDROwned>(
         &self,
         who: &ContractAddress,
         f: impl FnOnce(StableMatchClient) -> T,
@@ -314,10 +315,7 @@ impl Fixture {
     }
 
     /// Read a view, as a bystander.
-    pub fn view<T: WriteXDR + thruput_sdk::xdr::ReadXDROwned>(
-        &self,
-        f: impl FnOnce(StableMatchClient) -> T,
-    ) -> T {
+    pub fn view<T: WriteXDR + ReadXDROwned>(&self, f: impl FnOnce(StableMatchClient) -> T) -> T {
         self.call(&ContractAddress::named("bystander"), f)
     }
 
