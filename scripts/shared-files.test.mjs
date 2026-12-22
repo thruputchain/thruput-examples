@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const apps = fileURLToPath(new URL("../apps/", import.meta.url));
-const all = ["counter", "token-launchpad", "swap", "voting", "airdrop"];
-const wallet = ["token-launchpad", "swap", "voting", "airdrop"];
+const wallet = ["token-launchpad", "swap", "voting", "airdrop", "prediction-market"];
+const all = ["counter", ...wallet];
 
 /** Files every listed app must have, at the same path, with the same bytes. */
 const copies = [
@@ -18,11 +18,11 @@ const copies = [
   { path: "src/components/wallet-controls.tsx", apps: wallet },
   {
     path: "src/transactions/use-wallet-transaction.ts",
-    apps: ["token-launchpad", "swap"],
+    apps: ["token-launchpad", "swap", "prediction-market"],
   },
   {
     path: "src/transactions/saved-record.ts",
-    apps: ["token-launchpad", "swap"],
+    apps: ["token-launchpad", "swap", "prediction-market"],
   },
 ];
 
@@ -47,6 +47,7 @@ test("saved-outcome.ts is identical in each wallet app", () =>
     "token-launchpad/src/transactions/saved-outcome.ts",
     "swap/src/transactions/saved-outcome.ts",
     "airdrop/src/saved-outcome.ts",
+    "prediction-market/src/transactions/saved-outcome.ts",
   ]));
 
 test("each shadcn/ui component is identical in every app that has it", async () => {

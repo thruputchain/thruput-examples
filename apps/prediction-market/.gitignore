@@ -1,0 +1,5 @@
+.env*
+!.env.example
+.vite/
+dist/
+node_modules/

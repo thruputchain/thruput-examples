@@ -1,0 +1,327 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+import { withLocalScenario } from "@thruputchain/testkit";
+import {
+  createPubkeyAccount,
+  Ed25519Signer,
+  hashSignedTransaction,
+  serializeSignedTransaction,
+  signTransaction,
+  toBase58,
+  toHex0x,
+} from "@thruputchain/client";
+import {
+  ANNOUNCE_PROVIDER_EVENT,
+  REQUEST_PROVIDER_EVENT,
+  parseProviderRequest,
+  parseSignedTransactionHex,
+  parseTransactionHex,
+} from "@thruputchain/client/provider";
+import { ERC20 } from "@thruputchain/client/contracts";
+import {
+  NATIVE_TOKEN_ADDRESS as native,
+  networkHash,
+  sha256Hash,
+} from "@thruputchain/protocol";
+import { gasLimit } from "../src/contracts/market";
+
+const funds = { initialStorageTokens: 1_000_000_000n };
+await withLocalScenario(
+  {
+    seed: "market-browser",
+    accounts: { alice: funds, bob: funds },
+    ramDatabaseBytes: 1024 ** 3,
+  },
+  async (scenario) => {
+    const { client } = scenario;
+    const alice = scenario.actor("alice");
+    await alice.call([
+      ERC20.v0_1.transfer.call({
+        address: native,
+        gasLimit,
+        args: { receiver: native, amount: 10_000_000n },
+      }),
+    ]);
+    const accounts = [
+      alice.account,
+      scenario.actor("bob").account,
+      createPubkeyAccount({ signer: new Ed25519Signer(randomBytes(32)) }),
+    ];
+    const network = toBase58(client.network.networkHash);
+    process.env.THRUPUT_RPC_URL = scenario.local.rpcUrl;
+    process.env.VITE_THRUPUT_RPC_URL = scenario.local.rpcUrl;
+    process.env.VITE_THRUPUT_NETWORK_ID = network;
+    const server = await createServer({
+      root: fileURLToPath(new URL("../", import.meta.url)),
+      server: { port: 0, host: "127.0.0.1" },
+    });
+    await server.listen();
+    try {
+      const browser = await chromium.launch({
+        executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+      });
+      try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(12000);
+        page.on("dialog", (dialog) => void dialog.accept());
+        page.on("pageerror", (error) => console.error(error));
+        await page.exposeFunction("marketWallet", async (input: unknown) => {
+          const request = parseProviderRequest(input);
+          if (request.method === "signTransaction") {
+            const account = accounts.find(
+              (a) => toBase58(a.address) === request.params.account,
+            )!;
+            const signed = await signTransaction(
+              parseTransactionHex(request.params.transaction),
+              account.signers,
+              networkHash(sha256Hash(client.network.networkHash)),
+            );
+            return {
+              signedTransaction: toHex0x(serializeSignedTransaction(signed)),
+              hash: toBase58(hashSignedTransaction(signed)),
+            };
+          }
+          if (request.method === "submitTransaction") {
+            const progress = page.getByRole("button", {
+              name: /^(Creating|Resolving|Placing order|Processing|Collecting)…$/,
+            });
+            await progress.waitFor();
+            assert.ok(await progress.isDisabled());
+            assert.equal(await page.getByText("Check again").count(), 0);
+            const signedTransaction = serializeSignedTransaction(
+              parseSignedTransactionHex(request.params.signedTransaction),
+            );
+            return {
+              hash: toBase58(
+                (await client.sendTransaction({ signedTransaction }))
+                  .transactionHash,
+              ),
+            };
+          }
+          throw new Error("Unexpected wallet request");
+        });
+        const publicAccounts = accounts.map((a) => {
+          assert.ok("ed25519" in a.publicKey);
+          return {
+            address: toBase58(a.address),
+            publicKey: toBase58(a.publicKey.ed25519),
+            nonce: String(a.nonce),
+          };
+        });
+        await page.addInitScript({
+          content: `(()=>{
+ const accounts=${JSON.stringify(publicAccounts)}
+ let session={networkHash:${JSON.stringify(network)},accounts:[]}
+ const listeners=new Set()
+ const provider={info:{id:"market-test",name:"Market test wallet",version:"2.0.0"},
+ supportedMethods:["getCapabilities"],
+ on(event,listener){listeners.add(listener);return ()=>listeners.delete(listener)},
+ async request(req){
+ if(req.method==="connect"){session={...session,accounts};listeners.forEach(f=>f(session));return session}
+ if(req.method==="getSession")return session
+ if(req.method==="getCapabilities")return {...req.params,atomicBatch:{maxCalls:16}}
+ return window.marketWallet(req)
+ }}
+ const announce=()=>window.dispatchEvent(new CustomEvent("${ANNOUNCE_PROVIDER_EVENT}",{detail:provider}))
+ window.addEventListener("${REQUEST_PROVIDER_EVENT}",announce);announce()
+ })()`,
+        });
+        const click = (name: string) =>
+          page.getByRole("button", { name, exact: true }).click();
+        const switchTo = async (index: number) => {
+          const { address } = publicAccounts[index]!;
+          await page.getByRole("combobox", { name: "Wallet account" }).click();
+          await page
+            .getByRole("option", {
+              name: `${address.slice(0, 6)}...${address.slice(-4)}`,
+            })
+            .click();
+        };
+        try {
+          await page.goto(server.resolvedUrls!.local[0]!);
+          await page.evaluate(
+            ({ key, hash }) => {
+              localStorage.setItem(
+                key,
+                JSON.stringify({
+                  label: "Create market",
+                  hash,
+                  expiresAt: "1",
+                  context: { create: true, market: hash },
+                }),
+              );
+            },
+            {
+              key: `markets:${network}:${publicAccounts[0]!.address}:pending`,
+              hash: network,
+            },
+          );
+          assert.ok(
+            await page
+              .getByRole("button", { name: "Create market" })
+              .isDisabled(),
+          );
+          await click("Connect wallet");
+          await page.getByText(/expired without committing/).waitFor();
+          await page
+            .getByRole("link", { name: "Create market" })
+            .first()
+            .click();
+          await switchTo(2);
+          await page.getByLabel("Question").fill("Unfunded?");
+          await page.getByText(/Connect the funded account/).waitFor();
+          assert.ok(
+            await page
+              .getByRole("button", { name: "Create market" })
+              .isDisabled(),
+          );
+          await switchTo(0);
+          await page.getByLabel("Question").fill("Heads?");
+          await click("Create market");
+          await page.getByText("No bids yet").first().waitFor();
+          const directory = await browser.newPage();
+          await directory.goto(server.resolvedUrls!.local[0]!);
+          await directory.getByRole("radio", { name: "Resolved" }).click();
+          await directory.getByText("No resolved markets").waitFor();
+          await directory.getByRole("radio", { name: "Open" }).click();
+          await directory.getByText("No funds committed yet").waitFor();
+          await directory
+            .getByRole("link", { name: "No", exact: true })
+            .click();
+          await directory.getByRole("heading", { name: "Heads?" }).waitFor();
+          await directory
+            .getByRole("radio", { name: "No", exact: true, checked: true })
+            .waitFor();
+          await directory.close();
+          await click("+1");
+          await click("+5");
+          await page.getByText("12 tokens", { exact: true }).waitFor();
+          await page.locator("summary").filter({ hasText: "0.50" }).waitFor();
+          await page.getByText("Edit", { exact: true }).click();
+          await page.getByLabel("Maximum price (native tokens)").fill("0.62");
+          const amount = page.getByLabel("Amount (native tokens)");
+          await amount.fill("5");
+          await page.getByText("4.9999962", { exact: true }).waitFor();
+          await amount.fill("6.20");
+          await click("Place Yes order");
+          await page
+            .getByRole("button", { name: "Cancel", exact: true })
+            .waitFor();
+          await page
+            .context()
+            .grantPermissions(["clipboard-read", "clipboard-write"]);
+          await click("Copy order ID");
+          const orderId = await page
+            .locator('[aria-label^="Order ID: "]')
+            .getAttribute("aria-label");
+          assert.equal(
+            orderId,
+            `Order ID: ${await page.evaluate(() => navigator.clipboard.readText())}`,
+          );
+          const visitor = await browser.newPage({
+            viewport: { width: 320, height: 800 },
+            colorScheme: "dark",
+          });
+          await visitor.goto(page.url());
+          await visitor.getByText("10 shares", { exact: true }).waitFor();
+          await visitor.getByText("Yes · 6.2 (100%)").waitFor();
+          await visitor
+            .getByRole("img", { name: /Native tokens committed/ })
+            .waitFor();
+          assert.deepEqual(
+            await visitor.evaluate(() =>
+              [...document.querySelectorAll("body *")]
+                .filter(
+                  (node) => node.getBoundingClientRect().right > innerWidth,
+                )
+                .map((node) => node.tagName + " " + node.className),
+            ),
+            [],
+          );
+          await visitor.close();
+          await switchTo(1);
+          assert.equal(await page.getByText("Your orders").count(), 0);
+          await page.getByRole("radio", { name: "No", exact: true }).click();
+          await page.locator("summary").filter({ hasText: "0.38" }).waitFor();
+          await page.getByText("Edit", { exact: true }).click();
+          await page.getByLabel("Maximum price (native tokens)").fill("0.43");
+          await amount.fill("2.58");
+          await click("Place No order");
+          await page
+            .getByRole("button", { name: "Cancel", exact: true })
+            .waitFor();
+          const grid = await browser.newPage({
+            viewport: { width: 320, height: 800 },
+          });
+          await grid.goto(server.resolvedUrls!.local[0]!);
+          await grid.getByText("Yes 71%", { exact: true }).waitFor();
+          await grid.getByText("No 29%", { exact: true }).waitFor();
+          assert.ok(
+            await grid.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          );
+          await client.dev_produceBlocks({ count: 120 });
+          await page
+            .locator("summary")
+            .filter({ hasText: "Awaiting result" })
+            .click();
+          await click("Process orders early");
+          await page.getByText(/refunded 0.3/).waitFor();
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+          await click("Connect wallet");
+          await click("Resolve Yes");
+          await page.getByText("Resolved · Yes").waitFor();
+          await click("Collect");
+          await page.getByText(/refunded 2.48/).waitFor();
+          await page.getByText("8.48 native tokens", { exact: true }).waitFor();
+          await page.getByText("+2.28 (+61.29%)", { exact: true }).waitFor();
+          await grid.reload();
+          await grid.getByText("Resolved · Yes").waitFor();
+          await grid.getByText("Funding at close").waitFor();
+          await grid.getByText("Yes 71%", { exact: true }).waitFor();
+          await grid.getByText("No 29%", { exact: true }).waitFor();
+          await grid.close();
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+          await click("Connect wallet");
+          await page.getByText("+2.28 (+61.29%)", { exact: true }).waitFor();
+          await page.getByText(/refunded 2.48/).waitFor();
+          await switchTo(1);
+          await page.getByText(/refunded 0.3/).waitFor();
+          await page.getByText("−2.28 (−100%)", { exact: true }).waitFor();
+          await page
+            .getByRole("link", { name: "Create market" })
+            .first()
+            .click();
+          await page.getByLabel("Question").fill("Unmatched?");
+          await click("Create market");
+          await amount.fill("5");
+          await page.getByText("10 tokens", { exact: true }).waitFor();
+          await click("Place Yes order");
+          await page
+            .getByRole("button", { name: "Cancel", exact: true })
+            .waitFor();
+          await client.dev_produceBlocks({ count: 120 });
+          await click("Resolve Yes");
+          await click("Get refund");
+          await page.getByText("Fully refunded", { exact: true }).waitFor();
+          await page
+            .getByText(/0 filled. Deposited 5, refunded 5, paid 0/)
+            .waitFor();
+        } catch (error) {
+          console.error(await page.locator("body").innerText());
+          throw error;
+        }
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await server.close();
+    }
+  },
+);

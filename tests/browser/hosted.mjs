@@ -43,6 +43,13 @@ const apps = [
     route: "",
     heading: "Token Airdrop",
   },
+  {
+    name: "prediction-market",
+    path: "prediction-market",
+    port: 25178,
+    route: "markets",
+    heading: "Prediction markets",
+  },
 ];
 const caddy = process.env.CADDY_BINARY || "caddy";
 assert.equal(
@@ -117,6 +124,7 @@ try {
         SWAP_UPSTREAM: "127.0.0.1:25174",
         VOTING_UPSTREAM: "127.0.0.1:25176",
         AIRDROP_UPSTREAM: "127.0.0.1:25177",
+        PREDICTION_MARKET_UPSTREAM: "127.0.0.1:25178",
       },
     },
   );
@@ -159,7 +167,7 @@ try {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(origin);
       await page.getByRole("navigation", { name: "Example apps" }).waitFor();
-      assert.equal(await page.locator("nav a").count(), 5);
+      assert.equal(await page.locator("nav a").count(), apps.length);
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth,

@@ -1,6 +1,6 @@
 # Apps
 
-Five teaching apps. Each one shows a Thruput pattern in a small React app with
+Six teaching apps. Each one shows a Thruput pattern in a small React app with
 a small Node.js server. They are not production services: each README lists
 what the app leaves out on purpose.
 
@@ -11,14 +11,16 @@ what the app leaves out on purpose.
 | [Airdrop](airdrop/README.md) | A one-time claim per wallet | [Airdrop](../contracts/airdrop/README.md) | http://127.0.0.1:5177 |
 | [Token Launchpad](token-launchpad/README.md) | Factory-created tokens and a small event indexer | [Token factory](../contracts/token-factory/README.md) | http://127.0.0.1:5173 |
 | [Swap](swap/README.md) | Queued requests, cranking, and liquidity | [Swap](../contracts/swap/README.md), [ERC20](../contracts/erc20/README.md) | http://127.0.0.1:5174 |
+| [Prediction markets](prediction-market/README.md) | Native-token batch auctions, refunds, and payouts | [Batch market](../contracts/prediction-market/batch/README.md) | http://127.0.0.1:5178 |
 
 Start with Voting. It is the smallest wallet app, and the other wallet apps use
 its transaction pattern.
 
-## Run all five apps locally
+## Run all apps locally
 
 Complete the root [Setup](../README.md#setup). Start
-`thruput node --port 9545 --json` in one terminal. In another terminal, from the
+`thruput node --port 9545 --block-driver interval --block-interval-ms 1000 --json`
+in one terminal so auctions close even when nobody trades. In another terminal, from the
 repository root:
 
 ```sh
@@ -28,7 +30,8 @@ npm run dev
 
 `setup:local` builds and deploys fresh contracts for Counter, Launchpad, Swap,
 and Voting, then deploys Airdrop with seven demo tokens and six seeded pools. It
-writes each app's ignored `.env.local`. `dev` starts all five apps with those
+also prepares the native-token reserve for Prediction markets. Setup
+writes each app's ignored `.env.local`. `dev` starts all six apps with those
 deployments. Ctrl+C stops the apps; stop the node separately. These commands
 use POSIX process groups (Linux and macOS).
 
@@ -53,7 +56,7 @@ Local development needs no Railway account or devnet connection. Leave
 
 ## Hosted examples
 
-<https://examples.thruput.network/> serves all five apps under one domain on
+<https://examples.thruput.network/> serves the hosted examples under one domain on
 devnet. The [gateway guide](gateway/README.md) describes the deployment.
 
 ## Visual identity
