@@ -32,11 +32,13 @@ pub fn item_fee_needed(base: u64, per_byte: u32) -> i128 {
 // The items a `send` stores, its mark and the mailbox it pays into: the most any call stores.
 const SEND_ITEMS: i128 = 2;
 
+/// A letter's header fields: at most [`MAX_LETTER_BYTES`].
 pub type Letter = BytesM<MAX_LETTER_BYTES>;
-/// A DNS domain: at most 253 bytes.
-pub type Domain = heapless::String<253>;
-/// A DKIM selector: at most 63 bytes.
-pub type Selector = heapless::String<63>;
+/// A DNS domain.
+pub type Domain = heapless::String<{ command::DOMAIN_BYTES }>;
+/// A DKIM selector, at most as long as one DNS label.
+pub type Selector = heapless::String<{ command::LABEL_BYTES }>;
+/// An RSA modulus, or `R² mod n`, big-endian: at most 2048 bits.
 pub type Modulus = BytesM<{ rsa::MAX_BYTES as u32 }>;
 
 /// A mailbox's id: the SHA-256 of [`MAILBOX_DOMAIN`] and its address.

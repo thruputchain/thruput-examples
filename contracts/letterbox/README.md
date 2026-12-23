@@ -111,7 +111,7 @@ It runs, in the RV32 guest:
 | `deliver`, a `send` signed with a 2048-bit key | 3.11M |
 | `deliver`, a `withdraw` signed with a 2048-bit key | 3.11M |
 | `deliver`, a `send` signed with a 1024-bit key | 1.03M |
-| `deliver`, the largest letter: 4,096 bytes, 64 fields, 32 tags, 64 signed names | 3.48M |
+| `deliver`, the largest letter: 4,096 bytes, 64 fields, 32 tags, 64 signed names | 3.46M |
 
 Nearly all of a delivery is 19 Montgomery products: seventeen to raise the
 signature to 65537, and two to move into and out of Montgomery's form. The

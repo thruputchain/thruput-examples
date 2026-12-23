@@ -79,35 +79,14 @@ pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     required(b"bh")?;
     let domain = required(b"d")?.to_ascii_lowercase();
     let selector = required(b"s")?.to_ascii_lowercase();
-    let signed_at = seconds(required(b"t")?)?;
-    let expires_at = tag(b"x").map(seconds).transpose()?;
-    let signature = base64(required(b"b")?)?;
+    let signed_at = parse_seconds(required(b"t")?)?;
+    let expires_at = tag(b"x").map(parse_seconds).transpose()?;
+    let signature = decode_base64(required(b"b")?)?;
     if domain.is_empty() || selector.is_empty() {
         return Err(LetterboxError::BadTags);
     }
 
-    // The signed fields, in the order `h=` names them. Each name takes the last instance not yet
-    // taken; a name with none left adds nothing (RFC 6376, section 5.4.2).
-    let mut taken = alloc::vec![false; fields.len()];
-    taken[signature_at] = true;
-    let mut signed = Vec::with_capacity(block.len());
-    for (n, name) in required(b"h")?
-        .split(|&c| c == b':')
-        .map(trim_fws)
-        .enumerate()
-    {
-        if name.is_empty() || n == MAX_SIGNED {
-            return Err(LetterboxError::BadTags);
-        }
-        if let Some(i) = (0..fields.len())
-            .rev()
-            .find(|&i| !taken[i] && fields[i].name.eq_ignore_ascii_case(name))
-        {
-            taken[i] = true;
-            relaxed(&fields[i], &mut signed);
-            signed.extend_from_slice(b"\r\n");
-        }
-    }
+    let (mut signed, taken) = signed_fields(&fields, signature_at, required(b"h")?)?;
 
     // Each required field once, and signed. With one instance, the signed one is the one read.
     let mut values: [Vec<u8>; REQUIRED_FIELDS.len()] = Default::default();
@@ -187,6 +166,33 @@ fn parse_fields(block: &[u8]) -> Result<Vec<Field<'_>>, LetterboxError> {
         });
     }
     Ok(out)
+}
+
+// The signed fields, in relaxed form, in the order `h=` names them, and which fields they are.
+// Each name takes the last instance not yet taken; a name with none left adds nothing (RFC 6376,
+// section 5.4.2). The signature's own field is never one of them.
+fn signed_fields(
+    fields: &[Field],
+    signature_at: usize,
+    names: &[u8],
+) -> Result<(Vec<u8>, Vec<bool>), LetterboxError> {
+    let mut taken = alloc::vec![false; fields.len()];
+    taken[signature_at] = true;
+    let mut signed = Vec::new();
+    for (n, name) in names.split(|&c| c == b':').map(trim_fws).enumerate() {
+        if name.is_empty() || n == MAX_SIGNED {
+            return Err(LetterboxError::BadTags);
+        }
+        if let Some(i) = (0..fields.len())
+            .rev()
+            .find(|&i| !taken[i] && fields[i].name.eq_ignore_ascii_case(name))
+        {
+            taken[i] = true;
+            relaxed(&fields[i], &mut signed);
+            signed.extend_from_slice(b"\r\n");
+        }
+    }
+    Ok((signed, taken))
 }
 
 // Parse a tag list: `name=value` pairs separated by semicolons, with folding white space
@@ -279,7 +285,7 @@ fn trim_end_wsp(s: &[u8]) -> &[u8] {
 }
 
 // A time written as seconds since 1970.
-fn seconds(digits: &[u8]) -> Result<TimePoint, LetterboxError> {
+fn parse_seconds(digits: &[u8]) -> Result<TimePoint, LetterboxError> {
     if digits.is_empty() || digits.len() > MAX_TIME_DIGITS || !digits.iter().all(u8::is_ascii_digit)
     {
         return Err(LetterboxError::BadEncoding);
@@ -289,7 +295,7 @@ fn seconds(digits: &[u8]) -> Result<TimePoint, LetterboxError> {
 }
 
 // Decode base64 with padding, skipping folding white space, as `b=` is written.
-fn base64(text: &[u8]) -> Result<Vec<u8>, LetterboxError> {
+fn decode_base64(text: &[u8]) -> Result<Vec<u8>, LetterboxError> {
     let chars: Vec<u8> = text.iter().copied().filter(|c| !is_fws(c)).collect();
     if !chars.len().is_multiple_of(4) {
         return Err(LetterboxError::BadEncoding);

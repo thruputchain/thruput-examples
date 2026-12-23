@@ -4,6 +4,11 @@ use thruput_sdk::*;
 
 /// The most bytes an email address has: the most a path in SMTP holds.
 pub const EMAIL_BYTES: usize = 254;
+/// The most bytes an address's local part has, before the `@`.
+pub const LOCAL_BYTES: usize = 64;
+/// The most bytes a domain name has, and one of its labels.
+pub const DOMAIN_BYTES: usize = 253;
+pub const LABEL_BYTES: usize = 63;
 
 /// An email address, lowercased: `local@domain`.
 pub type Email = heapless::String<EMAIL_BYTES>;
@@ -103,7 +108,7 @@ pub fn email(text: &[u8]) -> Option<Email> {
     let at = text.iter().position(|&c| c == b'@')?;
     let (local, domain) = (&text[..at], &text[at + 1..]);
     let atext = |c: &u8| c.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(c);
-    let local_ok = (1..=64).contains(&local.len())
+    let local_ok = (1..=LOCAL_BYTES).contains(&local.len())
         && local
             .split(|&c| c == b'.')
             .all(|atom| !atom.is_empty() && atom.iter().all(atext));
@@ -118,15 +123,15 @@ pub fn email(text: &[u8]) -> Option<Email> {
 }
 
 /// Whether `text` is a domain name of two labels or more: letters, digits and inner hyphens, up
-/// to 63 to a label and 253 in all.
+/// to [`LABEL_BYTES`] to a label and [`DOMAIN_BYTES`] in all.
 pub(crate) fn is_domain(text: &[u8]) -> bool {
     let label = |l: &[u8]| {
-        (1..=63).contains(&l.len())
+        (1..=LABEL_BYTES).contains(&l.len())
             && l.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-')
             && l[0] != b'-'
             && l[l.len() - 1] != b'-'
     };
-    text.len() <= 253 && text.contains(&b'.') && text.split(|&c| c == b'.').all(label)
+    text.len() <= DOMAIN_BYTES && text.contains(&b'.') && text.split(|&c| c == b'.').all(label)
 }
 
 /// The address `text` encodes in base58, as Thruput's wallets and explorer show addresses: exactly
