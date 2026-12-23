@@ -191,7 +191,7 @@ fn a_letter_that_is_not_one_is_refused() {
             replace(&send, &format!("t={SIGNED_AT}"), &format!("t={SIGNED_AT}0")),
             LetterboxError::BadEncoding,
         ),
-        (replace(&send, "b=Y6", "b=Y!"), LetterboxError::BadEncoding),
+        (replace(&send, " b=", " b=!"), LetterboxError::BadEncoding),
     ];
     for (i, (block, fault)) in cases.iter().enumerate() {
         assert_eq!(dkim::read(block).unwrap_err(), *fault, "case {i}");
