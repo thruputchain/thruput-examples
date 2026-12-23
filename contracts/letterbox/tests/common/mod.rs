@@ -18,9 +18,6 @@ pub fn at(secs: u64) -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs)
 }
 
-/// The tags `Draft` writes: v, a, c, d, s, t, h, bh and b.
-pub const DRAFT_TAGS: usize = 9;
-
 /// A key from `fixtures/keys.txt`: the domain that publishes it, its selector, and its modulus
 /// and private exponent, big-endian.
 #[derive(Clone)]
@@ -125,6 +122,9 @@ pub struct Draft {
 }
 
 impl Draft {
+    /// The tags a draft's signature has: v, a, c, d, s, t, h, bh and b.
+    pub const TAGS: usize = 9;
+
     /// A letter from `from` to the inbox, saying `subject`, with the fields Gmail signs, and
     /// `Message-ID` `<id@mail>`.
     pub fn new(from: &str, subject: &str, id: &str) -> Self {

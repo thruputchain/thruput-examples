@@ -33,7 +33,9 @@ pub fn item_fee_needed(base: u64, per_byte: u32) -> i128 {
 const SEND_ITEMS: i128 = 2;
 
 pub type Letter = BytesM<MAX_LETTER_BYTES>;
+/// A DNS domain: at most 253 bytes.
 pub type Domain = heapless::String<253>;
+/// A DKIM selector: at most 63 bytes.
 pub type Selector = heapless::String<63>;
 pub type Modulus = BytesM<{ rsa::MAX_BYTES as u32 }>;
 
@@ -44,6 +46,7 @@ pub type KeyId = SHA256Hash;
 /// A letter's id: see [`letter_id`].
 pub type LetterId = SHA256Hash;
 
+/// Domain separators for the ids above: hash tags, not DNS names.
 pub const MAILBOX_DOMAIN: &[u8] = b"thruput-examples/letterbox/mailbox";
 pub const KEY_DOMAIN: &[u8] = b"thruput-examples/letterbox/key";
 pub const LETTER_DOMAIN: &[u8] = b"thruput-examples/letterbox/letter";

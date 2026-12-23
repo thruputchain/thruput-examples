@@ -22,6 +22,7 @@ pub enum Command {
     Withdraw(Withdraw) = 1,
 }
 
+/// Tokens to move from the sender's mailbox to the mailbox of `to`.
 #[contract_type]
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -30,6 +31,7 @@ pub struct Transfer {
     pub to: Email,
 }
 
+/// Tokens to pay from the sender's mailbox to the account `to` on the chain.
 #[contract_type]
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]

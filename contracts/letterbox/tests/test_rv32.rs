@@ -143,7 +143,7 @@ fn largest_letter() -> Vec<u8> {
     }
     signs.resize(MAX_SIGNED, "from".into());
     draft.signs = signs.join(":");
-    draft.extra = (0..MAX_TAGS - DRAFT_TAGS)
+    draft.extra = (0..MAX_TAGS - Draft::TAGS)
         .map(|i| format!(" z{i}=y;"))
         .collect();
     // Fill the pads, to the byte limit, with white space the signed form takes out.

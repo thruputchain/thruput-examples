@@ -60,12 +60,12 @@ struct Tag<'a> {
 /// line after them. The signature checked is the first `DKIM-Signature` field: the one added
 /// last.
 pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
-    let fields = fields(block)?;
+    let fields = parse_fields(block)?;
     let signature_at = fields
         .iter()
         .position(|f| f.name.eq_ignore_ascii_case(b"dkim-signature"))
         .ok_or(LetterboxError::NotSigned)?;
-    let tags = tags(fields[signature_at].value)?;
+    let tags = parse_tags(fields[signature_at].value)?;
     let tag = |name: &[u8]| tags.iter().find(|t| t.name == name).map(|t| t.value);
     let required = |name: &[u8]| tag(name).ok_or(LetterboxError::MissingTag);
 
@@ -147,7 +147,7 @@ pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
 
 // Split the header block into fields. A field runs to a CRLF that is not followed by a space or
 // a tab: those fold it onto the next line.
-fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, LetterboxError> {
+fn parse_fields(block: &[u8]) -> Result<Vec<Field<'_>>, LetterboxError> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < block.len() {
@@ -191,7 +191,7 @@ fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, LetterboxError> {
 
 // Parse a tag list: `name=value` pairs separated by semicolons, with folding white space
 // around each part, and perhaps a semicolon at the end (RFC 6376, section 3.2).
-fn tags(value: &[u8]) -> Result<Vec<Tag<'_>>, LetterboxError> {
+fn parse_tags(value: &[u8]) -> Result<Vec<Tag<'_>>, LetterboxError> {
     let mut out: Vec<Tag> = Vec::new();
     let parts: Vec<&[u8]> = value.split(|&c| c == b';').collect();
     for (i, part) in parts.iter().enumerate() {

@@ -153,7 +153,7 @@ fn each_field_a_letter_is_read_for_is_there_once_and_signed() {
 #[test]
 fn a_letter_that_is_not_one_is_refused() {
     let send = letter("send");
-    let cases: [(Vec<u8>, LetterboxError); 10] = [
+    let cases = [
         (
             replace(
                 &send,
@@ -435,7 +435,7 @@ fn a_letter_has_bounded_parts() {
         };
         d.unsigned(&key, "example.com")
     };
-    let room = dkim::MAX_TAGS - DRAFT_TAGS;
+    let room = dkim::MAX_TAGS - Draft::TAGS;
     assert!(dkim::read(with_tags(room).as_bytes()).is_ok());
     assert_eq!(
         dkim::read(with_tags(room + 1).as_bytes()).unwrap_err(),
