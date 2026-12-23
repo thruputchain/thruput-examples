@@ -1,0 +1,34 @@
+[package]
+name = "letterbox"
+version = "0.1.0"
+description = "Tokens sent to an email address, spent by email: the contract checks each letter's DKIM signature"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "letterbox"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+heapless.workspace = true
+
+[dev-dependencies]
+letterbox = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
+sha2.workspace = true
+hex.workspace = true

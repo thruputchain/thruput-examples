@@ -1,0 +1,17 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com;
+ i=@example.com; q=dns/txt; s=s2048; t=1800000000; h=from : to :
+ subject : message-id : from;
+ bh=yZQq1c8wjBl0fZ4Wc/oraMCAG1mZJv5v/hlvyFy+t6A=;
+ b=mdUeoMdmOcHPHIO0++3C4Og+uB9wNabz7QlWhEWHQzgotzNhmy6Ei1UFdck1Ugk5W0LW6
+ GacUguESV6tGbr6VExghZF49qUVeDmrSDCYoRnGJaOnTsiLjZK/TDNT3ewbaRCsNyoetaB+
+ A8RFCNDJncXiqvQyonEyw1HY7v5dy8vZjMATFcyFknCUBjiJw4E01X10Dvj2egZt47tLbcq
+ fke5HuB2g3phEKqhxhKwbNhfYL/0B3Gm7XJ6urgs4GEPHUqQ7ojHAdO0jhA7vpIrHC02hxV
+ /ZIve6hjAPBkjzPMMEKG1azf/WUnU/pSoBWWf1nKFHoIMIbDQsg8/A9XSP9w==
+FROM:   "Alice, of Example"
+	<alice@example.com>  
+to: letters@letterbox.example
+Subject:  Send	 3
+   TO   carol@example.net 
+Message-Id: <folded-1@mail.example.com>
+
+Hello.

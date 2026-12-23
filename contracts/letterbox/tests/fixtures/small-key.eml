@@ -1,0 +1,13 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.org;
+ i=@example.org; q=dns/txt; s=s1024; t=1800000000; h=from : to :
+ subject : message-id : from;
+ bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=;
+ b=UQQpfsTVbctPXDOQPdOT7G7w2WLPCX9YfSXD7rIlEP3yEYxvn/Y8OtRYxBilfMFZACdU+
+ dSrJTC9GCHPAnZykBSbTxhMSEWZs4CDWAYNsuzIMDSmeP73mY54pSJxwv+CB4sU9TJaVxoJ
+ e2jhm+R/6pNalQ09af3W/SLqG2Erk/8=
+From: Dave <dave@example.org>
+To: Letterbox <letters@letterbox.example>
+Subject: send 1 to alice@example.com
+Message-ID: <small-1@mail.example.org>
+
+
