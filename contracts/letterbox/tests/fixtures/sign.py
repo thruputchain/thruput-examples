@@ -4,7 +4,6 @@ Run from this folder, with dkimpy (`pip install dkimpy`) and OpenSSL."""
 import base64
 import re
 import subprocess
-import time
 
 import dkim
 
