@@ -38,7 +38,7 @@ impl PublicKey {
     /// The key with `modulus`, big-endian. `None` unless the modulus is odd, its top bit is set,
     /// and it has a whole number of 32-bit limbs, from 1024 to 2048 bits.
     pub fn new(modulus: &[u8]) -> Option<Self> {
-        let mut key = Self::shaped(modulus)?;
+        let mut key = Self::without_r2(modulus)?;
         // `R mod n` is `R - n`, since the top bit of `n` is set, and it is 1 in Montgomery's form.
         // Doubling it gives 2, and raising 2 to the power `32 len` gives `R`, whose form is `R²`.
         let two = key.double(&key.one());
@@ -49,7 +49,7 @@ impl PublicKey {
     /// The key with `modulus` and the `R² mod n` that [`write_r2`](Self::write_r2) wrote for it,
     /// without the eleven squares `new` takes to find it.
     pub fn with_r2(modulus: &[u8], r2: &[u8]) -> Option<Self> {
-        let mut key = Self::shaped(modulus)?;
+        let mut key = Self::without_r2(modulus)?;
         if r2.len() != modulus.len() {
             return None;
         }
@@ -63,7 +63,7 @@ impl PublicKey {
     }
 
     // The key with `modulus`, all but `R² mod n`.
-    fn shaped(modulus: &[u8]) -> Option<Self> {
+    fn without_r2(modulus: &[u8]) -> Option<Self> {
         let bytes = modulus.len();
         let fits = bytes.is_multiple_of(4) && (MIN_BITS / 8..=MAX_BYTES).contains(&bytes);
         if !fits || modulus[0] & 0x80 == 0 || modulus[bytes - 1] & 1 == 0 {

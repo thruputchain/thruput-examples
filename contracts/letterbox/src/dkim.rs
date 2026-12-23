@@ -35,9 +35,11 @@ pub struct SignedLetter {
 /// the fields the signature names, and the signature.
 pub const MAX_FIELDS: usize = 64;
 
-/// The most tags a signature may have, and the most names its `h=` may list. Finding each
-/// signed field takes a look at every field, so these bound the work a letter costs.
+/// The most tags a signature may have.
 pub const MAX_TAGS: usize = 32;
+
+/// The most names a signature's `h=` may list. Finding each signed field takes a look at every
+/// field, so this and [`MAX_FIELDS`] bound the work a letter costs.
 pub const MAX_SIGNED: usize = 64;
 
 // The most digits `t=` and `x=` may have: ten digits of seconds fit a `TimePoint`'s nanoseconds.
@@ -59,11 +61,11 @@ struct Tag<'a> {
 /// last.
 pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     let fields = fields(block)?;
-    let at = fields
+    let signature_at = fields
         .iter()
         .position(|f| f.name.eq_ignore_ascii_case(b"dkim-signature"))
         .ok_or(LetterboxError::NotSigned)?;
-    let tags = tags(fields[at].value)?;
+    let tags = tags(fields[signature_at].value)?;
     let tag = |name: &[u8]| tags.iter().find(|t| t.name == name).map(|t| t.value);
     let required = |name: &[u8]| tag(name).ok_or(LetterboxError::MissingTag);
 
@@ -87,7 +89,7 @@ pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     // The signed fields, in the order `h=` names them. Each name takes the last instance not yet
     // taken; a name with none left adds nothing (RFC 6376, section 5.4.2).
     let mut taken = alloc::vec![false; fields.len()];
-    taken[at] = true;
+    taken[signature_at] = true;
     let mut signed = Vec::with_capacity(block.len());
     for (n, name) in required(b"h")?
         .split(|&c| c == b':')
@@ -110,8 +112,8 @@ pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     // Each required field once, and signed. With one instance, the signed one is the one read.
     let mut values: [Vec<u8>; REQUIRED_FIELDS.len()] = Default::default();
     for (value, name) in values.iter_mut().zip(REQUIRED_FIELDS) {
-        let mut found =
-            (0..fields.len()).filter(|&i| i != at && fields[i].name.eq_ignore_ascii_case(name));
+        let mut found = (0..fields.len())
+            .filter(|&i| i != signature_at && fields[i].name.eq_ignore_ascii_case(name));
         match (found.next(), found.next()) {
             (Some(i), None) if taken[i] => relaxed_value(fields[i].value, value),
             _ => return Err(LetterboxError::Unsigned),
@@ -119,10 +121,10 @@ pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     }
 
     // Last, the signature's own field, with the value of `b=` taken out, and no CRLF.
-    let unsigned = without_b(fields[at].value);
+    let unsigned = without_b(fields[signature_at].value);
     relaxed(
         &Field {
-            name: fields[at].name,
+            name: fields[signature_at].name,
             value: &unsigned,
         },
         &mut signed,

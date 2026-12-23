@@ -2,8 +2,11 @@
 
 use thruput_sdk::*;
 
-/// An email address, lowercased: `local@domain`. 254 bytes is the most a path in SMTP holds.
-pub type Email = heapless::String<254>;
+/// The most bytes an email address has: the most a path in SMTP holds.
+pub const EMAIL_BYTES: usize = 254;
+
+/// An email address, lowercased: `local@domain`.
+pub type Email = heapless::String<EMAIL_BYTES>;
 
 /// What a letter's subject asks for. Words are separated by spaces; `send`, `withdraw` and `to`
 /// may be in any case.
@@ -92,7 +95,7 @@ pub fn header_address(value: &[u8]) -> Option<Email> {
 /// `text` as an [`Email`], lowercased, if it is one: a dot-atom local part, an `@`, and a domain
 /// of two labels or more.
 pub fn email(text: &[u8]) -> Option<Email> {
-    if text.len() > Email::new().capacity() {
+    if text.len() > EMAIL_BYTES {
         return None;
     }
     let at = text.iter().position(|&c| c == b'@')?;

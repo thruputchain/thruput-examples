@@ -240,7 +240,7 @@ impl Letterbox {
             .or_throw(LetterboxError::NotInitialized)
     }
 
-    fn valid(terms: &Terms) -> bool {
+    fn is_valid(terms: &Terms) -> bool {
         let currency = terms.currency;
         currency != ContractAddress::default()
             && currency != get_current_address()
@@ -327,14 +327,14 @@ impl Letterbox {
             LetterboxError::AlreadyDelivered,
         );
 
-        let key = self
+        let stored = self
             .keys
             .at(&key_id(&letter.domain, &letter.selector))
             .try_get()
             .none_if_missing()
             .or_throw(LetterboxError::UnknownKey);
-        ensure(now >= key.active_from, LetterboxError::KeyNotActive);
-        let key = PublicKey::with_r2(&key.modulus, &key.r2).expect("checked when proposed");
+        ensure(now >= stored.active_from, LetterboxError::KeyNotActive);
+        let key = PublicKey::with_r2(&stored.modulus, &stored.r2).expect("checked when proposed");
         CheckedLetter {
             from,
             mailbox,
@@ -357,7 +357,7 @@ impl Letterbox {
             self.terms.try_get().none_if_missing().is_none(),
             LetterboxError::AlreadyInitialized,
         );
-        ensure(Self::valid(&terms), LetterboxError::InvalidTerms);
+        ensure(Self::is_valid(&terms), LetterboxError::InvalidTerms);
         self.terms.set_exclusive(&terms);
     }
 
