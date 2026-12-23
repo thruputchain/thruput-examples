@@ -12,7 +12,7 @@ jobs:
   dependency-policy:
     permissions:
       contents: read
-    uses: thruputchain/actions/.github/workflows/rust-dependency-policy.yml@334358a82e2460e601b6e2734b7f42dc55dbe482
+    uses: thruputchain/actions/.github/workflows/rust-dependency-policy.yml@03853c0d1d77375688e5a243392545c8e3f2a6a4
     with:
       # The workspace manifest opts into the nightly-only `trim-paths` cargo
       # feature, so the stable cargo the reusable workflow defaults to cannot
@@ -22,7 +22,7 @@ jobs:
   workflow-lint:
     permissions:
       contents: read
-    uses: thruputchain/actions/.github/workflows/workflow-lint.yml@334358a82e2460e601b6e2734b7f42dc55dbe482
+    uses: thruputchain/actions/.github/workflows/workflow-lint.yml@03853c0d1d77375688e5a243392545c8e3f2a6a4
 
   # Not gated on dependency-policy: that job checks the cargo graph, and this
   # one builds only the npm workspace.
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
