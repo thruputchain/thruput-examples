@@ -153,11 +153,11 @@ fn parse_fields(block: &[u8]) -> Result<Vec<Field<'_>>, LetterboxError> {
             .iter()
             .position(|&c| c == b':')
             .ok_or(LetterboxError::Malformed)?;
+        if out.len() == MAX_FIELDS {
+            return Err(LetterboxError::Malformed);
+        }
         let name = trim_end_wsp(&line[..colon]);
-        if name.is_empty()
-            || !name.iter().all(|c| (33..=126).contains(c))
-            || out.len() == MAX_FIELDS
-        {
+        if name.is_empty() || !name.iter().all(u8::is_ascii_graphic) {
             return Err(LetterboxError::Malformed);
         }
         out.push(Field {

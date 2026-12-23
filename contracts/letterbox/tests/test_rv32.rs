@@ -90,7 +90,7 @@ impl Fixture {
         });
         let mut proposed = None;
         for domain in ["example.org", "example.com"] {
-            let key = key(domain);
+            let key = test_key(domain);
             let (_, cost) = run(&env, "registrar", move || {
                 LetterboxClient::new(&letterbox).propose_key(
                     domain.try_into().unwrap(),
@@ -129,7 +129,7 @@ impl Fixture {
 // The costliest letter the contract reads: a 2048-bit signature with as many tags as it takes,
 // naming as many fields as it takes, among as many fields as a letter may have, in as many bytes.
 fn largest_letter() -> Vec<u8> {
-    let key = key("example.com");
+    let key = test_key("example.com");
     let mut draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "largest");
     let own = draft.fields.len();
     let pads = MAX_FIELDS - 1 - own;

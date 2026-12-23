@@ -31,7 +31,7 @@ fn every_letter_dkimpy_signed_verifies() {
         ("folded", "example.com"),
         ("small-key", "example.org"),
     ] {
-        assert!(verifies(&key(domain), &letter(name)), "{name}");
+        assert!(verifies(&test_key(domain), &letter(name)), "{name}");
     }
 }
 
@@ -52,7 +52,7 @@ fn signing_here_gives_dkimpys_signatures() {
                 .or(block[start..].find("\r\nFROM:"))
                 .unwrap();
         let unsigned = format!("{}{}", &block[..start], &block[end..]);
-        let here = dkim::read(&sign_block(&key(domain), &unsigned)).unwrap();
+        let here = dkim::read(&sign_block(&test_key(domain), &unsigned)).unwrap();
         let there = dkim::read(block.as_bytes()).unwrap();
         assert_eq!(here.signature, there.signature, "{name}");
     }
@@ -96,7 +96,7 @@ fn relaxed_form_undoes_folds_and_spaces() {
 // Changing one byte of a signed field breaks the signature: the amount, the payee, the sender.
 #[test]
 fn a_changed_letter_does_not_verify() {
-    let key = key("example.com");
+    let key = test_key("example.com");
     let send = letter("send");
     for (from, to) in [
         ("send 25 to", "send 26 to"),
@@ -137,7 +137,7 @@ fn each_field_a_letter_is_read_for_is_there_once_and_signed() {
     let without = replace(&send, "Message-ID: <send-1@mail.example.com>\r\n", "");
     assert_eq!(dkim::read(&without).unwrap_err(), LetterboxError::Unsigned);
     // Signed by a signature that does not name it.
-    let key = key("example.com");
+    let key = test_key("example.com");
     let draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "x");
     let unsigned_subject = Draft {
         signs: "from:to:message-id".into(),
@@ -202,8 +202,8 @@ fn a_letter_that_is_not_one_is_refused() {
 // passed through a mailing list, say, carries the list's signature above the sender's.
 #[test]
 fn the_first_signature_is_the_one_checked() {
-    let example = key("example.com");
-    let other = key("example.org");
+    let example = test_key("example.com");
+    let other = test_key("example.org");
     let draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "twice");
     let inner = draft.sign(&example);
     let outer = sign_block(
@@ -223,7 +223,7 @@ fn the_first_signature_is_the_one_checked() {
 // `b=` need not be the last tag. Its value, and the white space around it, are what is left out.
 #[test]
 fn the_signature_tag_may_come_anywhere() {
-    let key = key("example.com");
+    let key = test_key("example.com");
     let tags = format!(
         "c=relaxed/relaxed; d=example.com; s={}; t={SIGNED_AT}; h=from:to:subject:message-id; bh=AAAA",
         key.selector
@@ -240,9 +240,9 @@ fn the_signature_tag_may_come_anywhere() {
 
 #[test]
 fn a_key_is_an_odd_modulus_of_1024_to_2048_bits() {
-    let n = key("example.com").n;
+    let n = test_key("example.com").n;
     assert!(PublicKey::new(&n).is_some());
-    assert!(PublicKey::new(&key("example.org").n).is_some());
+    assert!(PublicKey::new(&test_key("example.org").n).is_some());
     let mut even = n.clone();
     *even.last_mut().unwrap() &= 0xfe;
     assert!(PublicKey::new(&even).is_none());
@@ -271,7 +271,7 @@ fn a_key_is_an_odd_modulus_of_1024_to_2048_bits() {
 // plus the modulus, or with a zero byte in front, is not a second signature.
 #[test]
 fn a_signature_has_one_encoding() {
-    let key = key("example.com");
+    let key = test_key("example.com");
     let public = PublicKey::new(&key.n).unwrap();
     // A message whose signature plus the modulus still fits the modulus's bytes.
     let (digest, signature, sum) = (0u32..)
@@ -413,7 +413,7 @@ fn a_from_field_names_one_address() {
 // A letter's work is bounded: so many fields, so many tags, so many names signed, and no more.
 #[test]
 fn a_letter_has_bounded_parts() {
-    let key = key("example.com");
+    let key = test_key("example.com");
     let draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "bounded");
     let room = dkim::MAX_FIELDS - 1 - draft.fields.len();
     let with_fields = |n: usize| {

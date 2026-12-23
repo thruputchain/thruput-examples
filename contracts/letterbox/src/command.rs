@@ -6,8 +6,9 @@ use thruput_sdk::*;
 pub const EMAIL_BYTES: usize = 254;
 /// The most bytes an address's local part has, before the `@`.
 pub const LOCAL_BYTES: usize = 64;
-/// The most bytes a domain name has, and one of its labels.
+/// The most bytes a domain name has.
 pub const DOMAIN_BYTES: usize = 253;
+/// The most bytes one of its labels has.
 pub const LABEL_BYTES: usize = 63;
 
 /// An email address, lowercased: `local@domain`.

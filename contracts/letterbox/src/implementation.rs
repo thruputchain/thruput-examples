@@ -55,24 +55,24 @@ pub const LETTER_DOMAIN: &[u8] = b"thruput-examples/letterbox/letter";
 
 /// The mailbox of `email`, which must be lowercase, as [`Email`] values are.
 pub fn mailbox_id(email: &str) -> MailboxId {
-    hash(&[MAILBOX_DOMAIN, email.as_bytes()])
+    tagged_hash(&[MAILBOX_DOMAIN, email.as_bytes()])
 }
 
 /// The id of a domain's DKIM key: the SHA-256 of [`KEY_DOMAIN`], the domain's length as a byte,
 /// the domain and the selector, both lowercase.
 pub fn key_id(domain: &[u8], selector: &[u8]) -> KeyId {
     let len = u8::try_from(domain.len()).expect("a domain is at most 253 bytes");
-    hash(&[KEY_DOMAIN, &[len], domain, selector])
+    tagged_hash(&[KEY_DOMAIN, &[len], domain, selector])
 }
 
 /// A letter's id: the SHA-256 of [`LETTER_DOMAIN`], its sender's mailbox and its `Message-ID`.
 /// A provider names each message it sends once, so a second signature on one message, with
 /// another key, makes the same id, and delivers nothing.
 pub fn letter_id(mailbox: &MailboxId, message_id: &[u8]) -> LetterId {
-    hash(&[LETTER_DOMAIN, &**mailbox, message_id])
+    tagged_hash(&[LETTER_DOMAIN, &**mailbox, message_id])
 }
 
-fn hash(parts: &[&[u8]]) -> SHA256Hash {
+fn tagged_hash(parts: &[&[u8]]) -> SHA256Hash {
     sha256(&parts.concat())
 }
 

@@ -123,7 +123,7 @@ impl Fixture {
         env.transact(|tx| {
             tx.call(&registrar).run(move || {
                 for domain in ["example.com", "example.org"] {
-                    let key = key(domain);
+                    let key = test_key(domain);
                     LetterboxClient::new(&letterbox).propose_key(
                         domain.try_into().unwrap(),
                         key.selector.as_str().try_into().unwrap(),
@@ -413,13 +413,13 @@ fn a_letter_delivers_once() {
 fn a_second_signature_on_one_message_delivers_nothing() {
     let f = Fixture::new(&["sender", "relayer"]);
     f.deposit("sender", "alice@example.com", 100);
-    let mut next = key("example.org");
+    let mut next = test_key("example.org");
     next.selector = "next".into();
     f.propose("registrar", "example.com", "next", next.n.clone());
     f.time(SIGNED_AT + 3 * DAY);
     let draft = Draft::new("alice@example.com", "send 5 to bob@example.org", "rotating")
         .at(SIGNED_AT + 3 * DAY);
-    f.deliver("relayer", draft.sign(&key("example.com")));
+    f.deliver("relayer", draft.sign(&test_key("example.com")));
     f.deliver_refused(
         draft.sign_as(&next, "example.com"),
         LetterboxError::AlreadyDelivered,
@@ -438,11 +438,17 @@ fn only_an_addresss_own_domain_signs_for_it() {
         "send 50 to mallory@example.org",
         "m1",
     );
-    f.deliver_refused(draft.sign(&key("example.org")), LetterboxError::Misaligned);
-    let sub = draft.clone().set("From", "alice@mail.example.com");
-    f.deliver_refused(sub.sign(&key("example.com")), LetterboxError::Misaligned);
     f.deliver_refused(
-        draft.sign_as(&key("example.org"), "example.com"),
+        draft.sign(&test_key("example.org")),
+        LetterboxError::Misaligned,
+    );
+    let sub = draft.clone().set("From", "alice@mail.example.com");
+    f.deliver_refused(
+        sub.sign(&test_key("example.com")),
+        LetterboxError::Misaligned,
+    );
+    f.deliver_refused(
+        draft.sign_as(&test_key("example.org"), "example.com"),
         LetterboxError::UnknownKey,
     );
     // A mailbox list, which a provider that checks only its first address might sign for Mallory.
@@ -450,7 +456,7 @@ fn only_an_addresss_own_domain_signs_for_it() {
         .clone()
         .set("From", "Mallory <mallory@example.com>, <alice@example.com>");
     f.deliver_refused(
-        list.sign(&key("example.com")),
+        list.sign(&test_key("example.com")),
         LetterboxError::InvalidAddress,
     );
     assert_eq!(f.balance("alice@example.com"), 100);
@@ -462,7 +468,7 @@ fn only_an_addresss_own_domain_signs_for_it() {
 fn only_a_command_to_the_inbox_is_carried_out() {
     let f = Fixture::new(&["sender"]);
     f.deposit("sender", "alice@example.com", 100);
-    let key = key("example.com");
+    let key = test_key("example.com");
     let draft = Draft::new("alice@example.com", "send 50 to mallory@example.org", "r1");
     let reply = draft
         .clone()
@@ -483,7 +489,7 @@ fn only_a_command_to_the_inbox_is_carried_out() {
 fn a_letter_keeps_for_a_day() {
     let f = Fixture::new(&["sender", "relayer"]);
     f.deposit("sender", "alice@example.com", 100);
-    let key = key("example.com");
+    let key = test_key("example.com");
     let now = SIGNED_AT + 2 * 60 * 60;
     f.time(now);
     let draft = |id: &str| Draft::new("alice@example.com", "send 1 to bob@example.org", id);
@@ -515,7 +521,7 @@ fn a_letter_keeps_for_a_day() {
 fn letters_from_one_mailbox_share_a_block_while_it_holds_enough() {
     let f = Fixture::new(&["sender", "relayer"]);
     f.deposit("sender", "alice@example.com", 100);
-    let key = key("example.com");
+    let key = test_key("example.com");
     let letters: Vec<Vec<u8>> = (0..4)
         .map(|i| {
             Draft::new(
@@ -552,7 +558,7 @@ fn letters_from_one_mailbox_share_a_block_while_it_holds_enough() {
 #[test]
 fn letters_from_many_senders_share_a_block() {
     let f = Fixture::new(&["sender", "relayer", "friend"]);
-    let key = key("example.com");
+    let key = test_key("example.com");
     let senders: Vec<String> = (0..10).map(|i| format!("user{i}@example.com")).collect();
     for sender in &senders {
         f.deposit("sender", sender, 10);
@@ -596,7 +602,7 @@ fn a_letter_that_would_overdraw_is_refused() {
 fn a_false_key_gives_mailboxes_time_to_leave() {
     let f = Fixture::new(&["sender", "relayer"]);
     f.deposit("sender", "alice@example.com", 100);
-    let mut mallory = key("example.org");
+    let mut mallory = test_key("example.org");
     mallory.selector = "mallory".into();
     let proposed = f.propose("registrar", "example.com", "mallory", mallory.n.clone());
     proposed.assert_event::<KeyProposed>(0, |_| {});
@@ -617,7 +623,7 @@ fn a_false_key_gives_mailboxes_time_to_leave() {
         &format!("withdraw 99 to {}", base58(&[0x22; 32])),
         "escape",
     );
-    f.deliver("relayer", escape.sign(&key("example.com")));
+    f.deliver("relayer", escape.sign(&test_key("example.com")));
 
     f.time(SIGNED_AT + 2 * DAY + 600);
     f.deliver_refused(forged(SIGNED_AT + 2 * DAY + 600), LetterboxError::Overdrawn);
@@ -630,7 +636,11 @@ fn a_false_key_gives_mailboxes_time_to_leave() {
 fn a_revoked_key_signs_nothing() {
     let f = Fixture::new(&["sender"]);
     f.deposit("sender", "alice@example.com", 100);
-    let selector: Selector = key("example.com").selector.as_str().try_into().unwrap();
+    let selector: Selector = test_key("example.com")
+        .selector
+        .as_str()
+        .try_into()
+        .unwrap();
     let revoked = selector.clone();
     f.call("registrar", move |c| {
         c.revoke_key("example.com".try_into().unwrap(), revoked)
@@ -648,7 +658,7 @@ fn a_revoked_key_signs_nothing() {
 #[test]
 fn only_the_registrar_proposes_sound_keys() {
     let f = Fixture::new(&[]);
-    let n = key("example.com").n;
+    let n = test_key("example.com").n;
     let propose = |domain: &'static str, selector: &'static str, modulus: Vec<u8>| {
         move |c: LetterboxClient| {
             c.try_propose_key(
@@ -664,7 +674,11 @@ fn only_the_registrar_proposes_sound_keys() {
         LetterboxError::NotRegistrar,
         propose("example.com", "x", n.clone()),
     );
-    let selector: Selector = key("example.com").selector.as_str().try_into().unwrap();
+    let selector: Selector = test_key("example.com")
+        .selector
+        .as_str()
+        .try_into()
+        .unwrap();
     f.refused("mallory", LetterboxError::NotRegistrar, move |c| {
         c.try_revoke_key("example.com".try_into().unwrap(), selector)
             .unwrap_err()

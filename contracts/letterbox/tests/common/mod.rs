@@ -33,7 +33,7 @@ fn fixtures() -> PathBuf {
 }
 
 /// The key `domain` signs with.
-pub fn key(domain: &str) -> TestKey {
+pub fn test_key(domain: &str) -> TestKey {
     let text = std::fs::read_to_string(fixtures().join("keys.txt")).unwrap();
     let mut key = TestKey {
         domain: domain.into(),
