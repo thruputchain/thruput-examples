@@ -1,21 +1,15 @@
-//! RSA signatures with PKCS #1 v1.5 padding and SHA-256: how DKIM's `rsa-sha256` signs.
-//!
-//! A number is an array of 32-bit limbs, least significant first. Products are Montgomery
-//! products, so reducing modulo the key never takes a division. Nothing here is secret, so
-//! nothing needs to run in constant time.
+//! RSA PKCS #1 v1.5 with SHA-256, DKIM's `rsa-sha256`, in Montgomery arithmetic on 32-bit limbs,
+//! least significant first. Not constant time: nothing checked on chain is secret.
 
-/// The fewest bits a key may have. DKIM's RFC 8301 sets this floor; 2048 is what large mail
-/// providers use.
-pub const MIN_BITS: usize = 1024;
-
-/// The most bits a key may have, which bounds the gas a check takes.
-pub const MAX_BITS: usize = 2048;
+// The fewest bits a key may have, RFC 8301's floor, and the most, which bounds a check's gas.
+const MIN_BITS: usize = 1024;
+const MAX_BITS: usize = 2048;
 
 /// The most bytes a modulus or a signature has.
 pub const MAX_BYTES: usize = MAX_BITS / 8;
 
-/// The public exponent every key here has. DKIM keys all use it.
-pub const EXPONENT: [u8; 3] = [0x01, 0x00, 0x01];
+// The public exponent of every DKIM key.
+const EXPONENT: [u8; 3] = [0x01, 0x00, 0x01];
 
 const MAX_LIMBS: usize = MAX_BITS / 32;
 
@@ -42,8 +36,34 @@ pub struct PublicKey {
 
 impl PublicKey {
     /// The key with `modulus`, big-endian. `None` unless the modulus is odd, its top bit is set,
-    /// and it has a whole number of 32-bit limbs, from [`MIN_BITS`] to [`MAX_BITS`].
+    /// and it has a whole number of 32-bit limbs, from 1024 to 2048 bits.
     pub fn new(modulus: &[u8]) -> Option<Self> {
+        let mut key = Self::shaped(modulus)?;
+        // `R mod n` is `R - n`, since the top bit of `n` is set, and it is 1 in Montgomery's form.
+        // Doubling it gives 2, and raising 2 to the power `32 len` gives `R`, whose form is `R²`.
+        let two = key.double(&key.one());
+        key.r2 = key.pow_mont(&two, &((32 * key.len) as u32).to_be_bytes());
+        Some(key)
+    }
+
+    /// The key with `modulus` and the `R² mod n` that [`r2`](Self::r2) wrote for it, without the
+    /// eleven squares `new` takes to find it.
+    pub fn with_r2(modulus: &[u8], r2: &[u8]) -> Option<Self> {
+        let mut key = Self::shaped(modulus)?;
+        if r2.len() != modulus.len() {
+            return None;
+        }
+        key.r2 = from_be(r2, key.len);
+        Some(key)
+    }
+
+    /// Write `R² mod n`, big-endian, into `out`, which is [`byte_len`](Self::byte_len) long.
+    pub fn r2(&self, out: &mut [u8]) {
+        to_be(&self.r2, self.len, out);
+    }
+
+    // The key with `modulus`, all but `R² mod n`.
+    fn shaped(modulus: &[u8]) -> Option<Self> {
         let bytes = modulus.len();
         let fits = bytes.is_multiple_of(4) && (MIN_BITS / 8..=MAX_BYTES).contains(&bytes);
         if !fits || modulus[0] & 0x80 == 0 || modulus[bytes - 1] & 1 == 0 {
@@ -58,33 +78,25 @@ impl PublicKey {
         for _ in 0..4 {
             inv = inv.wrapping_mul(2u32.wrapping_sub(n[0].wrapping_mul(inv)));
         }
-
-        let mut key = Self {
+        Some(Self {
             n,
             len,
             n_inv: inv.wrapping_neg(),
             r2: [0; MAX_LIMBS],
-        };
-        // `R mod n` is `R - n`, since the top bit of `n` is set, and it is 1 in Montgomery's form.
-        // Doubling it gives 2 in that form, and raising 2 to the power `32 len` gives `R`, whose
-        // form is `R² mod n`: for 2048 bits, eleven squares.
-        let one = key.one();
-        let two = key.double(&one);
-        key.r2 = key.pow_mont(&two, &((32 * len) as u32).to_be_bytes());
-        Some(key)
+        })
     }
 
     /// The bytes the modulus has, and every signature with this key.
-    pub fn bytes(&self) -> usize {
+    pub fn byte_len(&self) -> usize {
         4 * self.len
     }
 
     /// Whether `signature` is this key's PKCS #1 v1.5 signature on the SHA-256 digest `digest`.
     pub fn verify(&self, digest: &[u8; 32], signature: &[u8]) -> bool {
         let mut opened = [0u8; MAX_BYTES];
-        let opened = &mut opened[..self.bytes()];
+        let opened = &mut opened[..self.byte_len()];
         let mut padded = [0u8; MAX_BYTES];
-        let padded = &mut padded[..self.bytes()];
+        let padded = &mut padded[..self.byte_len()];
         self.pad(digest, padded);
         // A signature as long as the key and below its modulus: one number has one encoding, so
         // nobody makes a second signature from a first by adding the modulus.
@@ -92,7 +104,7 @@ impl PublicKey {
     }
 
     /// The block a signature on `digest` opens to: `00 01 FF … FF 00`, the `DigestInfo` and the
-    /// digest, as long as the key. `out` must be [`bytes`](Self::bytes) long.
+    /// digest, as long as the key. `out` must be [`byte_len`](Self::byte_len) long.
     pub fn pad(&self, digest: &[u8; 32], out: &mut [u8]) {
         let k = out.len();
         let info = k - 32 - SHA256_INFO.len();
@@ -104,14 +116,10 @@ impl PublicKey {
         out[k - 32..].copy_from_slice(digest);
     }
 
-    /// Write `base^exponent mod n` into `out`, big-endian, and return true; or return false if
-    /// `base` is not exactly [`bytes`](Self::bytes) long, or not below the modulus. `exponent` is
-    /// big-endian, and `out` must be [`bytes`](Self::bytes) long.
-    ///
-    /// A check raises a signature to [`EXPONENT`]. Off the chain, the same call with the private
-    /// exponent signs.
+    /// Write `base^exponent mod n` into `out`, all big-endian, `base` and `out`
+    /// [`byte_len`](Self::byte_len) long, or return false if `base` is not, or not below `n`.
     pub fn pow(&self, base: &[u8], exponent: &[u8], out: &mut [u8]) -> bool {
-        if base.len() != self.bytes() {
+        if base.len() != self.byte_len() {
             return false;
         }
         let base = from_be(base, self.len);

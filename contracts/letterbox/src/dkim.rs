@@ -1,31 +1,9 @@
-//! Reading a letter: the header fields of an email, and the DKIM signature on them (RFC 6376).
-//!
-//! [`read`] finds the signature, puts the fields it signs into their signed form, and returns
-//! that form with the signature, for a key to check. It needs no host call, so it runs the same
-//! on and off the chain. The body is never read: a letter is its header fields.
+//! Reads an email's header fields and the DKIM signature on them (RFC 6376). The body is never
+//! read, and no host call is made, so it runs the same off the chain.
 
+use crate::LetterboxError;
 use alloc::vec::Vec;
-
-/// Why a letter could not be read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
-    /// The header fields are not `Name: value` lines that end in CRLF, or there are more than
-    /// [`MAX_FIELDS`].
-    Malformed,
-    /// No field is a `DKIM-Signature`.
-    NotSigned,
-    /// The signature's tags do not parse, one appears twice, or there are more than [`MAX_TAGS`]
-    /// tags or [`MAX_SIGNED`] names in `h=`.
-    BadTags,
-    /// The signature lacks one of the tags `v`, `a`, `b`, `bh`, `c`, `d`, `h`, `s` and `t`.
-    MissingTag,
-    /// The signature is not version 1 and `rsa-sha256`, with relaxed header canonicalization.
-    Unsupported,
-    /// `b=` is not base64, or `t=` or `x=` is not a number of seconds.
-    BadEncoding,
-    /// `From`, `To`, `Subject` or `Message-ID` is missing, appears twice, or is not signed.
-    Unsigned,
-}
+use thruput_sdk::{TimePoint, TimeSpan};
 
 /// The fields a letter must have once each, and sign: who sent it, to whom, what it says, and
 /// which message it is.
@@ -33,15 +11,15 @@ pub const REQUIRED: [&[u8]; 4] = [b"from", b"to", b"subject", b"message-id"];
 
 /// A letter's signature, and what it signs.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Letter {
+pub struct SignedLetter {
     /// `d=`, the domain that signed, lowercased.
     pub domain: Vec<u8>,
     /// `s=`, which of the domain's keys signed, lowercased.
     pub selector: Vec<u8>,
-    /// `t=`: when it was signed, in seconds since 1970.
-    pub signed_at: u64,
+    /// `t=`: when it was signed.
+    pub signed_at: TimePoint,
     /// `x=`: when the signature expires, if it does.
-    pub expires_at: Option<u64>,
+    pub expires_at: Option<TimePoint>,
     /// The signed values of `From`, `To`, `Subject` and `Message-ID`, in relaxed form.
     pub from: Vec<u8>,
     pub to: Vec<u8>,
@@ -62,9 +40,8 @@ pub const MAX_FIELDS: usize = 64;
 pub const MAX_TAGS: usize = 32;
 pub const MAX_SIGNED: usize = 64;
 
-/// The most digits `t=` and `x=` may have. Ten digits of seconds reach the year 2286, and fit a
-/// `TimePoint`'s nanoseconds.
-pub const MAX_TIME_DIGITS: usize = 10;
+// The most digits `t=` and `x=` may have: ten digits of seconds fit a `TimePoint`'s nanoseconds.
+const MAX_TIME_DIGITS: usize = 10;
 
 struct Field<'a> {
     name: &'a [u8],
@@ -80,22 +57,22 @@ struct Tag<'a> {
 /// Read `block`, the header fields of an email, each ending in CRLF, and optionally the blank
 /// line after them. The signature checked is the first `DKIM-Signature` field: the one added
 /// last.
-pub fn read(block: &[u8]) -> Result<Letter, Fault> {
+pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     let fields = fields(block)?;
     let at = fields
         .iter()
         .position(|f| f.name.eq_ignore_ascii_case(b"dkim-signature"))
-        .ok_or(Fault::NotSigned)?;
+        .ok_or(LetterboxError::NotSigned)?;
     let tags = tags(fields[at].value)?;
     let tag = |name: &[u8]| tags.iter().find(|t| t.name == name).map(|t| t.value);
-    let required = |name: &[u8]| tag(name).ok_or(Fault::MissingTag);
+    let required = |name: &[u8]| tag(name).ok_or(LetterboxError::MissingTag);
 
     let header_canon = required(b"c")?.split(|&c| c == b'/').next();
     if required(b"v")? != b"1"
         || required(b"a")? != b"rsa-sha256"
         || header_canon != Some(&b"relaxed"[..])
     {
-        return Err(Fault::Unsupported);
+        return Err(LetterboxError::Unsupported);
     }
     required(b"bh")?;
     let domain = required(b"d")?.to_ascii_lowercase();
@@ -104,7 +81,7 @@ pub fn read(block: &[u8]) -> Result<Letter, Fault> {
     let expires_at = tag(b"x").map(seconds).transpose()?;
     let signature = base64(required(b"b")?)?;
     if domain.is_empty() || selector.is_empty() {
-        return Err(Fault::BadTags);
+        return Err(LetterboxError::BadTags);
     }
 
     // The signed fields, in the order `h=` names them. Each name takes the last instance not yet
@@ -118,7 +95,7 @@ pub fn read(block: &[u8]) -> Result<Letter, Fault> {
         .enumerate()
     {
         if name.is_empty() || n == MAX_SIGNED {
-            return Err(Fault::BadTags);
+            return Err(LetterboxError::BadTags);
         }
         if let Some(i) = (0..fields.len())
             .rev()
@@ -131,13 +108,13 @@ pub fn read(block: &[u8]) -> Result<Letter, Fault> {
     }
 
     // Each required field once, and signed. With one instance, the signed one is the one read.
-    let mut values: [Vec<u8>; 4] = Default::default();
+    let mut values: [Vec<u8>; REQUIRED.len()] = Default::default();
     for (value, name) in values.iter_mut().zip(REQUIRED) {
         let mut found =
             (0..fields.len()).filter(|&i| i != at && fields[i].name.eq_ignore_ascii_case(name));
         match (found.next(), found.next()) {
             (Some(i), None) if taken[i] => relaxed_value(fields[i].value, value),
-            _ => return Err(Fault::Unsigned),
+            _ => return Err(LetterboxError::Unsigned),
         }
     }
 
@@ -152,7 +129,7 @@ pub fn read(block: &[u8]) -> Result<Letter, Fault> {
     );
 
     let [from, to, subject, message_id] = values;
-    Ok(Letter {
+    Ok(SignedLetter {
         domain,
         selector,
         signed_at,
@@ -168,7 +145,7 @@ pub fn read(block: &[u8]) -> Result<Letter, Fault> {
 
 // Split the header block into fields. A field runs to a CRLF that is not followed by a space or
 // a tab: those fold it onto the next line.
-fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, Fault> {
+fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, LetterboxError> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < block.len() {
@@ -181,9 +158,9 @@ fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, Fault> {
                 + block[at..]
                     .iter()
                     .position(|&c| c == b'\r' || c == b'\n')
-                    .ok_or(Fault::Malformed)?;
+                    .ok_or(LetterboxError::Malformed)?;
             if block[cr] != b'\r' || block.get(cr + 1) != Some(&b'\n') {
-                return Err(Fault::Malformed);
+                return Err(LetterboxError::Malformed);
             }
             at = cr + 2;
             if !matches!(block.get(at), Some(b' ' | b'\t')) {
@@ -194,13 +171,13 @@ fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, Fault> {
         let colon = line
             .iter()
             .position(|&c| c == b':')
-            .ok_or(Fault::Malformed)?;
+            .ok_or(LetterboxError::Malformed)?;
         let name = trim_end_wsp(&line[..colon]);
         if name.is_empty()
             || !name.iter().all(|c| (33..=126).contains(c))
             || out.len() == MAX_FIELDS
         {
-            return Err(Fault::Malformed);
+            return Err(LetterboxError::Malformed);
         }
         out.push(Field {
             name,
@@ -212,19 +189,22 @@ fn fields(block: &[u8]) -> Result<Vec<Field<'_>>, Fault> {
 
 // Parse a tag list: `name=value` pairs separated by semicolons, with folding white space
 // around each part, and perhaps a semicolon at the end (RFC 6376, section 3.2).
-fn tags(value: &[u8]) -> Result<Vec<Tag<'_>>, Fault> {
+fn tags(value: &[u8]) -> Result<Vec<Tag<'_>>, LetterboxError> {
     let mut out: Vec<Tag> = Vec::new();
     let parts: Vec<&[u8]> = value.split(|&c| c == b';').collect();
     for (i, part) in parts.iter().enumerate() {
         if i == parts.len() - 1 && trim_fws(part).is_empty() {
             break;
         }
-        let eq = part.iter().position(|&c| c == b'=').ok_or(Fault::BadTags)?;
+        let eq = part
+            .iter()
+            .position(|&c| c == b'=')
+            .ok_or(LetterboxError::BadTags)?;
         let name = trim_fws(&part[..eq]);
         let good_name = name.first().is_some_and(u8::is_ascii_alphabetic)
             && name.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_');
         if !good_name || out.len() == MAX_TAGS || out.iter().any(|t| t.name == name) {
-            return Err(Fault::BadTags);
+            return Err(LetterboxError::BadTags);
         }
         out.push(Tag {
             name,
@@ -296,23 +276,25 @@ fn trim_end_wsp(s: &[u8]) -> &[u8] {
     &s[..end]
 }
 
-fn seconds(digits: &[u8]) -> Result<u64, Fault> {
+// A time written as seconds since 1970.
+fn seconds(digits: &[u8]) -> Result<TimePoint, LetterboxError> {
     if digits.is_empty() || digits.len() > MAX_TIME_DIGITS || !digits.iter().all(u8::is_ascii_digit)
     {
-        return Err(Fault::BadEncoding);
+        return Err(LetterboxError::BadEncoding);
     }
-    Ok(digits.iter().fold(0, |n, d| n * 10 + u64::from(d - b'0')))
+    let secs = digits.iter().fold(0, |n, d| n * 10 + u64::from(d - b'0'));
+    Ok(TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs))
 }
 
 // Decode base64 with padding, skipping folding white space, as `b=` is written.
-fn base64(text: &[u8]) -> Result<Vec<u8>, Fault> {
+fn base64(text: &[u8]) -> Result<Vec<u8>, LetterboxError> {
     let chars: Vec<u8> = text.iter().copied().filter(|c| !is_fws(c)).collect();
     if !chars.len().is_multiple_of(4) {
-        return Err(Fault::BadEncoding);
+        return Err(LetterboxError::BadEncoding);
     }
     let pad = chars.iter().rev().take_while(|&&c| c == b'=').count();
     if pad > 2 {
-        return Err(Fault::BadEncoding);
+        return Err(LetterboxError::BadEncoding);
     }
     let mut out = Vec::with_capacity(chars.len() / 4 * 3);
     let mut acc = 0u32;
@@ -323,7 +305,7 @@ fn base64(text: &[u8]) -> Result<Vec<u8>, Fault> {
             b'0'..=b'9' => c - b'0' + 52,
             b'+' => 62,
             b'/' => 63,
-            _ => return Err(Fault::BadEncoding),
+            _ => return Err(LetterboxError::BadEncoding),
         };
         acc = (acc << 6) | u32::from(v);
         if i % 4 == 3 {
@@ -336,7 +318,7 @@ fn base64(text: &[u8]) -> Result<Vec<u8>, Fault> {
         1 if acc & 0b11 == 0 => out.extend_from_slice(&(acc >> 2).to_be_bytes()[2..]),
         2 if acc & 0b1111 == 0 => out.push((acc >> 4) as u8),
         0 => {}
-        _ => return Err(Fault::BadEncoding),
+        _ => return Err(LetterboxError::BadEncoding),
     }
     Ok(out)
 }

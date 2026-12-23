@@ -1,5 +1,5 @@
 use crate::command::{self, Command, Email};
-use crate::dkim::{self, Fault};
+use crate::dkim::{self, SignedLetter};
 use crate::rsa::{self, PublicKey};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::crypto::sha256;
@@ -15,25 +15,22 @@ pub const MAX_LETTER_BYTES: u32 = 4096;
 /// chain's do not agree to the second.
 pub const CLOCK_SKEW: TimeSpan = TimeSpan::from_mins(15);
 
-/// Gas to give `deliver`: about twice the costliest delivery measured in the RV32 guest, 5.1
-/// million for the largest letter the contract reads, with a 2048-bit key. A typical letter with
-/// such a key takes 4.7 million, and with a 1024-bit key 1.4 million. Nearly all of it is the 30
-/// Montgomery products of the RSA check. See `tests/test_rv32.rs`.
-pub const DELIVER_GAS: u64 = 10_500_000;
+/// Gas to give `deliver`: about twice the 3.5 million the largest letter, with a 2048-bit key,
+/// takes in the RV32 guest. See `tests/test_rv32.rs`.
+pub const DELIVER_GAS: u64 = 7_000_000;
 
-/// The most bytes an item a caller pays for can hold: a delivered letter's mark, the time it was
-/// delivered, which takes up to 9 bytes, since an integer is stored in as few bytes as it needs.
-/// A mailbox is a balance, which costs one item and no bytes.
+/// The most bytes an item a caller pays for holds: a letter's mark, a time, up to 9 bytes. A
+/// mailbox is a balance: one item, and no bytes.
 pub const MAX_ITEM_BYTES: u32 = 9;
 
-/// The item fee that pays for the largest item a caller makes the letterbox store, at the
-/// network's prices: one data item holding [`MAX_ITEM_BYTES`].
-///
-/// `base` is `baseDataItemCost`, and `per_byte` is `bytestringCostPerByte`, in the RPC's storage
-/// costs.
+/// The item fee for one item of [`MAX_ITEM_BYTES`], from the RPC's `baseDataItemCost` (`base`)
+/// and `bytestringCostPerByte` (`per_byte`).
 pub fn item_fee_needed(base: u64, per_byte: u32) -> i128 {
     i128::from(base) + i128::from(per_byte) * i128::from(MAX_ITEM_BYTES)
 }
+
+// The most items one call stores: a `send`'s mark and the mailbox it pays into.
+const MOST_ITEMS: i128 = 2;
 
 pub type Letter = BytesM<MAX_LETTER_BYTES>;
 pub type Domain = heapless::String<253>;
@@ -59,7 +56,8 @@ pub fn mailbox_id(email: &str) -> MailboxId {
 /// The id of a domain's DKIM key: the SHA-256 of [`KEY_DOMAIN`], the domain's length as a byte,
 /// the domain and the selector, both lowercase.
 pub fn key_id(domain: &[u8], selector: &[u8]) -> KeyId {
-    hash(&[KEY_DOMAIN, &[domain.len() as u8], domain, selector])
+    let len = u8::try_from(domain.len()).expect("a domain is at most 253 bytes");
+    hash(&[KEY_DOMAIN, &[len], domain, selector])
 }
 
 /// A letter's id: the SHA-256 of [`LETTER_DOMAIN`], its sender's mailbox and its `Message-ID`.
@@ -83,9 +81,8 @@ pub struct Terms {
     /// Who proposes and revokes domains' keys. The chain cannot read DNS, so somebody must say
     /// what each domain publishes there.
     pub registrar: ContractAddress,
-    /// The address letters are sent to, lowercase. A letter to any other address delivers
-    /// nothing, so a reply that quotes a command, or one meant for another letterbox, does not
-    /// carry it out.
+    /// The address letters are sent to, lowercase, and no other letterbox's: a letter to another
+    /// address, such as a reply that quotes a command, delivers nothing.
     pub inbox: Email,
     /// How long a proposed key waits before it signs for anything. A registrar who proposes a
     /// false key for a domain gives its mailboxes this long to move their money out.
@@ -107,6 +104,8 @@ pub struct Key {
     /// The RSA modulus, big-endian, from the key the domain publishes in DNS. The exponent is
     /// 65537.
     pub modulus: Modulus,
+    /// `R² mod n`, which every check needs, found once when the key is proposed.
+    pub r2: Modulus,
     /// The first time a letter signed with it delivers.
     pub active_from: TimePoint,
 }
@@ -125,7 +124,7 @@ pub struct Delivery {
 pub enum LetterboxError {
     NotInitialized = 1,
     AlreadyInitialized = 2,
-    /// The terms are not ones a letterbox can run on: see `initialize`.
+    /// A bad currency, registrar or inbox, a zero `max_age`, or a negative fee.
     InvalidTerms = 3,
     /// Only the registrar proposes and revokes keys.
     NotRegistrar = 4,
@@ -174,18 +173,6 @@ pub enum LetterboxError {
     Overdrawn = 25,
 }
 
-fn refused(fault: Fault) -> LetterboxError {
-    match fault {
-        Fault::Malformed => LetterboxError::Malformed,
-        Fault::NotSigned => LetterboxError::NotSigned,
-        Fault::BadTags => LetterboxError::BadTags,
-        Fault::MissingTag => LetterboxError::MissingTag,
-        Fault::Unsupported => LetterboxError::Unsupported,
-        Fault::BadEncoding => LetterboxError::BadEncoding,
-        Fault::Unsigned => LetterboxError::Unsigned,
-    }
-}
-
 #[derive(Event, Clone, Debug)]
 pub struct Deposited {
     #[topic]
@@ -221,13 +208,8 @@ pub struct KeyRevoked {
     pub key: KeyId,
 }
 
-/// Mailboxes of tokens, one for each email address, that their owners spend by sending email.
-///
-/// Anyone deposits tokens to an email address. Its owner spends them with a letter: an email to
-/// the letterbox's inbox whose subject is a command, `send 25 to bob@example.org` or
-/// `withdraw 25 to <address>`. Anyone delivers the letter, with its header fields, and is paid the
-/// postage. The contract checks the DKIM signature the sender's mail provider put on it, with
-/// the key the provider publishes for its domain, so the letter is the owner's word.
+/// Mailboxes of tokens, one for each email address, that their owners spend with DKIM-signed
+/// email to the letterbox's inbox.
 #[thruput_sdk::storage]
 pub struct Letterbox {
     terms: Value<Terms>,
@@ -256,7 +238,7 @@ impl Letterbox {
             && terms.max_age > TimeSpan::ZERO
             && terms.postage >= 0
             && terms.item_fee >= 0
-            && terms.item_fee.checked_mul(2).is_some()
+            && terms.item_fee.checked_mul(MOST_ITEMS).is_some()
     }
 
     fn registrar_only(terms: &Terms) {
@@ -299,37 +281,40 @@ impl Letterbox {
     }
 
     // Check everything about a letter but its signature, which costs the most gas, and return
-    // its sender's address, its command, the key that signs it, and its id.
-    fn read(&self, terms: &Terms, letter: &dkim::Letter) -> (Email, Command, PublicKey, LetterId) {
+    // its sender's address and mailbox, its command, the key that signs it, and its id.
+    fn check(
+        &self,
+        terms: &Terms,
+        letter: &SignedLetter,
+    ) -> (Email, MailboxId, Command, PublicKey, LetterId) {
         let now = get_block_timepoint();
-        let at = |secs: u64| TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs);
-        let signed_at = at(letter.signed_at);
         ensure(
-            signed_at <= now.saturating_add(CLOCK_SKEW),
+            letter.signed_at <= now.saturating_add(CLOCK_SKEW),
             LetterboxError::FromTheFuture,
         );
         ensure(
-            now.duration_since(signed_at) <= terms.max_age,
+            now.duration_since(letter.signed_at) <= terms.max_age,
             LetterboxError::Stale,
         );
         ensure(
-            letter.expires_at.is_none_or(|x| now <= at(x)),
+            letter.expires_at.is_none_or(|x| now <= x),
             LetterboxError::Expired,
         );
 
-        let from = command::mailbox(&letter.from).or_throw(LetterboxError::InvalidAddress);
-        let from_domain = from.split('@').nth(1).unwrap_or_default();
+        let from = command::header_address(&letter.from).or_throw(LetterboxError::InvalidAddress);
+        let (_, from_domain) = from.split_once('@').expect("an address has an @");
         ensure(
             from_domain.as_bytes() == letter.domain,
             LetterboxError::Misaligned,
         );
         ensure(
-            command::mailbox(&letter.to).as_ref() == Some(&terms.inbox),
+            command::header_address(&letter.to).as_ref() == Some(&terms.inbox),
             LetterboxError::WrongInbox,
         );
         let command = command::parse(&letter.subject).or_throw(LetterboxError::BadCommand);
 
-        let id = letter_id(&mailbox_id(&from), &letter.message_id);
+        let mailbox = mailbox_id(&from);
+        let id = letter_id(&mailbox, &letter.message_id);
         ensure(
             self.delivered.at(&id).try_get().none_if_missing().is_none(),
             LetterboxError::AlreadyDelivered,
@@ -342,8 +327,8 @@ impl Letterbox {
             .none_if_missing()
             .or_throw(LetterboxError::UnknownKey);
         ensure(now >= key.active_from, LetterboxError::KeyNotActive);
-        let key = PublicKey::new(&key.modulus).expect("checked when proposed");
-        (from, command, key, id)
+        let key = PublicKey::with_r2(&key.modulus, &key.r2).expect("checked when proposed");
+        (from, mailbox, command, key, id)
     }
 }
 
@@ -352,13 +337,8 @@ impl Letterbox {
     emits(Deposited, Delivered, KeyProposed, KeyRevoked)
 )]
 impl Letterbox {
-    /// Start the letterbox. Call it in the transaction that deploys the contract.
-    ///
-    /// The currency is a token other than this contract and the native token, the registrar is
-    /// an address, the inbox is a lowercase email address, the maximum age is more than zero, and
-    /// the postage and the item fee are not negative. On a network that prices storage, send the
-    /// contract's address the native tokens for its terms and keys before deploying it: callers
-    /// pay for their mailboxes and letters.
+    /// Start the letterbox, in the transaction that deploys it. Where storage is priced, first send
+    /// the contract's address the native tokens for its terms and keys.
     pub fn initialize(&mut self, terms: Terms) {
         ensure(
             self.terms.try_get().none_if_missing().is_none(),
@@ -379,13 +359,13 @@ impl Letterbox {
         let terms = self.load();
         Self::registrar_only(&terms);
         let id = Self::checked_key_id(&domain, &selector);
-        ensure(
-            PublicKey::new(&modulus).is_some(),
-            LetterboxError::InvalidKey,
-        );
+        let key = PublicKey::new(&modulus).or_throw(LetterboxError::InvalidKey);
+        let mut r2 = BytesM(alloc::vec![0; key.byte_len()]);
+        key.r2(&mut r2.0);
         let active_from = get_block_timepoint().saturating_add(terms.key_delay);
         self.keys.at_mut(&id).set_exclusive(&Key {
             modulus,
+            r2,
             active_from,
         });
         log_event(&KeyProposed {
@@ -444,19 +424,15 @@ impl Letterbox {
         self.delivered.at(&id).try_get().none_if_missing()
     }
 
-    /// Deliver `letter`: the header fields of an email to the inbox, signed by its sender's
-    /// provider, whose subject is a command. Carries the command out from the sender's mailbox,
-    /// and pays the caller the postage from it too.
-    ///
-    /// The caller pays the item fee for the letter's mark, and for the mailbox a `send` pays
-    /// into, in native tokens on an allowance. Give it [`DELIVER_GAS`].
+    /// Carry out `letter`'s command from its sender's mailbox, and pay the caller the postage. The
+    /// caller pays item fees in native tokens, on an allowance. Give it [`DELIVER_GAS`].
     pub fn deliver(&mut self, letter: Letter) -> Delivery {
         let terms = self.load();
-        let read = dkim::read(&letter).unwrap_or_else(|fault| throw(refused(fault)));
-        let (from, command, key, id) = self.read(&terms, &read);
-        let digest = sha256(&read.signed);
+        let signed = dkim::read(&letter).unwrap_or_else(|error| throw(error));
+        let (from, mailbox, command, key, id) = self.check(&terms, &signed);
+        let digest = sha256(&signed.signed);
         ensure(
-            key.verify(&digest, &read.signature),
+            key.verify(&digest, &signed.signature),
             LetterboxError::BadSignature,
         );
 
@@ -465,9 +441,11 @@ impl Letterbox {
         self.delivered
             .at_mut(&id)
             .set_exclusive(&get_block_timepoint());
-        let mailbox = mailbox_id(&from);
-        let total = command
-            .amount()
+        let amount = match &command {
+            Command::Send(send) => send.amount,
+            Command::Withdraw(withdraw) => withdraw.amount,
+        };
+        let total = amount
             .checked_add(terms.postage)
             .or_throw(LetterboxError::InvalidAmount);
         // Checked against the balance the block began with. Several letters from one mailbox
@@ -483,7 +461,7 @@ impl Letterbox {
                 self.mailboxes
                     .at_mut(&mailbox_id(&send.to))
                     .lazy_increase(send.amount);
-                2
+                MOST_ITEMS
             }
             Command::Withdraw(withdraw) => {
                 terms

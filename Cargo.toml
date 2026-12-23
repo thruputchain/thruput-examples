@@ -101,8 +101,8 @@ opt-level = "z"
 [profile.release.package.lending]
 opt-level = "s"
 
-# Letterbox's DKIM parsing and 2048-bit RSA arithmetic are 56 KiB of code at opt-level 3, close to
-# the 64 KiB cap, and 45 KiB optimized for size, for under 1% more gas a delivery.
+# Letterbox's DKIM parsing and 2048-bit RSA arithmetic are close to the 64 KiB cap at opt-level 3,
+# and well under it optimized for size, for under 1% more gas a delivery.
 [profile.release.package.letterbox]
 opt-level = "s"
 

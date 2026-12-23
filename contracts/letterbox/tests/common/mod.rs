@@ -7,11 +7,19 @@ use letterbox::dkim;
 use letterbox::rsa::PublicKey;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
+use thruput_sdk::{TimePoint, TimeSpan};
 
 /// When dkimpy signed every fixture: 2027-01-15T08:00:00Z. See `fixtures/sign.py`.
 pub const SIGNED_AT: u64 = 1_800_000_000;
 
 pub const INBOX: &str = "letters@letterbox.example";
+
+pub fn at(secs: u64) -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs)
+}
+
+/// The tags `Draft` writes: v, a, c, d, s, t, h, bh and b.
+pub const DRAFT_TAGS: usize = 9;
 
 /// A key from `fixtures/keys.txt`: the domain that publishes it, its selector, and its modulus
 /// and private exponent, big-endian.
@@ -67,9 +75,9 @@ pub fn digest(data: &[u8]) -> [u8; 32] {
 /// The PKCS #1 v1.5 signature `key` makes on `digest`.
 pub fn rsa_sign(key: &TestKey, digest: &[u8; 32]) -> Vec<u8> {
     let public = PublicKey::new(&key.n).unwrap();
-    let mut padded = vec![0; public.bytes()];
+    let mut padded = vec![0; public.byte_len()];
     public.pad(digest, &mut padded);
-    let mut signature = vec![0; public.bytes()];
+    let mut signature = vec![0; public.byte_len()];
     assert!(public.pow(&padded, &key.d, &mut signature));
     signature
 }
@@ -90,25 +98,8 @@ pub fn base64(data: &[u8]) -> String {
     out
 }
 
-pub fn base58(data: &[u8]) -> String {
-    const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-    let mut digits: Vec<u8> = vec![];
-    for &byte in data {
-        let mut carry = u32::from(byte);
-        for d in digits.iter_mut() {
-            carry += u32::from(*d) << 8;
-            *d = (carry % 58) as u8;
-            carry /= 58;
-        }
-        while carry > 0 {
-            digits.push((carry % 58) as u8);
-            carry /= 58;
-        }
-    }
-    let zeros = data.iter().take_while(|&&b| b == 0).count();
-    let mut out = "1".repeat(zeros);
-    out.extend(digits.iter().rev().map(|&d| ALPHABET[d as usize] as char));
-    out
+pub fn base58(address: &[u8; 32]) -> String {
+    thruput_sdk::base58_encode(address).to_string()
 }
 
 /// Sign `block`, a letter whose signature has an empty `b=`: fill `b=` in with the signature

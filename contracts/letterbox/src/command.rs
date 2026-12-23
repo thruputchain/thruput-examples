@@ -7,8 +7,7 @@ pub type Email = heapless::String<254>;
 
 /// What a letter's subject asks for. Words are separated by spaces; `send`, `withdraw` and `to`
 /// may be in any case.
-// A `Send` holds an address of up to 254 bytes, a `Withdraw` one of 32. Boxing the larger saves
-// copying it once a letter, and costs an allocation.
+// Boxing `Send`'s address would cost an allocation a letter.
 #[allow(clippy::large_enum_variant)]
 #[contract_type]
 #[derive(Clone, PartialEq, Eq)]
@@ -34,15 +33,6 @@ pub struct Send {
 pub struct Withdraw {
     pub amount: i128,
     pub to: ContractAddress,
-}
-
-impl Command {
-    pub fn amount(&self) -> i128 {
-        match self {
-            Command::Send(send) => send.amount,
-            Command::Withdraw(withdraw) => withdraw.amount,
-        }
-    }
 }
 
 /// The command in `subject`, a relaxed field value, or `None` if it is not exactly one.
@@ -75,14 +65,28 @@ fn parse_amount(digits: &[u8]) -> Option<i128> {
     (amount > 0).then_some(amount)
 }
 
-/// The address in a `From` or `To` value: the part in angle brackets, as in
-/// `Alice <alice@example.com>`, or the whole value if it is a bare address.
-pub fn mailbox(value: &[u8]) -> Option<Email> {
-    match value.split_last() {
-        // An address holds no `<`, so the last one opens it, whatever the name before it says.
-        Some((b'>', rest)) => email(&rest[rest.iter().rposition(|&c| c == b'<')? + 1..]),
-        _ => email(value),
+/// The one address in a `From` or `To` value: a bare address, or `Name <address>`. A list of
+/// addresses is refused, so that a provider that checks only the first cannot credit another.
+pub fn header_address(value: &[u8]) -> Option<Email> {
+    let Some((b'>', rest)) = value.split_last() else {
+        return email(value);
+    };
+    let open = rest.iter().rposition(|&c| c == b'<')?;
+    // The name may say anything in quotes, and nothing outside them that starts another address.
+    let (mut quoted, mut escaped) = (false, false);
+    for &c in &rest[..open] {
+        match c {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b'<' | b'>' | b',' | b';' | b':' | b'@' if !quoted => return None,
+            _ => {}
+        }
     }
+    if quoted {
+        return None;
+    }
+    email(&rest[open + 1..])
 }
 
 /// `text` as an [`Email`], lowercased, if it is one: a dot-atom local part, an `@`, and a domain
@@ -110,7 +114,7 @@ pub fn email(text: &[u8]) -> Option<Email> {
 
 /// Whether `text` is a domain name of two labels or more: letters, digits and inner hyphens, up
 /// to 63 to a label and 253 in all.
-pub fn is_domain(text: &[u8]) -> bool {
+pub(crate) fn is_domain(text: &[u8]) -> bool {
     let label = |l: &[u8]| {
         (1..=63).contains(&l.len())
             && l.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-')
@@ -120,27 +124,11 @@ pub fn is_domain(text: &[u8]) -> bool {
     text.len() <= 253 && text.contains(&b'.') && text.split(|&c| c == b'.').all(label)
 }
 
-/// The address `text` encodes in base58, Bitcoin's alphabet, as Thruput's wallets and explorer
-/// show addresses: exactly 32 bytes, with a leading `1` for each leading zero byte.
+/// The address `text` encodes in base58, as Thruput's wallets and explorer show addresses: exactly
+/// 32 bytes, with a leading `1` for each leading zero byte.
 pub fn base58_address(text: &[u8]) -> Option<ContractAddress> {
-    const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-    if text.len() > 44 {
-        return None;
-    }
-    let mut bytes = [0u8; 32];
-    for c in text {
-        let mut carry = ALPHABET.iter().position(|a| a == c)? as u32;
-        for b in bytes.iter_mut().rev() {
-            carry += u32::from(*b) * 58;
-            *b = carry as u8;
-            carry >>= 8;
-        }
-        if carry != 0 {
-            return None;
-        }
-    }
-    // One encoding for each address: as many leading `1`s as leading zero bytes.
-    let ones = text.iter().take_while(|&&c| c == b'1').count();
-    let zeros = bytes.iter().take_while(|&&b| b == 0).count();
-    (ones == zeros).then(|| ContractAddress::from(bytes))
+    let text = core::str::from_utf8(text).ok()?;
+    base58::decode_fixed::<32>(text)
+        .ok()
+        .map(ContractAddress::from)
 }

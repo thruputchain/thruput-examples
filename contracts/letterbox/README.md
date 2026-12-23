@@ -29,7 +29,7 @@ sent this subject from bob@example.org.
 What makes it a Thruput example:
 
 - **The whole DKIM check runs in the contract.** Parsing the header fields,
-  putting them in their signed form, SHA-256, and a 2048-bit RSA check: 4.7
+  putting them in their signed form, SHA-256, and a 2048-bit RSA check: 3.1
   million gas in the RV32 guest. Projects that bring email to other chains,
   such as zk-email, check DKIM in a zero-knowledge proof made off the chain,
   for privacy and because their virtual machines make RSA arithmetic and string
@@ -108,17 +108,16 @@ It runs, in the RV32 guest:
 | --- | ---: |
 | `propose_key`, 2048 bits | 1.69M |
 | `deposit` | 0.14M |
-| `deliver`, a `send` signed with a 2048-bit key | 4.73M |
-| `deliver`, a `withdraw` signed with a 2048-bit key | 4.74M |
-| `deliver`, a `send` signed with a 1024-bit key | 1.42M |
-| `deliver`, the largest letter: 4,096 bytes, 64 fields, 32 tags, 64 signed names | 5.11M |
+| `deliver`, a `send` signed with a 2048-bit key | 3.11M |
+| `deliver`, a `withdraw` signed with a 2048-bit key | 3.11M |
+| `deliver`, a `send` signed with a 1024-bit key | 1.03M |
+| `deliver`, the largest letter: 4,096 bytes, 64 fields, 32 tags, 64 signed names | 3.48M |
 
-Nearly all of a delivery is 30 Montgomery products: eleven squares to make the
-constant `R² mod n` the products need, and seventeen to raise the signature to
-65537. No call's stack goes past 7 KiB. The contract is compiled for size
-(`opt-level = "s"` in the workspace `Cargo.toml`): its code is 45 KiB, where at
-the default level it is 56 KiB, close to the chain's 64 KiB cap, and a
-delivery costs under 1% less.
+Nearly all of a delivery is 19 Montgomery products: seventeen to raise the
+signature to 65537, and two to move into and out of Montgomery's form. The
+constant `R² mod n` those need takes eleven more, so `propose_key` finds it
+once and stores it with the key. No call's stack goes past 7 KiB. The contract is compiled for size (`opt-level = "s"` in the
+workspace `Cargo.toml`), to stay well under the chain's 64 KiB cap on code.
 
 ## A letter
 
@@ -134,8 +133,8 @@ on the way. The body is not sent: what the letter says is in its subject.
 | It has a `DKIM-Signature`, version 1, `rsa-sha256`, with relaxed header canonicalization, and `t=` | The algorithm large providers use. `t=` says when it was signed. |
 | `From`, `To`, `Subject` and `Message-ID` each appear once, and the signature names them | The contract reads the instance that was signed: a second `Subject` above it, which a reader taking the first would see, is refused. |
 | It was signed within a day of the block (the terms' `max_age`), and at most 15 minutes after it, and its `x=` has not passed | A letter held back cannot be delivered when it suits the relayer. |
-| The domain of the `From` address is the signing domain, `d=` | Only example.org's servers speak for bob@example.org. A provider that relays mail signs as itself, not as its senders. |
-| `To` is the letterbox's inbox | A reply quoting a command, or a letter meant for another letterbox, carries nothing out. |
+| `From` names one address, and its domain is the signing domain, `d=` | Only example.org's servers speak for bob@example.org. A provider that relays mail signs as itself, not as its senders. A list such as `Mallory <mallory@…>, <alice@…>` is refused, in case a provider checks only the first. |
+| `To` is the letterbox's inbox | A reply quoting a command carries nothing out. Each letterbox needs an inbox of its own, or a letter to one would deliver at the other too. |
 | The subject is exactly a command | `Re: send 10 to …` and `Automatic reply: …` are not. |
 | The sender's mailbox and the `Message-ID` make a letter not delivered before | A provider names each message it sends once. Two signatures on one message make one letter. |
 | A key is registered for `d=` and `s=`, and its delay has passed | |
@@ -186,7 +185,7 @@ and would watch for each domain's keys to rotate.
 | Somebody else's domain, or a subdomain, signs for an address | The `From` domain must be `d=`, exactly. | `only_an_addresss_own_domain_signs_for_it` |
 | A reply, an automatic reply, or a letter to another letterbox | The subject must be exactly a command, and `To` the inbox. | `only_a_command_to_the_inbox_is_carried_out` |
 | A fake field above a signed one | Each field read must appear once, and be signed. | `each_field_a_letter_is_read_for_is_there_once_and_signed` |
-| A display name that looks like an address | The address is in the last angle brackets, whatever the name says. | `a_from_field_names_one_address` |
+| A display name that looks like an address, or a list of addresses | The address is in the last angle brackets, and the name before them, outside quotes, may not start another. | `a_from_field_names_one_address`, `only_an_addresss_own_domain_signs_for_it` |
 | A letter held back | It keeps for the terms' `max_age` after it was signed, and not past its own `x=`. | `a_letter_keeps_for_a_day` |
 | Overdrawing a mailbox with letters in one block | Each letter checks the balance the block began with, and the runtime keeps a block's debits within it. | `letters_from_one_mailbox_share_a_block_while_it_holds_enough` |
 | A false key | It waits `key_delay` before it signs, while mailboxes leave. | `a_false_key_gives_mailboxes_time_to_leave` |
@@ -200,8 +199,8 @@ What it does not protect against:
 
 - **Privacy.** A letter is public once delivered: its sender's address, its
   payee and the amount. So is a deposit. A zero-knowledge proof of the same
-  checks would hide them; that is what the chain's speed buys you out of here,
-  and what it costs.
+  checks would hide them. Checking DKIM directly on chain saves the proving
+  step, at the cost of that privacy.
 - **The provider.** Bob's mail provider can sign anything as Bob, and so can
   anyone who takes over his email account. A mailbox is as safe as the email
   account, and should hold what one would keep in a payment app.
@@ -233,7 +232,7 @@ python3 sign.py
 
 ## Try a change
 
-1. In `Letterbox::read`, pass `&letter.signature` to `letter_id`, instead of
+1. In `Letterbox::check`, pass `&letter.signature` to `letter_id`, instead of
    `&letter.message_id`, so that each signature is a letter. Run
    `cargo test -p letterbox --test test second_signature`: a provider that signs
    one message with two keys, as it does while it rotates them, now has it

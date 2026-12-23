@@ -4,8 +4,9 @@
 mod common;
 
 use common::*;
+use letterbox::LetterboxError;
 use letterbox::command::{self, Command};
-use letterbox::dkim::{self, Fault};
+use letterbox::dkim;
 use letterbox::rsa::PublicKey;
 use thruput_sdk::ContractAddress;
 
@@ -34,9 +35,8 @@ fn every_letter_dkimpy_signed_verifies() {
     }
 }
 
-// PKCS #1 v1.5 signatures are deterministic, so signing dkimpy's letters again here, from the
-// signed form `dkim::read` builds, must give dkimpy's signatures to the byte. That checks the
-// canonicalization and the arithmetic the other tests sign with.
+// PKCS #1 v1.5 is deterministic, so signing dkimpy's letters again here must give its signatures:
+// that checks the canonicalization and arithmetic the other tests sign with.
 #[test]
 fn signing_here_gives_dkimpys_signatures() {
     for (name, domain) in [
@@ -63,7 +63,7 @@ fn a_letter_says_who_sent_it_to_whom_and_what() {
     let read = dkim::read(&letter("send")).unwrap();
     assert_eq!(read.domain, b"example.com");
     assert_eq!(read.selector, b"s2048");
-    assert_eq!(read.signed_at, SIGNED_AT);
+    assert_eq!(read.signed_at, at(SIGNED_AT));
     assert_eq!(read.expires_at, None);
     assert_eq!(read.from, b"Alice <alice@example.com>");
     assert_eq!(read.to, b"Letterbox <letters@letterbox.example>");
@@ -85,7 +85,7 @@ fn relaxed_form_undoes_folds_and_spaces() {
     // The signature's own field comes last, with `b=` empty and no CRLF.
     assert!(signed.ends_with("bh=yZQq1c8wjBl0fZ4Wc/oraMCAG1mZJv5v/hlvyFy+t6A=; b="));
     assert_eq!(
-        command::parse(b"Send 3 TO carol@example.net"),
+        command::parse(&read.subject),
         Some(Command::Send(command::Send {
             amount: 3,
             to: "carol@example.net".try_into().unwrap(),
@@ -103,7 +103,7 @@ fn a_changed_letter_does_not_verify() {
         ("bob@example.org", "bob@example.net"),
         ("From: Alice <alice@", "From: Alice <alicf@"),
         ("<send-1@", "<send-2@"),
-        ("t=1800000000", "t=1800000001"),
+        (&format!("t={SIGNED_AT}"), &format!("t={}", SIGNED_AT + 1)),
     ] {
         assert!(!verifies(&key, &replace(&send, from, to)), "{to}");
     }
@@ -123,9 +123,8 @@ fn a_changed_letter_does_not_verify() {
     ));
 }
 
-// A field the signature names once takes its last instance. Putting a second `Subject` above the
-// signed one would fool a reader that takes the first, so a letter must have each field it is
-// read for exactly once.
+// Each field read must appear once, and be signed: a second `Subject` above the signed one would
+// fool a reader that takes the first.
 #[test]
 fn each_field_a_letter_is_read_for_is_there_once_and_signed() {
     let send = letter("send");
@@ -134,9 +133,9 @@ fn each_field_a_letter_is_read_for_is_there_once_and_signed() {
         "Subject: send 25",
         "Subject: send 9999 to mallory@example.net\r\nSubject: send 25",
     );
-    assert_eq!(dkim::read(&forged).unwrap_err(), Fault::Unsigned);
+    assert_eq!(dkim::read(&forged).unwrap_err(), LetterboxError::Unsigned);
     let without = replace(&send, "Message-ID: <send-1@mail.example.com>\r\n", "");
-    assert_eq!(dkim::read(&without).unwrap_err(), Fault::Unsigned);
+    assert_eq!(dkim::read(&without).unwrap_err(), LetterboxError::Unsigned);
     // Signed by a signature that does not name it.
     let key = key("example.com");
     let draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "x");
@@ -145,45 +144,54 @@ fn each_field_a_letter_is_read_for_is_there_once_and_signed() {
         ..draft
     };
     let block = unsigned_subject.unsigned(&key, "example.com");
-    assert_eq!(dkim::read(block.as_bytes()).unwrap_err(), Fault::Unsigned);
+    assert_eq!(
+        dkim::read(block.as_bytes()).unwrap_err(),
+        LetterboxError::Unsigned
+    );
 }
 
 #[test]
 fn a_letter_that_is_not_one_is_refused() {
     let send = letter("send");
-    let cases: [(Vec<u8>, Fault); 10] = [
+    let cases: [(Vec<u8>, LetterboxError); 10] = [
         (
             replace(
                 &send,
                 "Subject: send 25 to bob@example.org\r\n",
                 "Subject: send 25 to bob@example.org\n",
             ),
-            Fault::Malformed,
+            LetterboxError::Malformed,
         ),
-        (replace(&send, "Date: ", "Date "), Fault::Malformed),
+        (replace(&send, "Date: ", "Date "), LetterboxError::Malformed),
         (
             replace(&send, "DKIM-Signature:", "X-Signature:"),
-            Fault::NotSigned,
+            LetterboxError::NotSigned,
         ),
         (
             replace(&send, "q=dns/txt;", "q=dns/txt; q=dns/txt;"),
-            Fault::BadTags,
+            LetterboxError::BadTags,
         ),
-        (replace(&send, "q=dns/txt;", "q dns/txt;"), Fault::BadTags),
+        (
+            replace(&send, "q=dns/txt;", "q dns/txt;"),
+            LetterboxError::BadTags,
+        ),
         (
             replace(&send, "a=rsa-sha256", "a=rsa-sha1"),
-            Fault::Unsupported,
+            LetterboxError::Unsupported,
         ),
         (
             replace(&send, "c=relaxed/relaxed", "c=simple/relaxed"),
-            Fault::Unsupported,
+            LetterboxError::Unsupported,
         ),
-        (replace(&send, " t=1800000000;", ""), Fault::MissingTag),
         (
-            replace(&send, "t=1800000000", "t=18000000000"),
-            Fault::BadEncoding,
+            replace(&send, &format!(" t={SIGNED_AT};"), ""),
+            LetterboxError::MissingTag,
         ),
-        (replace(&send, "b=Y6", "b=Y!"), Fault::BadEncoding),
+        (
+            replace(&send, &format!("t={SIGNED_AT}"), &format!("t={SIGNED_AT}0")),
+            LetterboxError::BadEncoding,
+        ),
+        (replace(&send, "b=Y6", "b=Y!"), LetterboxError::BadEncoding),
     ];
     for (i, (block, fault)) in cases.iter().enumerate() {
         assert_eq!(dkim::read(block).unwrap_err(), *fault, "case {i}");
@@ -201,7 +209,8 @@ fn the_first_signature_is_the_one_checked() {
     let outer = sign_block(
         &other,
         &format!(
-            "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.org; s=s1024; t=1800000000; h=from:to:subject:message-id; bh=AAAA; b=\r\n{}",
+            "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.org; s={}; t={SIGNED_AT}; h=from:to:subject:message-id; bh=AAAA; b=\r\n{}",
+            other.selector,
             String::from_utf8(inner.clone()).unwrap()
         ),
     );
@@ -215,10 +224,17 @@ fn the_first_signature_is_the_one_checked() {
 #[test]
 fn the_signature_tag_may_come_anywhere() {
     let key = key("example.com");
-    let block = "DKIM-Signature: v=1; a=rsa-sha256; b= ;\r\n c=relaxed/relaxed; d=example.com; s=s2048; t=1800000000;\r\n h=from:to:subject:message-id; bh=AAAA\r\nFrom: alice@example.com\r\nTo: letters@letterbox.example\r\nSubject: send 1 to bob@example.org\r\nMessage-ID: <b-first@mail>\r\n";
-    let signed = sign_block(&key, block);
+    let tags = format!(
+        "c=relaxed/relaxed; d=example.com; s={}; t={SIGNED_AT}; h=from:to:subject:message-id; bh=AAAA",
+        key.selector
+    );
+    let block = format!(
+        "DKIM-Signature: v=1; a=rsa-sha256; b= ;\r\n {tags}\r\nFrom: alice@example.com\r\nTo: {INBOX}\r\nSubject: send 1 to bob@example.org\r\nMessage-ID: <b-first@mail>\r\n"
+    );
+    let signed = sign_block(&key, &block);
     let read = dkim::read(&signed).unwrap();
-    assert!(String::from_utf8(read.signed.clone()).unwrap().ends_with("a=rsa-sha256; b=; c=relaxed/relaxed; d=example.com; s=s2048; t=1800000000; h=from:to:subject:message-id; bh=AAAA"));
+    let canonical = String::from_utf8(read.signed).unwrap();
+    assert!(canonical.ends_with(&format!("a=rsa-sha256; b=; {tags}")));
     assert!(verifies(&key, &signed));
 }
 
@@ -234,36 +250,48 @@ fn a_key_is_an_odd_modulus_of_1024_to_2048_bits() {
     low[0] &= 0x7f;
     assert!(PublicKey::new(&low).is_none());
     // A whole number of 32-bit limbs, from 1024 to 2048 bits.
-    let mut odd = n.clone();
-    *odd.last_mut().unwrap() |= 1;
-    assert!(PublicKey::new(&odd[..252]).is_some());
-    assert!(PublicKey::new(&odd[..250]).is_none());
-    assert!(PublicKey::new(&[odd.clone(), vec![1, 2, 3, 5]].concat()).is_none());
-    assert!(PublicKey::new(&odd[..124]).is_none());
+    let mut shorter = n[..252].to_vec();
+    *shorter.last_mut().unwrap() |= 1;
+    assert!(PublicKey::new(&shorter).is_some());
+    assert!(PublicKey::new(&n[..250]).is_none());
+    assert!(PublicKey::new(&[n.clone(), vec![1, 2, 3, 5]].concat()).is_none());
+    assert!(PublicKey::new(&n[..124]).is_none());
+
+    // The key rebuilt from its `R² mod n` checks what the key does.
+    let key = PublicKey::new(&n).unwrap();
+    let mut r2 = vec![0; key.byte_len()];
+    key.r2(&mut r2);
+    let rebuilt = PublicKey::with_r2(&n, &r2).unwrap();
+    let send = dkim::read(&letter("send")).unwrap();
+    assert!(rebuilt.verify(&digest(&send.signed), &send.signature));
+    assert!(PublicKey::with_r2(&n, &r2[1..]).is_none());
 }
 
-// A signature is a number below the modulus, written in as many bytes as the modulus. The same
-// number plus the modulus, or with a zero byte in front, is not a second signature.
+// A signature is a number below the modulus, in as many bytes as the modulus. The same number
+// plus the modulus, or with a zero byte in front, is not a second signature.
 #[test]
 fn a_signature_has_one_encoding() {
-    let key = key("example.org");
+    let key = key("example.com");
     let public = PublicKey::new(&key.n).unwrap();
-    let digest = digest(b"one encoding");
-    let signature = rsa_sign(&key, &digest);
+    // A message whose signature plus the modulus still fits the modulus's bytes.
+    let (digest, signature, sum) = (0u32..)
+        .find_map(|i| {
+            let digest = digest(&i.to_be_bytes());
+            let signature = rsa_sign(&key, &digest);
+            let mut sum = signature.clone();
+            let mut carry = 0u16;
+            for (s, n) in sum.iter_mut().rev().zip(key.n.iter().rev()) {
+                let v = u16::from(*s) + u16::from(*n) + carry;
+                *s = v as u8;
+                carry = v >> 8;
+            }
+            (carry == 0).then_some((digest, signature, sum))
+        })
+        .unwrap();
     assert!(public.verify(&digest, &signature));
+    assert!(!public.verify(&digest, &sum));
     assert!(!public.verify(&digest, &[&[0][..], &signature].concat()));
     assert!(!public.verify(&digest, &signature[1..]));
-    // signature + n, if it fits in the same bytes.
-    let mut sum = signature.clone();
-    let mut carry = 0u16;
-    for (s, n) in sum.iter_mut().rev().zip(key.n.iter().rev()) {
-        let v = u16::from(*s) + u16::from(*n) + carry;
-        *s = v as u8;
-        carry = v >> 8;
-    }
-    if carry == 0 {
-        assert!(!public.verify(&digest, &sum));
-    }
     let mut wrong = digest;
     wrong[0] ^= 1;
     assert!(!public.verify(&wrong, &signature));
@@ -350,7 +378,7 @@ fn a_withdrawal_names_an_address_in_base58() {
 
 #[test]
 fn a_from_field_names_one_address() {
-    let mailbox = |v: &[u8]| command::mailbox(v).map(|e| e.to_string());
+    let mailbox = |v: &[u8]| command::header_address(v).map(|e| e.to_string());
     assert_eq!(
         mailbox(b"Alice <Alice@Example.com>").as_deref(),
         Some("alice@example.com")
@@ -364,8 +392,22 @@ fn a_from_field_names_one_address() {
         mailbox(b"\"bob@example.org <bob@example.org>\" <alice@example.com>").as_deref(),
         Some("alice@example.com")
     );
+    assert_eq!(
+        mailbox(b"\"Smith, \\\"Al\\\"\" <alice@example.com>").as_deref(),
+        Some("alice@example.com")
+    );
     assert_eq!(mailbox(b"Alice <alice@example.com> (work)"), None);
-    assert_eq!(mailbox(b"alice@example.com, bob@example.org"), None);
+    // One address, not a list: a provider that checks only the first must not credit another.
+    for list in [
+        &b"alice@example.com, bob@example.org"[..],
+        b"Mallory <mallory@example.com>, <alice@example.com>",
+        b"mallory@example.com, <alice@example.com>",
+        b"Mallory <mallory@example.com>, Alice <alice@example.com>",
+        b"friends: <alice@example.com>;",
+        b"\"open <alice@example.com>",
+    ] {
+        assert_eq!(mailbox(list), None, "{}", String::from_utf8_lossy(list));
+    }
 }
 
 // A letter's work is bounded: so many fields, so many tags, so many names signed, and no more.
@@ -383,7 +425,7 @@ fn a_letter_has_bounded_parts() {
     assert!(dkim::read(with_fields(room).as_bytes()).is_ok());
     assert_eq!(
         dkim::read(with_fields(room + 1).as_bytes()).unwrap_err(),
-        Fault::Malformed
+        LetterboxError::Malformed
     );
 
     let with_tags = |n: usize| {
@@ -393,18 +435,19 @@ fn a_letter_has_bounded_parts() {
         };
         d.unsigned(&key, "example.com")
     };
-    // The draft's own tags: v, a, c, d, s, t, h, bh and b.
-    assert!(dkim::read(with_tags(dkim::MAX_TAGS - 9).as_bytes()).is_ok());
+    let room = dkim::MAX_TAGS - DRAFT_TAGS;
+    assert!(dkim::read(with_tags(room).as_bytes()).is_ok());
     assert_eq!(
-        dkim::read(with_tags(dkim::MAX_TAGS - 8).as_bytes()).unwrap_err(),
-        Fault::BadTags
+        dkim::read(with_tags(room + 1).as_bytes()).unwrap_err(),
+        LetterboxError::BadTags
     );
 
     let signing = |n: usize| {
         let d = Draft {
-            signs: ["from", "to", "subject", "message-id"]
-                .into_iter()
-                .chain(std::iter::repeat_n("date", n - 4))
+            signs: dkim::REQUIRED
+                .iter()
+                .map(|name| std::str::from_utf8(name).unwrap())
+                .chain(std::iter::repeat_n("date", n - dkim::REQUIRED.len()))
                 .collect::<Vec<_>>()
                 .join(":"),
             ..draft.clone()
@@ -414,6 +457,6 @@ fn a_letter_has_bounded_parts() {
     assert!(dkim::read(signing(dkim::MAX_SIGNED).as_bytes()).is_ok());
     assert_eq!(
         dkim::read(signing(dkim::MAX_SIGNED + 1).as_bytes()).unwrap_err(),
-        Fault::BadTags
+        LetterboxError::BadTags
     );
 }

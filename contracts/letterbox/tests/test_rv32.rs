@@ -1,13 +1,10 @@
-//! The letterbox compiled to RV32 and run by the mock executor: the same path as on chain.
-//!
-//! `cargo test` runs the contract natively. This runs the artifact `thruput build` produced, in the
-//! guest's memory and under its gas meter, so it measures what letters cost, up to the largest the
-//! contract reads. Run it with `thruput test -p letterbox`, after building `letterbox` and `erc20`.
+//! The RV32 artifact in the mock executor, under its gas meter: what letters cost. Run
+//! `thruput test -p letterbox` after building `letterbox` and `erc20`.
 
 mod common;
 
 use common::*;
-use letterbox::dkim::{MAX_FIELDS, MAX_SIGNED, MAX_TAGS};
+use letterbox::dkim::{MAX_FIELDS, MAX_SIGNED, MAX_TAGS, REQUIRED};
 use letterbox::*;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -134,23 +131,24 @@ impl Fixture {
 fn largest_letter() -> Vec<u8> {
     let key = key("example.com");
     let mut draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "largest");
-    let pads = MAX_FIELDS - 1 - draft.fields.len();
-    let mut signs: Vec<String> = ["from", "to", "subject", "message-id", "date"]
-        .map(String::from)
-        .to_vec();
+    let own = draft.fields.len();
+    let pads = MAX_FIELDS - 1 - own;
+    let mut signs: Vec<String> = REQUIRED
+        .iter()
+        .map(|name| String::from_utf8(name.to_vec()).unwrap())
+        .collect();
     for i in 0..pads {
         draft.fields.push((format!("X-Pad-{i}"), String::new()));
         signs.push(format!("x-pad-{i}"));
     }
-    while signs.len() < MAX_SIGNED {
-        signs.push("from".into());
-    }
+    signs.resize(MAX_SIGNED, "from".into());
     draft.signs = signs.join(":");
-    // The signature's own tags: v, a, c, d, s, t, h, bh and b, and as many more as are allowed.
-    draft.extra = (0..MAX_TAGS - 9).map(|i| format!(" z{i}=y;")).collect();
+    draft.extra = (0..MAX_TAGS - DRAFT_TAGS)
+        .map(|i| format!(" z{i}=y;"))
+        .collect();
     // Fill the pads, to the byte limit, with white space the signed form takes out.
     let room = MAX_LETTER_BYTES as usize - draft.sign(&key).len();
-    for (i, field) in draft.fields[5..].iter_mut().enumerate() {
+    for (i, field) in draft.fields[own..].iter_mut().enumerate() {
         let share = room / pads + usize::from(i < room % pads);
         field.1 = format!("{}x", " ".repeat(share - 1));
     }
@@ -160,7 +158,7 @@ fn largest_letter() -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "requires RV32 build — run via `thruput test`"]
+#[ignore = "requires RV32 build; run via `thruput test`"]
 fn what_letters_cost() {
     let (f, proposed) = Fixture::new();
     let deposited = f.deposit("alice@example.com", 1_000);
@@ -179,10 +177,13 @@ fn what_letters_cost() {
     println!("deliver a folded send, 2048-bit key: {folded:?}");
     println!("deliver a send, 1024-bit key: {small:?}");
     println!("deliver the largest letter, 2048-bit key: {largest:?}");
-    for cost in [&proposed, &deposited, &send, &withdraw, &folded, &small] {
+    for cost in [&send, &withdraw, &folded, &small] {
         assert!(cost.gas < largest.gas);
+    }
+    for cost in [
+        &proposed, &deposited, &send, &withdraw, &folded, &small, &largest,
+    ] {
         assert!(cost.stack < STACK);
     }
-    assert!(largest.stack < STACK);
     assert!(2 * largest.gas <= DELIVER_GAS);
 }

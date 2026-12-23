@@ -21,10 +21,6 @@ fn addr(name: &str) -> ContractAddress {
     ContractAddress::named(name)
 }
 
-fn at(secs: u64) -> TimePoint {
-    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs)
-}
-
 fn email(text: &str) -> Email {
     text.try_into().unwrap()
 }
@@ -44,7 +40,7 @@ enum Storage {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    _codes: [MockContract; 2],
+    codes: [MockContract; 2],
     letterbox: ContractAddress,
     currency: ContractAddress,
     terms: Terms,
@@ -55,10 +51,8 @@ impl Fixture {
         Self::with(Storage::Free, people)
     }
 
-    // A letterbox whose registrar proposed the keys of example.com and example.org three days
-    // before the fixtures were signed, so that they are active by then. Each of `people` holds
-    // currency, and grants the letterbox allowances on it and, under priced storage, on the
-    // native token. The block's time is a minute after the fixtures were signed.
+    // A letterbox with the keys of example.com and example.org active, `people` holding currency
+    // and allowances, and the block a minute after the fixtures were signed.
     fn with(storage: Storage, people: &[&str]) -> Self {
         let env = match storage {
             Storage::Free => TestEnvironment::no_cost(),
@@ -159,7 +153,7 @@ impl Fixture {
         env.set_block_time_step(Some(TimeSpan::from_secs(1)));
         Self {
             env,
-            _codes: [code, token_code],
+            codes: [code, token_code],
             letterbox,
             currency,
             terms,
@@ -433,8 +427,8 @@ fn a_second_signature_on_one_message_delivers_nothing() {
     assert_eq!(f.balance("bob@example.org"), 5);
 }
 
-// Only a domain's own key signs for its addresses: example.org cannot sign for alice@example.com,
-// nor for a subdomain's address. A key nobody proposed signs for nothing.
+// Only a domain's own key signs for its addresses, and for one at a time: example.org cannot sign
+// for alice@example.com, nor for a subdomain's address. A key nobody proposed signs for nothing.
 #[test]
 fn only_an_addresss_own_domain_signs_for_it() {
     let f = Fixture::new(&["sender"]);
@@ -450,6 +444,14 @@ fn only_an_addresss_own_domain_signs_for_it() {
     f.deliver_refused(
         draft.sign_as(&key("example.org"), "example.com"),
         LetterboxError::UnknownKey,
+    );
+    // A mailbox list, which a provider that checks only its first address might sign for Mallory.
+    let list = draft
+        .clone()
+        .set("From", "Mallory <mallory@example.com>, <alice@example.com>");
+    f.deliver_refused(
+        list.sign(&key("example.com")),
+        LetterboxError::InvalidAddress,
     );
     assert_eq!(f.balance("alice@example.com"), 100);
 }
@@ -485,11 +487,12 @@ fn a_letter_keeps_for_a_day() {
     let now = SIGNED_AT + 2 * 60 * 60;
     f.time(now);
     let draft = |id: &str| Draft::new("alice@example.com", "send 1 to bob@example.org", id);
+    let skew = CLOCK_SKEW.as_secs();
     f.deliver_refused(
-        draft("early").at(now + 16 * 60).sign(&key),
+        draft("early").at(now + skew + 60).sign(&key),
         LetterboxError::FromTheFuture,
     );
-    f.deliver("relayer", draft("skewed").at(now + 14 * 60).sign(&key));
+    f.deliver("relayer", draft("skewed").at(now + skew - 60).sign(&key));
     let expiring = Draft {
         extra: format!(" x={};", now - 1),
         ..draft("expiring")
@@ -506,9 +509,8 @@ fn a_letter_keeps_for_a_day() {
 
 /////////////////////// Several letters in one block ////////////////////////////////////////////
 
-// Alice's mailbox holds 100. Three letters that send 30 each, with postage, take 93: all three land
-// in one block. A fourth would make it 124: the runtime leaves it out, and the mailbox never goes
-// below zero.
+// Three letters of 30 and postage fit Alice's 100 and share a block. The runtime leaves out a fourth,
+// which would take her below zero.
 #[test]
 fn letters_from_one_mailbox_share_a_block_while_it_holds_enough() {
     let f = Fixture::new(&["sender", "relayer"]);
@@ -588,9 +590,8 @@ fn a_letter_that_would_overdraw_is_refused() {
 
 /////////////////////// Keys ////////////////////////////////////////////////////////////////////
 
-// The registrar proposes a false key for example.com. It signs for nothing for two days, and in
-// that time Alice, warned by its event, moves her money out with a letter her real key signs. When
-// the false key is active, the forged letter finds her mailbox empty.
+// A false key for example.com waits two days, in which Alice moves her money out with her real key.
+// Once it is active, the forged letter finds her mailbox empty.
 #[test]
 fn a_false_key_gives_mailboxes_time_to_leave() {
     let f = Fixture::new(&["sender", "relayer"]);
@@ -629,20 +630,16 @@ fn a_false_key_gives_mailboxes_time_to_leave() {
 fn a_revoked_key_signs_nothing() {
     let f = Fixture::new(&["sender"]);
     f.deposit("sender", "alice@example.com", 100);
-    f.call("registrar", |c| {
-        c.revoke_key(
-            "example.com".try_into().unwrap(),
-            "s2048".try_into().unwrap(),
-        )
+    let selector: Selector = key("example.com").selector.as_str().try_into().unwrap();
+    let revoked = selector.clone();
+    f.call("registrar", move |c| {
+        c.revoke_key("example.com".try_into().unwrap(), revoked)
     });
     f.env.advance_block();
     f.deliver_refused(letter("send"), LetterboxError::UnknownKey);
     let key = f
-        .call("viewer", |c| {
-            c.key(
-                "example.com".try_into().unwrap(),
-                "s2048".try_into().unwrap(),
-            )
+        .call("viewer", move |c| {
+            c.key("example.com".try_into().unwrap(), selector)
         })
         .assert_return_as::<Option<Key>>();
     assert_eq!(key, None);
@@ -667,12 +664,10 @@ fn only_the_registrar_proposes_sound_keys() {
         LetterboxError::NotRegistrar,
         propose("example.com", "x", n.clone()),
     );
-    f.refused("mallory", LetterboxError::NotRegistrar, |c| {
-        c.try_revoke_key(
-            "example.com".try_into().unwrap(),
-            "s2048".try_into().unwrap(),
-        )
-        .unwrap_err()
+    let selector: Selector = key("example.com").selector.as_str().try_into().unwrap();
+    f.refused("mallory", LetterboxError::NotRegistrar, move |c| {
+        c.try_revoke_key("example.com".try_into().unwrap(), selector)
+            .unwrap_err()
     });
     f.refused(
         "registrar",
@@ -742,9 +737,8 @@ fn a_letterbox_starts_once_on_sound_terms() {
             ..terms.clone()
         },
     ];
-    let code = register_mock_contract(&f.env);
     for (i, terms) in bad.into_iter().enumerate() {
-        let hash = code.as_hash();
+        let hash = f.codes[0].as_hash();
         let result = f.env.transact(|tx| {
             tx.call(&addr("founder")).run(AssertUnwindSafe(|| {
                 let fresh = deploy_contract(&SHA256Hash::from([i as u8; 32]), hash);
@@ -763,9 +757,8 @@ fn a_letterbox_starts_once_on_sound_terms() {
 
 /////////////////////// Storage ///////////////////////////////////////////////////////////////////
 
-// With storage priced, every call that stores something pays for it: a deposit for its mailbox, a
-// letter for its mark and for the mailbox a `send` pays into. The letterbox's native balance never
-// falls below what it had once it started.
+// Under priced storage, a deposit pays for its mailbox, and a letter for its mark and a `send`'s
+// mailbox. The letterbox's native balance never falls below what it started with.
 #[test]
 fn callers_pay_for_what_they_store() {
     let f = Fixture::with(Storage::Priced, &["sender", "relayer"]);

@@ -1,13 +1,5 @@
-"""Sign the letters the tests read, with dkimpy, a DKIM implementation apart from the contract's.
-
-Run from this folder, with dkimpy (`pip install dkimpy`) and OpenSSL:
-
-    python3 sign.py
-
-It makes two throwaway RSA keys, of 2048 and 1024 bits, writes them to keys.txt, signs each
-letter below with relaxed canonicalization, as large mail providers do, checks each signature
-with dkimpy's own verifier, and writes the letters as .eml files. The keys sign nothing else.
-"""
+"""Make the test keys and letters: dkimpy signs each letter and checks it with its own verifier.
+Run from this folder, with dkimpy (`pip install dkimpy`) and OpenSSL."""
 
 import base64
 import re
