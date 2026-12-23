@@ -46,8 +46,8 @@ impl PublicKey {
         Some(key)
     }
 
-    /// The key with `modulus` and the `R² mod n` that [`r2`](Self::r2) wrote for it, without the
-    /// eleven squares `new` takes to find it.
+    /// The key with `modulus` and the `R² mod n` that [`write_r2`](Self::write_r2) wrote for it,
+    /// without the eleven squares `new` takes to find it.
     pub fn with_r2(modulus: &[u8], r2: &[u8]) -> Option<Self> {
         let mut key = Self::shaped(modulus)?;
         if r2.len() != modulus.len() {
@@ -58,7 +58,7 @@ impl PublicKey {
     }
 
     /// Write `R² mod n`, big-endian, into `out`, which is [`byte_len`](Self::byte_len) long.
-    pub fn r2(&self, out: &mut [u8]) {
+    pub fn write_r2(&self, out: &mut [u8]) {
         to_be(&self.r2, self.len, out);
     }
 

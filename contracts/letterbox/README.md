@@ -116,8 +116,10 @@ It runs, in the RV32 guest:
 Nearly all of a delivery is 19 Montgomery products: seventeen to raise the
 signature to 65537, and two to move into and out of Montgomery's form. The
 constant `R² mod n` those need takes eleven more, so `propose_key` finds it
-once and stores it with the key. No call's stack goes past 7 KiB. The contract is compiled for size (`opt-level = "s"` in the
-workspace `Cargo.toml`), to stay well under the chain's 64 KiB cap on code.
+once and stores it with the key. No call's stack goes past 7 KiB.
+
+The contract is compiled for size (`opt-level = "s"` in the workspace
+`Cargo.toml`), to stay well under the chain's 64 KiB cap on code.
 
 ## A letter
 

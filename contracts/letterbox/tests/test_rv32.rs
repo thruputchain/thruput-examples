@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use letterbox::dkim::{MAX_FIELDS, MAX_SIGNED, MAX_TAGS, REQUIRED};
+use letterbox::dkim::{MAX_FIELDS, MAX_SIGNED, MAX_TAGS, REQUIRED_FIELDS};
 use letterbox::*;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -133,7 +133,7 @@ fn largest_letter() -> Vec<u8> {
     let mut draft = Draft::new("alice@example.com", "send 1 to bob@example.org", "largest");
     let own = draft.fields.len();
     let pads = MAX_FIELDS - 1 - own;
-    let mut signs: Vec<String> = REQUIRED
+    let mut signs: Vec<String> = REQUIRED_FIELDS
         .iter()
         .map(|name| String::from_utf8(name.to_vec()).unwrap())
         .collect();

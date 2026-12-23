@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use erc20::{ERC20Client, ERC20MetadataClient};
-use letterbox::command::{Command, Email, Send};
+use letterbox::command::{Command, Email, Transfer};
 use letterbox::*;
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
@@ -331,7 +331,7 @@ fn alice_sends_by_email() {
     assert_eq!(delivery.from, email("alice@example.com"));
     assert_eq!(
         delivery.command,
-        Command::Send(Send {
+        Command::Send(Transfer {
             amount: 25,
             to: email("bob@example.org"),
         })
@@ -509,8 +509,8 @@ fn a_letter_keeps_for_a_day() {
 
 /////////////////////// Several letters in one block ////////////////////////////////////////////
 
-// Three letters of 30 and postage fit Alice's 100 and share a block. The runtime leaves out a fourth,
-// which would take her below zero.
+// Three letters of 30 and postage fit Alice's 100 and share a block. The runtime leaves out a
+// fourth, which would take her below zero.
 #[test]
 fn letters_from_one_mailbox_share_a_block_while_it_holds_enough() {
     let f = Fixture::new(&["sender", "relayer"]);

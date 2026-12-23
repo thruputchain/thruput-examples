@@ -86,7 +86,7 @@ fn relaxed_form_undoes_folds_and_spaces() {
     assert!(signed.ends_with("bh=yZQq1c8wjBl0fZ4Wc/oraMCAG1mZJv5v/hlvyFy+t6A=; b="));
     assert_eq!(
         command::parse(&read.subject),
-        Some(Command::Send(command::Send {
+        Some(Command::Send(command::Transfer {
             amount: 3,
             to: "carol@example.net".try_into().unwrap(),
         }))
@@ -260,7 +260,7 @@ fn a_key_is_an_odd_modulus_of_1024_to_2048_bits() {
     // The key rebuilt from its `R² mod n` checks what the key does.
     let key = PublicKey::new(&n).unwrap();
     let mut r2 = vec![0; key.byte_len()];
-    key.r2(&mut r2);
+    key.write_r2(&mut r2);
     let rebuilt = PublicKey::with_r2(&n, &r2).unwrap();
     let send = dkim::read(&letter("send")).unwrap();
     assert!(rebuilt.verify(&digest(&send.signed), &send.signature));
@@ -301,7 +301,7 @@ fn a_signature_has_one_encoding() {
 fn a_subject_is_one_command() {
     let bob: command::Email = "bob@example.org".try_into().unwrap();
     let send = |amount| {
-        Some(Command::Send(command::Send {
+        Some(Command::Send(command::Transfer {
             amount,
             to: bob.clone(),
         }))
@@ -444,10 +444,10 @@ fn a_letter_has_bounded_parts() {
 
     let signing = |n: usize| {
         let d = Draft {
-            signs: dkim::REQUIRED
+            signs: dkim::REQUIRED_FIELDS
                 .iter()
                 .map(|name| std::str::from_utf8(name).unwrap())
-                .chain(std::iter::repeat_n("date", n - dkim::REQUIRED.len()))
+                .chain(std::iter::repeat_n("date", n - dkim::REQUIRED_FIELDS.len()))
                 .collect::<Vec<_>>()
                 .join(":"),
             ..draft.clone()

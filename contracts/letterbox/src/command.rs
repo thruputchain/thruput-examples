@@ -7,14 +7,14 @@ pub type Email = heapless::String<254>;
 
 /// What a letter's subject asks for. Words are separated by spaces; `send`, `withdraw` and `to`
 /// may be in any case.
-// Boxing `Send`'s address would cost an allocation a letter.
+// Boxing `Transfer`'s address would cost an allocation a letter.
 #[allow(clippy::large_enum_variant)]
 #[contract_type]
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub enum Command {
     /// `send <amount> to <email address>`: move tokens to another mailbox.
-    Send(Send) = 0,
+    Send(Transfer) = 0,
     /// `withdraw <amount> to <base58 address>`: pay tokens out to an account on the chain.
     Withdraw(Withdraw) = 1,
 }
@@ -22,7 +22,7 @@ pub enum Command {
 #[contract_type]
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
-pub struct Send {
+pub struct Transfer {
     pub amount: i128,
     pub to: Email,
 }
@@ -45,7 +45,7 @@ pub fn parse(subject: &[u8]) -> Option<Command> {
     let amount = parse_amount(amount)?;
     if verb.eq_ignore_ascii_case(b"send") {
         let to = email(target)?;
-        Some(Command::Send(Send { amount, to }))
+        Some(Command::Send(Transfer { amount, to }))
     } else if verb.eq_ignore_ascii_case(b"withdraw") {
         let to = base58_address(target)?;
         Some(Command::Withdraw(Withdraw { amount, to }))

@@ -29,8 +29,8 @@ pub fn item_fee_needed(base: u64, per_byte: u32) -> i128 {
     i128::from(base) + i128::from(per_byte) * i128::from(MAX_ITEM_BYTES)
 }
 
-// The most items one call stores: a `send`'s mark and the mailbox it pays into.
-const MOST_ITEMS: i128 = 2;
+// The items a `send` stores, its mark and the mailbox it pays into: the most any call stores.
+const SEND_ITEMS: i128 = 2;
 
 pub type Letter = BytesM<MAX_LETTER_BYTES>;
 pub type Domain = heapless::String<253>;
@@ -131,7 +131,9 @@ pub enum LetterboxError {
     /// The domain or selector is not a name, or the modulus is not an RSA modulus of 1024 to
     /// 2048 bits.
     InvalidKey = 5,
+    /// An email address is not one: a deposit's, or the one in `From`, which names one address.
     InvalidAddress = 6,
+    /// An amount is not positive, or with the postage overflows.
     InvalidAmount = 7,
     /// The letter's header fields are not lines `Name: value` that end in CRLF, or there are more
     /// than `dkim::MAX_FIELDS`.
@@ -208,6 +210,16 @@ pub struct KeyRevoked {
     pub key: KeyId,
 }
 
+// A letter checked in all but its signature: who sent it, from which mailbox, what it asks for,
+// the key that signs it, and its id.
+struct CheckedLetter {
+    from: Email,
+    mailbox: MailboxId,
+    command: Command,
+    key: PublicKey,
+    id: LetterId,
+}
+
 /// Mailboxes of tokens, one for each email address, that their owners spend with DKIM-signed
 /// email to the letterbox's inbox.
 #[thruput_sdk::storage]
@@ -238,7 +250,7 @@ impl Letterbox {
             && terms.max_age > TimeSpan::ZERO
             && terms.postage >= 0
             && terms.item_fee >= 0
-            && terms.item_fee.checked_mul(MOST_ITEMS).is_some()
+            && terms.item_fee.checked_mul(SEND_ITEMS).is_some()
     }
 
     fn registrar_only(terms: &Terms) {
@@ -280,13 +292,8 @@ impl Letterbox {
         }
     }
 
-    // Check everything about a letter but its signature, which costs the most gas, and return
-    // its sender's address and mailbox, its command, the key that signs it, and its id.
-    fn check(
-        &self,
-        terms: &Terms,
-        letter: &SignedLetter,
-    ) -> (Email, MailboxId, Command, PublicKey, LetterId) {
+    // Check everything about a letter but its signature, which costs the most gas.
+    fn check(&self, terms: &Terms, letter: &SignedLetter) -> CheckedLetter {
         let now = get_block_timepoint();
         ensure(
             letter.signed_at <= now.saturating_add(CLOCK_SKEW),
@@ -328,7 +335,13 @@ impl Letterbox {
             .or_throw(LetterboxError::UnknownKey);
         ensure(now >= key.active_from, LetterboxError::KeyNotActive);
         let key = PublicKey::with_r2(&key.modulus, &key.r2).expect("checked when proposed");
-        (from, mailbox, command, key, id)
+        CheckedLetter {
+            from,
+            mailbox,
+            command,
+            key,
+            id,
+        }
     }
 }
 
@@ -361,7 +374,7 @@ impl Letterbox {
         let id = Self::checked_key_id(&domain, &selector);
         let key = PublicKey::new(&modulus).or_throw(LetterboxError::InvalidKey);
         let mut r2 = BytesM(alloc::vec![0; key.byte_len()]);
-        key.r2(&mut r2.0);
+        key.write_r2(&mut r2.0);
         let active_from = get_block_timepoint().saturating_add(terms.key_delay);
         self.keys.at_mut(&id).set_exclusive(&Key {
             modulus,
@@ -429,7 +442,13 @@ impl Letterbox {
     pub fn deliver(&mut self, letter: Letter) -> Delivery {
         let terms = self.load();
         let signed = dkim::read(&letter).unwrap_or_else(|error| throw(error));
-        let (from, mailbox, command, key, id) = self.check(&terms, &signed);
+        let CheckedLetter {
+            from,
+            mailbox,
+            command,
+            key,
+            id,
+        } = self.check(&terms, &signed);
         let digest = sha256(&signed.signed);
         ensure(
             key.verify(&digest, &signed.signature),
@@ -461,7 +480,7 @@ impl Letterbox {
                 self.mailboxes
                     .at_mut(&mailbox_id(&send.to))
                     .lazy_increase(send.amount);
-                MOST_ITEMS
+                SEND_ITEMS
             }
             Command::Withdraw(withdraw) => {
                 terms

@@ -7,7 +7,7 @@ use thruput_sdk::{TimePoint, TimeSpan};
 
 /// The fields a letter must have once each, and sign: who sent it, to whom, what it says, and
 /// which message it is.
-pub const REQUIRED: [&[u8]; 4] = [b"from", b"to", b"subject", b"message-id"];
+pub const REQUIRED_FIELDS: [&[u8]; 4] = [b"from", b"to", b"subject", b"message-id"];
 
 /// A letter's signature, and what it signs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,8 +108,8 @@ pub fn read(block: &[u8]) -> Result<SignedLetter, LetterboxError> {
     }
 
     // Each required field once, and signed. With one instance, the signed one is the one read.
-    let mut values: [Vec<u8>; REQUIRED.len()] = Default::default();
-    for (value, name) in values.iter_mut().zip(REQUIRED) {
+    let mut values: [Vec<u8>; REQUIRED_FIELDS.len()] = Default::default();
+    for (value, name) in values.iter_mut().zip(REQUIRED_FIELDS) {
         let mut found =
             (0..fields.len()).filter(|&i| i != at && fields[i].name.eq_ignore_ascii_case(name));
         match (found.next(), found.next()) {
