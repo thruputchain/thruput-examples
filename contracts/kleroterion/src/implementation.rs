@@ -294,7 +294,7 @@ pub struct Juror {
     pub left_at: Option<TimePoint>,
 }
 
-/// A party's revealed share of a dispute's seed.
+/// Keys a party's revealed share of a dispute's seed.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -303,7 +303,7 @@ pub struct SaltId {
     pub party: Party,
 }
 
-/// A round of a dispute.
+/// Keys a round of a dispute.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -312,7 +312,7 @@ pub struct RoundId {
     pub round: u32,
 }
 
-/// A juror's ballot in a round.
+/// Keys a juror's ballot in a round.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -322,7 +322,7 @@ pub struct BallotId {
     pub juror: Point,
 }
 
-/// The votes for one party in a round.
+/// Keys the votes for one party in a round.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -379,7 +379,7 @@ pub enum KleroterionError {
     /// The key belongs to another juror.
     NotYourKey = 25,
     /// The juror has left the pool.
-    Left = 26,
+    AlreadyLeft = 26,
     /// The juror has not left the pool.
     NotLeft = 27,
     /// The juror left less than two phases ago.
@@ -633,7 +633,7 @@ pub struct Kleroterion {
     ballots: Map<BallotId, Value<Ballot>>,
     // Ballots cast in each round, and votes revealed for each party. Each vote and reveal adds
     // one, and additions merge, so a whole jury lands in one block.
-    cast: Map<RoundId, NNInt>,
+    ballots_cast: Map<RoundId, NNInt>,
     tallies: Map<TallyId, NNInt>,
     verdicts: Map<DealId, Value<Verdict>>,
     jurors: Map<Point, Value<Juror>>,
@@ -659,7 +659,7 @@ enum Ruling {
 }
 
 impl Kleroterion {
-    fn load(&self) -> Terms {
+    fn load_terms(&self) -> Terms {
         self.terms
             .try_get()
             .none_if_missing()
@@ -751,7 +751,7 @@ impl Kleroterion {
             }))
         };
         Tally {
-            cast: Self::count(&self.cast.at(&RoundId { deal: *deal, round })),
+            cast: Self::count(&self.ballots_cast.at(&RoundId { deal: *deal, round })),
             buyer: revealed_for(Party::Buyer),
             seller: revealed_for(Party::Seller),
         }
@@ -883,7 +883,7 @@ impl Kleroterion {
         agreement: SHA256Hash,
         salt: SHA256Hash,
     ) -> DealId {
-        let terms = self.load();
+        let terms = self.load_terms();
         let buyer = get_caller();
         let court = get_current_address();
         ensure(
@@ -921,7 +921,7 @@ impl Kleroterion {
 
     /// Pay the seller. Only the buyer may, and only while the deal is open.
     pub fn release(&mut self, id: DealId) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let deal = self.deal_at(&id, Stage::Open);
         ensure(
             Self::party_of(&deal, &get_caller()) == Party::Buyer,
@@ -937,7 +937,7 @@ impl Kleroterion {
 
     /// Give the buyer their money back. Only the seller may, and only while the deal is open.
     pub fn refund(&mut self, id: DealId) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let deal = self.deal_at(&id, Stage::Open);
         ensure(
             Self::party_of(&deal, &get_caller()) == Party::Seller,
@@ -957,7 +957,7 @@ impl Kleroterion {
     ///
     /// The other party has a phase to answer, or loses.
     pub fn open_dispute(&mut self, id: DealId, commitment: SHA256Hash) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let deal = self.deal_at(&id, Stage::Open);
         let caller = get_caller();
         let disputer = Self::party_of(&deal, &caller);
@@ -983,7 +983,7 @@ impl Kleroterion {
     /// This fixes the pool: the jurors who joined before this block, and the seats they hold.
     /// Each party then has a phase to reveal its share, or loses.
     pub fn answer(&mut self, id: DealId, commitment: SHA256Hash) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let deal = self.deal_at(&id, Stage::Disputed);
         let mut dispute = self.dispute_of(&id);
         let caller = get_caller();
@@ -1014,7 +1014,7 @@ impl Kleroterion {
     /// Reveal the caller's share of the seed: the salt its commitment hides. Within a phase of the
     /// answer. The caller pays the item fee for the share.
     pub fn reveal_seed(&mut self, id: DealId, salt: SHA256Hash) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let deal = self.deal_at(&id, Stage::Disputed);
         let dispute = self.dispute_of(&id);
         let caller = get_caller();
@@ -1046,7 +1046,7 @@ impl Kleroterion {
     /// panel, on average, from the seats the pool had when the dispute was answered. The caller
     /// pays the item fee for the round and its counts. Give it [`DRAW_GAS`].
     pub fn draw(&mut self, id: DealId) -> u32 {
-        let terms = self.load();
+        let terms = self.load_terms();
         self.deal_at(&id, Stage::Disputed);
         let mut dispute = self.dispute_of(&id);
         let answer = dispute.answer.or_throw(KleroterionError::NotAnswered);
@@ -1111,10 +1111,10 @@ impl Kleroterion {
     /// not be a party to the deal. Their stake moves out of their bond until they reveal the vote.
     /// They pay the item fee for the ballot. Give it [`VOTE_GAS`].
     pub fn vote(&mut self, id: DealId, key: Point, proof: Proof, commitment: SHA256Hash) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let owner = get_caller();
         let juror = self.own_juror(&key);
-        ensure(juror.left_at.is_none(), KleroterionError::Left);
+        ensure(juror.left_at.is_none(), KleroterionError::AlreadyLeft);
         let deal = self.deal_at(&id, Stage::Disputed);
         ensure(
             owner != deal.buyer && owner != deal.seller,
@@ -1157,7 +1157,7 @@ impl Kleroterion {
         let mut bond = self.bonds.at_mut(&key);
         ensure(bond.get() >= terms.stake, KleroterionError::BondTooSmall);
         bond.decrease(terms.stake);
-        self.cast
+        self.ballots_cast
             .at_mut(&RoundId {
                 deal: id,
                 round: number,
@@ -1175,7 +1175,7 @@ impl Kleroterion {
     /// salt the ballot's commitment hides. In the phase after voting closes. Anyone who knows the
     /// salt may call it. The juror's stake goes back to their bond.
     pub fn reveal(&mut self, id: DealId, key: Point, choice: Party, salt: SHA256Hash) {
-        let terms = self.load();
+        let terms = self.load_terms();
         self.deal_at(&id, Stage::Disputed);
         let dispute = self.dispute_of(&id);
         let (number, round) = self.last_round(&id, &dispute);
@@ -1238,7 +1238,7 @@ impl Kleroterion {
     /// Without one, the winner takes both fees. When the escrow is split, so are the lost
     /// stakes, the buyer taking any odd unit, and each party gets its fee back.
     pub fn settle(&mut self, id: DealId) -> Verdict {
-        let terms = self.load();
+        let terms = self.load_terms();
         let deal = self.deal_at(&id, Stage::Disputed);
         let dispute = self.dispute_of(&id);
         let ruling = self.rule(&terms, &id, &dispute, get_block_timepoint());
@@ -1297,7 +1297,7 @@ impl Kleroterion {
     /// Pay the juror with `key` their share, if they voted for the winner in the round that
     /// decided. Anyone may call it, since it only pays the juror's owner. Returns the amount.
     pub fn collect(&mut self, id: DealId, key: Point) -> i128 {
-        let terms = self.load();
+        let terms = self.load_terms();
         let verdict = self
             .verdicts
             .at(&id)
@@ -1339,7 +1339,7 @@ impl Kleroterion {
     ///
     /// The juror pays the item fee for their seat and their bond.
     pub fn join(&mut self, key: Point, proof: Proof) {
-        let terms = self.load();
+        let terms = self.load_terms();
         let owner = get_caller();
         ensure(key != vrf::IDENTITY, KleroterionError::InvalidKey);
         ensure(
@@ -1372,7 +1372,7 @@ impl Kleroterion {
     /// can be withdrawn two phases later, once every reveal they could owe has closed.
     pub fn leave(&mut self, key: Point) {
         let mut juror = self.own_juror(&key);
-        ensure(juror.left_at.is_none(), KleroterionError::Left);
+        ensure(juror.left_at.is_none(), KleroterionError::AlreadyLeft);
         juror.left_at = Some(get_block_timepoint());
         self.jurors.at_mut(&key).set_exclusive(&juror);
         self.seats.inc(-1);
@@ -1381,7 +1381,7 @@ impl Kleroterion {
     /// Withdraw the bond of a juror who left two phases ago or more, and remove them from the
     /// pool. Returns the amount.
     pub fn withdraw(&mut self, key: Point) -> i128 {
-        let terms = self.load();
+        let terms = self.load_terms();
         let juror = self.own_juror(&key);
         let left_at = juror.left_at.or_throw(KleroterionError::NotLeft);
         ensure(
@@ -1403,7 +1403,7 @@ impl Kleroterion {
     }
 
     pub fn terms(&self) -> Terms {
-        self.load()
+        self.load_terms()
     }
 
     pub fn deal(&self, id: DealId) -> Option<Deal> {

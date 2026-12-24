@@ -138,7 +138,7 @@ impl Fixture {
             Storage::Priced => {
                 // The native token pays for its own balance and allowance rows, like any token.
                 for who in people.iter().chain([&founder, &ADDRESS_NATIVE_TOKEN]) {
-                    env.setup_grant_storage_tokens(who, NATIVE_BALANCE as i64);
+                    env.setup_grant_storage_tokens(who, i64::try_from(NATIVE_BALANCE).unwrap());
                 }
                 let prices = env.get_current_cost_model().as_xdr();
                 item_fee_needed(prices.base_data_item_cost, prices.bytestring_cost_per_byte)
@@ -640,7 +640,7 @@ fn a_secret_jury_decides_a_dispute() {
     votes.push((dissent.clone(), Party::Buyer));
     f.vote_and_reveal(id, &votes);
     let tally = f.tally(id, 0);
-    let ayes = majority.len() as u32;
+    let ayes = u32::try_from(majority.len()).unwrap();
     assert_eq!(
         tally,
         Tally {
@@ -898,7 +898,7 @@ fn a_round_short_of_its_quorum_is_drawn_again() {
     assert_ne!(f.round(id, 1).base, f.round(id, 0).base);
     let second = f.drawn(id, 1);
     assert_ne!(second, first);
-    assert!(second.len() >= QUORUM as usize);
+    assert!(second.len() >= usize::try_from(QUORUM).unwrap());
     let (dissent, majority) = second.split_first().unwrap();
     let mut votes = votes_for(majority, Party::Buyer);
     votes.push((dissent.clone(), Party::Seller));
@@ -1080,7 +1080,10 @@ fn a_juror_acts_once_in_a_block() {
     let f = Fixture::new(40);
     let id = f.disputed("deal");
     let drawn = f.drawn(id, 0);
-    let (name, others) = (drawn[0].clone(), &drawn[1..QUORUM as usize]);
+    let (name, others) = (
+        drawn[0].clone(),
+        &drawn[1..usize::try_from(QUORUM).unwrap()],
+    );
     let mut first = f.pending(&name, f.voting(id, &name, Party::Seller));
     let mut second = f.pending(&name, f.voting(id, &name, Party::Seller));
     assert_eq!(first.try_commit_transaction(), TryCommitResult::Ok);
@@ -1184,7 +1187,7 @@ fn a_juror_leaves_and_withdraws_two_phases_later() {
     f.next();
     assert_eq!(f.seats(), f.pool() - 1);
     assert!(f.juror_of(&name).unwrap().left_at.is_some());
-    f.refused(&name, KleroterionError::Left, move |c| {
+    f.refused(&name, KleroterionError::AlreadyLeft, move |c| {
         c.try_leave(key).unwrap_err()
     });
 
@@ -1270,7 +1273,10 @@ fn a_court_starts_once_on_terms_it_can_run() {
     for (i, terms) in bad.into_iter().enumerate() {
         let result = env.transact(|tx| {
             tx.call(&addr("founder")).run(AssertUnwindSafe(|| {
-                let court = deploy_contract(&SHA256Hash::new([i as u8; 32]), code.as_hash());
+                let court = deploy_contract(
+                    &SHA256Hash::new([u8::try_from(i).unwrap(); 32]),
+                    code.as_hash(),
+                );
                 let refused = KleroterionClient::new(&court)
                     .try_initialize(terms)
                     .unwrap_err();
@@ -1288,6 +1294,7 @@ fn a_court_starts_once_on_terms_it_can_run() {
 
 #[test]
 fn the_largest_item_fits_the_fee() {
+    let most = usize::try_from(MAX_ITEM_BYTES).unwrap();
     let deal = Deal {
         buyer: addr("buyer"),
         seller: addr("seller"),
@@ -1295,7 +1302,7 @@ fn the_largest_item_fits_the_fee() {
         agreement: SHA256Hash::new([0xff; 32]),
         stage: Stage::Settled,
     };
-    assert_eq!(encode_xdr(&deal).unwrap().len(), MAX_ITEM_BYTES as usize);
+    assert_eq!(encode_xdr(&deal).unwrap().len(), most);
     let dispute = Dispute {
         disputer: Party::Seller,
         opened_at: TimePoint::MAX,
@@ -1307,32 +1314,32 @@ fn the_largest_item_fits_the_fee() {
         }),
         rounds: MAX_ROUNDS,
     };
-    assert!(encode_xdr(&dispute).unwrap().len() <= MAX_ITEM_BYTES as usize);
+    assert!(encode_xdr(&dispute).unwrap().len() <= most);
     let ballot = Ballot {
         owner: addr("juror"),
         commitment: SHA256Hash::new([0xff; 32]),
         choice: Some(Party::Seller),
         paid: true,
     };
-    assert!(encode_xdr(&ballot).unwrap().len() <= MAX_ITEM_BYTES as usize);
+    assert!(encode_xdr(&ballot).unwrap().len() <= most);
     let round = Round {
         base: [0xff; 32],
         threshold: u64::MAX,
         drawn_at: TimePoint::MAX,
     };
-    assert!(encode_xdr(&round).unwrap().len() <= MAX_ITEM_BYTES as usize);
+    assert!(encode_xdr(&round).unwrap().len() <= most);
     let juror = Juror {
         owner: addr("juror"),
         joined_at: TimePoint::MAX,
         left_at: Some(TimePoint::MAX),
     };
-    assert!(encode_xdr(&juror).unwrap().len() <= MAX_ITEM_BYTES as usize);
+    assert!(encode_xdr(&juror).unwrap().len() <= most);
     let verdict = Verdict {
         winner: Some(Party::Seller),
         jury: Some(MAX_ROUNDS),
         share: i128::MAX,
     };
-    assert!(encode_xdr(&verdict).unwrap().len() <= MAX_ITEM_BYTES as usize);
+    assert!(encode_xdr(&verdict).unwrap().len() <= most);
 }
 
 // With storage priced, every call that stores something pays for it. The court's native balance
@@ -1348,8 +1355,9 @@ fn callers_pay_for_what_they_store() {
 
     let id = f.disputed("deal");
     let drawn = f.drawn(id, 0);
-    let voters: Vec<String> = drawn.iter().take(QUORUM as usize + 1).cloned().collect();
-    assert_eq!(voters.len(), QUORUM as usize + 1);
+    let quorum = usize::try_from(QUORUM).unwrap();
+    let voters: Vec<String> = drawn.iter().take(quorum + 1).cloned().collect();
+    assert_eq!(voters.len(), quorum + 1);
     let paid = before(&voters[0]);
     f.vote_and_reveal(id, &votes_for(&voters, Party::Seller));
     f.skip(PHASE);
