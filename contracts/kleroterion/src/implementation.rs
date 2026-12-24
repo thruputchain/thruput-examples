@@ -87,6 +87,26 @@ pub struct Terms {
     pub item_fee: i128,
 }
 
+impl Terms {
+    // Whether a court can run on these terms: see `initialize`.
+    fn is_valid(&self) -> bool {
+        let currency = self.currency;
+        currency != ContractAddress::default()
+            && currency != get_current_address()
+            && currency != ADDRESS_NATIVE_TOKEN
+            && self.bond > 0
+            && self.stake > 0
+            && self.stake <= self.bond
+            && self.fee > 0
+            && self.quorum > 0
+            && self.panel >= self.quorum
+            && self.phase > TimeSpan::from_nanos(0)
+            && self.phase <= MAX_PHASE
+            && self.item_fee >= 0
+            && self.item_fee.checked_mul(DRAW_ITEMS).is_some()
+    }
+}
+
 /// A side of a deal.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -508,8 +528,7 @@ pub struct Withdrawn {
 // The SHA-256 of `domain` and then each of `fields`.
 fn tagged_hash(domain: &[u8], fields: &[&[u8]]) -> SHA256Hash {
     let mut hasher = Hasher::new();
-    hasher.update(&domain);
-    for field in fields {
+    for field in core::iter::once(&domain).chain(fields) {
         hasher.update(field);
     }
     hasher.finish()
@@ -645,23 +664,6 @@ impl Kleroterion {
             .try_get()
             .none_if_missing()
             .or_throw(KleroterionError::NotInitialized)
-    }
-
-    fn is_valid(terms: &Terms) -> bool {
-        let currency = terms.currency;
-        currency != ContractAddress::default()
-            && currency != get_current_address()
-            && currency != ADDRESS_NATIVE_TOKEN
-            && terms.bond > 0
-            && terms.stake > 0
-            && terms.stake <= terms.bond
-            && terms.fee > 0
-            && terms.quorum > 0
-            && terms.panel >= terms.quorum
-            && terms.phase > TimeSpan::from_nanos(0)
-            && terms.phase <= MAX_PHASE
-            && terms.item_fee >= 0
-            && terms.item_fee.checked_mul(DRAW_ITEMS).is_some()
     }
 
     fn deal_of(&self, id: &DealId) -> Deal {
@@ -864,7 +866,7 @@ impl Kleroterion {
             self.terms.try_get().none_if_missing().is_none(),
             KleroterionError::AlreadyInitialized,
         );
-        ensure(Self::is_valid(&terms), KleroterionError::InvalidTerms);
+        ensure(terms.is_valid(), KleroterionError::InvalidTerms);
         self.terms.set_exclusive(&terms);
         self.seats.set(0);
     }

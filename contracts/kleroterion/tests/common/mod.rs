@@ -50,7 +50,7 @@ impl Secret {
     /// standard generator as the base, it proves the juror holds the key's secret.
     pub fn prove(&self, owner: &ContractAddress, base: &Point) -> Proof {
         let h = CompressedRistretto(*base).decompress().expect("a point");
-        let gamma = (self.x * h).compress().to_bytes();
+        let gamma = self.gamma(base);
         // A nonce hashed from the secret and what is proved, as Ed25519 makes one.
         let mut hasher = Sha512::new();
         hasher.update(self.x.as_bytes());

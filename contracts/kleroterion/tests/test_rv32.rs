@@ -18,6 +18,8 @@ use thruput_sdk::*;
 const PRICE: i128 = 10_000;
 const PHASE: TimeSpan = TimeSpan::from_hours(1);
 const JURORS: usize = 30;
+// Half the pool, so that a round nearly always draws the quorum whatever the court's address.
+const PANEL: u32 = 15;
 
 // The guest's stack: 30 KiB of its 64, by default.
 const STACK: u32 = 30 * 1024;
@@ -47,7 +49,7 @@ fn run<T: Send + 'static>(env: &TestEnvironmentHandle, who: &str, f: impl Fn() -
             let before = stats::gas_remaining();
             let value = (*f)();
             let used = before - stats::gas_remaining();
-            *Arc::clone(&out).lock().unwrap() = Some((value, used));
+            *out.lock().unwrap() = Some((value, used));
         })
     });
     result.assert_success();
@@ -102,7 +104,7 @@ impl Fixture {
                 bond: 1_000,
                 stake: 100,
                 fee: 700,
-                panel: 7,
+                panel: PANEL,
                 quorum: 4,
                 phase: PHASE,
                 item_fee: 0,
@@ -144,8 +146,9 @@ impl Fixture {
     }
 
     // Open a deal with `salt`, have the seller dispute it and the buyer answer, and both reveal
-    // their shares. Returns the deal and what each step cost.
-    fn dispute(&self, salt: &str) -> (DealId, [Cost; 5]) {
+    // their shares. Returns the deal, and what opening, disputing, answering and the buyer's
+    // reveal cost.
+    fn dispute(&self, salt: &str) -> (DealId, [Cost; 4]) {
         let court = self.court;
         let (id, open) = run(&self.env, "buyer", || {
             self.client().open(
@@ -173,7 +176,7 @@ impl Fixture {
         run(&self.env, "seller", || {
             self.client().reveal_seed(id, seed_salt(Party::Seller))
         });
-        (id, [open, disputed, answered, revealed, revealed])
+        (id, [open, disputed, answered, revealed])
     }
 
     // Draw deal `id`'s next round, and return it, the tries its base took to hash, and its cost.
@@ -208,7 +211,7 @@ fn what_a_dispute_costs() {
     println!("start: {:?}", f.started);
     println!("join, the costliest of {JURORS}: {:?}", f.joined);
 
-    let (id, [open, disputed, answered, revealed, _]) = f.dispute("deal");
+    let (id, [open, disputed, answered, revealed]) = f.dispute("deal");
     println!("open a deal: {open:?}");
     println!("dispute it: {disputed:?}");
     println!("answer: {answered:?}");

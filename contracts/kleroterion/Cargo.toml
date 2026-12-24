@@ -29,5 +29,6 @@ thruput-erc20-if.workspace = true
 [dev-dependencies]
 kleroterion = { path = ".", features = ["dev"] }
 erc20 = { path = "../erc20", features = ["dev"] }
+# For the off-chain prover in `tests/common`: the version the commitments crates pin.
 curve25519-dalek = "=5.1.0"
 sha2.workspace = true
