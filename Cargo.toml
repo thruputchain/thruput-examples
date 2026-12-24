@@ -18,6 +18,7 @@ members = [
     "contracts/error-handling-caller",
     "contracts/events",
     "contracts/fibonacci",
+    "contracts/kleroterion",
     "contracts/lending",
     "contracts/mixed-impl",
     "contracts/multi-impl",
@@ -98,6 +99,11 @@ opt-level = "z"
 
 # Lending is near the 64 KiB code limit at opt-level 3.
 [profile.release.package.lending]
+opt-level = "s"
+
+# The Kleroterion example's court, with its two dozen entry points, is 79 KiB at opt-level 3, over
+# the 64 KiB cap, and 53 KiB optimized for size.
+[profile.release.package.kleroterion]
 opt-level = "s"
 
 # The Canary example's curve arithmetic (256-bit modular arithmetic in Jacobian coordinates, and

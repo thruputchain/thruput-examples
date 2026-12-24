@@ -176,7 +176,7 @@ jobs:
 
       - name: Run `test_r32` tests
         run: |
-          for p in erc20 counter lending speedex commitment-merge payment-change canary prediction-market-orderbook prediction-market-batch; do
+          for p in erc20 counter lending speedex commitment-merge payment-change canary kleroterion prediction-market-orderbook prediction-market-batch; do
               thruput test -p "$p"
           done
 
