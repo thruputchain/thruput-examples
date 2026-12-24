@@ -1,0 +1,33 @@
+[package]
+name = "kleroterion"
+version = "0.1.0"
+description = "An escrow whose disputes go to a jury drawn in secret, by a verifiable random function the chain checks"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "kleroterion"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk.workspace = true
+thruput-erc20-if.workspace = true
+
+[dev-dependencies]
+kleroterion = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
+curve25519-dalek = "=5.1.0"
+sha2.workspace = true
