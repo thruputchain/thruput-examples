@@ -108,7 +108,7 @@ pub fn hash_to_point_off_chain(seed: &SHA256Hash) -> (Point, u32) {
 
 /// The SHA-256 of `domain` and then each of `fields`, as the contract hashes its ids and
 /// commitments.
-pub fn tagged(domain: &[u8], fields: &[&[u8]]) -> SHA256Hash {
+pub fn tagged_hash(domain: &[u8], fields: &[&[u8]]) -> SHA256Hash {
     let mut hasher = Sha256::new();
     hasher.update(domain);
     for field in fields {
@@ -146,7 +146,7 @@ pub fn addr(name: &str) -> ContractAddress {
 
 /// Run `f` in a call frame, where the host answers SHA-256 and the Ristretto255 sums, and return
 /// what it returns.
-pub fn within<T: Send + 'static>(f: impl FnOnce() -> T) -> T {
+pub fn in_call_frame<T: Send + 'static>(f: impl FnOnce() -> T) -> T {
     let env = TestEnvironment::no_cost();
     let out = Arc::new(Mutex::new(None));
     let sink = Arc::clone(&out);

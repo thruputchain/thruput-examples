@@ -14,11 +14,11 @@ fn owner() -> ContractAddress {
 
 // A base point, hashed on the host as a round's is.
 fn base(seed: &'static str) -> Point {
-    within(move || vrf::hash_to_point(&crypto::sha256(seed.as_bytes())).unwrap())
+    in_call_frame(move || vrf::hash_to_point(&crypto::sha256(seed.as_bytes())).unwrap())
 }
 
 fn verify(owner: ContractAddress, key: Point, base: Point, proof: Proof) -> Option<[u8; 32]> {
-    within(move || vrf::verify(&owner, &key, &base, &proof).map(|output| *output))
+    in_call_frame(move || vrf::verify(&owner, &key, &base, &proof).map(|output| *output))
 }
 
 #[test]

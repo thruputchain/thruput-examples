@@ -16,11 +16,10 @@ const PANEL: u32 = 7;
 const QUORUM: u32 = 4;
 const PHASE: TimeSpan = TimeSpan::from_hours(1);
 
-// What each person starts with, in the currency.
-const START: i128 = 1_000_000;
+const START_BALANCE: i128 = 1_000_000;
 
-// When storage is priced: the native tokens each person starts with.
-const NATIVE: i128 = 100_000_000;
+// When storage is priced.
+const NATIVE_BALANCE: i128 = 100_000_000;
 
 fn start() -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
@@ -45,7 +44,7 @@ fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
 /////////////////////// Ids and commitments, as a client computes them ///////////////////////////
 
 fn deal_id_of(court: &ContractAddress, buyer: &str, salt: &SHA256Hash) -> DealId {
-    tagged(
+    tagged_hash(
         DEAL_DOMAIN,
         &[court.as_ref(), addr(buyer).as_ref(), &**salt],
     )
@@ -53,7 +52,7 @@ fn deal_id_of(court: &ContractAddress, buyer: &str, salt: &SHA256Hash) -> DealId
 
 fn seed_commitment_of(court: &ContractAddress, deal: &DealId, party: Party) -> SHA256Hash {
     let byte = [party.byte()];
-    tagged(
+    tagged_hash(
         SEED_DOMAIN,
         &[court.as_ref(), &**deal, &byte, &*seed_salt(party)],
     )
@@ -68,7 +67,7 @@ fn ballot_commitment_of(
 ) -> SHA256Hash {
     let key = Secret::new(juror).key;
     let byte = [choice.byte()];
-    tagged(
+    tagged_hash(
         BALLOT_DOMAIN,
         &[
             court.as_ref(),
@@ -82,7 +81,7 @@ fn ballot_commitment_of(
 }
 
 fn round_seed_of(court: &ContractAddress, deal: &DealId, round: u32) -> SHA256Hash {
-    tagged(
+    tagged_hash(
         BASE_DOMAIN,
         &[
             court.as_ref(),
@@ -139,7 +138,7 @@ impl Fixture {
             Storage::Priced => {
                 // The native token pays for its own balance and allowance rows, like any token.
                 for who in people.iter().chain([&founder, &ADDRESS_NATIVE_TOKEN]) {
-                    env.setup_grant_storage_tokens(who, NATIVE as i64);
+                    env.setup_grant_storage_tokens(who, NATIVE_BALANCE as i64);
                 }
                 let prices = env.get_current_cost_model().as_xdr();
                 item_fee_needed(prices.base_data_item_cost, prices.bytestring_cost_per_byte)
@@ -158,11 +157,11 @@ impl Fixture {
             tx.call(&founder).run(AssertUnwindSafe(|| {
                 currency = deploy_contract(&sha256_static!("currency"), token_code.as_hash());
                 if storage == Storage::Priced {
-                    native.transfer(&currency, NATIVE / 10);
+                    native.transfer(&currency, NATIVE_BALANCE / 10);
                 }
                 ERC20MetadataClient::new(&currency).initialize(&founder, None, None, Some(0));
                 for holder in &holders {
-                    ERC20Client::new(&currency).mint(holder, START);
+                    ERC20Client::new(&currency).mint(holder, START_BALANCE);
                 }
             }))
         })
@@ -188,7 +187,7 @@ impl Fixture {
                 court = deploy_contract(&sha256_static!("court"), code.as_hash());
                 if storage == Storage::Priced {
                     // For the court's own items, with room to spare.
-                    native.transfer(&court, NATIVE / 100);
+                    native.transfer(&court, NATIVE_BALANCE / 100);
                 }
                 KleroterionClient::new(&court).initialize(terms);
             }))
@@ -200,10 +199,10 @@ impl Fixture {
             let (who, court) = (*who, court);
             env.transact(|tx| {
                 tx.call(&who).run(move || {
-                    ERC20Client::new(&currency).adjust_allowance(&court, START);
+                    ERC20Client::new(&currency).adjust_allowance(&court, START_BALANCE);
                     if item_fee > 0 {
                         ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
-                            .adjust_allowance(&court, NATIVE / 2);
+                            .adjust_allowance(&court, NATIVE_BALANCE / 2);
                     }
                 })
             })
@@ -295,7 +294,7 @@ impl Fixture {
 
     // How much currency `name` has gained since the start, or lost if negative.
     fn earned(&self, name: &str) -> i128 {
-        self.balance(&self.currency, &addr(name)) - START
+        self.balance(&self.currency, &addr(name)) - START_BALANCE
     }
 
     fn native(&self, holder: &ContractAddress) -> i128 {

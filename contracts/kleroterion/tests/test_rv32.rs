@@ -221,17 +221,17 @@ fn what_a_dispute_costs() {
 
     // Each drawn juror votes for the seller, with a proof from the off-chain prover that the guest
     // checks.
-    let base = f.round(id, round);
+    let drawn_round = f.round(id, round);
     let court = f.court;
     let jury: Vec<String> = (0..JURORS)
         .map(|i| format!("juror-{i}"))
-        .filter(|name| Secret::new(name).is_drawn(&base.base, base.threshold))
+        .filter(|name| Secret::new(name).is_drawn(&drawn_round.base, drawn_round.threshold))
         .collect();
     assert!(jury.len() >= 4, "{} drawn", jury.len());
     let mut costliest = Cost { gas: 0, stack: 0 };
     for name in &jury {
         let secret = Secret::new(name);
-        let proof = secret.prove(&addr(name), &base.base);
+        let proof = secret.prove(&addr(name), &drawn_round.base);
         let salt = ballot_salt(name, round);
         let key = secret.key;
         let ((), cost) = run(&f.env, name, || {

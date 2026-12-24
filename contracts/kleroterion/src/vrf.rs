@@ -79,9 +79,9 @@ pub fn challenge(
         bytes[at..at + 32].copy_from_slice(field);
     }
     let digest = sha256(&bytes);
-    let mut challenge = [0u8; 16];
-    challenge.copy_from_slice(&digest[..16]);
-    challenge
+    let mut c = [0u8; 16];
+    c.copy_from_slice(&digest[..16]);
+    c
 }
 
 /// The output of `gamma`: the SHA-256 of [`OUTPUT_DOMAIN`] and `gamma`.

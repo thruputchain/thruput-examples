@@ -41,10 +41,10 @@ pub const MAX_ITEM_BYTES: u32 = 115;
 /// The item fee that pays for the largest item the court stores, at the network's prices: one
 /// data item holding [`MAX_ITEM_BYTES`].
 ///
-/// `base` is `baseDataItemCost`, and `per_byte` is `bytestringCostPerByte`, in the RPC's storage
-/// costs.
-pub fn item_fee_needed(base: u64, per_byte: u32) -> i128 {
-    i128::from(base) + i128::from(per_byte) * i128::from(MAX_ITEM_BYTES)
+/// `base_item_cost` is `baseDataItemCost`, and `per_byte` is `bytestringCostPerByte`, in the RPC's
+/// storage costs.
+pub fn item_fee_needed(base_item_cost: u64, per_byte: u32) -> i128 {
+    i128::from(base_item_cost) + i128::from(per_byte) * i128::from(MAX_ITEM_BYTES)
 }
 
 /// Tags a deal's id.
