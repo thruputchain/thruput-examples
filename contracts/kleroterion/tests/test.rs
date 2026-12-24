@@ -2,7 +2,7 @@ mod common;
 
 use common::*;
 use erc20::{ERC20Client, ERC20MetadataClient};
-use kleroterion::vrf::{BASEPOINT, IDENTITY};
+use kleroterion::vrf::{self, BASEPOINT, IDENTITY};
 use kleroterion::*;
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
@@ -324,6 +324,11 @@ impl Fixture {
             .assert_return_as::<i128>()
     }
 
+    // The seats the fixture's jurors hold.
+    fn pool(&self) -> u64 {
+        u64::try_from(self.jurors).unwrap()
+    }
+
     fn seats(&self) -> u64 {
         self.call("victor", |c| c.seats()).assert_return_as::<u64>()
     }
@@ -545,7 +550,7 @@ impl Fixture {
     }
 }
 
-// The first `n` names in `names`, voting for `choice`.
+// Each of `names`, voting for `choice`.
 fn votes_for(names: &[String], choice: Party) -> Vec<(String, Party)> {
     names.iter().map(|name| (name.clone(), choice)).collect()
 }
@@ -684,7 +689,7 @@ fn a_secret_jury_decides_a_dispute() {
     // Everything the court took in, it paid out, but the bonds.
     assert_eq!(
         f.balance(&f.currency, &f.court),
-        40 * BOND,
+        i128::from(f.pool()) * BOND,
         "the court holds only the bonds"
     );
 }
@@ -695,7 +700,7 @@ fn only_the_drawn_can_vote() {
     let f = Fixture::new(40);
     let id = f.disputed("deal");
     let drawn = f.drawn(id, 0);
-    let undrawn = (0..40)
+    let undrawn = (0..f.jurors)
         .map(juror)
         .find(|name| !drawn.contains(name))
         .unwrap();
@@ -755,13 +760,13 @@ fn the_pool_is_fixed_when_the_dispute_is_answered() {
     let id = f.open("deal");
     f.dispute(id, Party::Seller);
     f.answer(id, Party::Buyer);
-    assert_eq!(f.dispute_of(id).answer.unwrap().seats, 40);
+    assert_eq!(f.dispute_of(id).answer.unwrap().seats, f.pool());
     f.reveal_seed(id, Party::Buyer);
 
     // The seller's work, off the chain.
     let seed = round_seed_of(&f.court, &id, 0);
     let (base, _) = hash_to_point_off_chain(&seed);
-    let threshold = kleroterion::vrf::threshold(PANEL, 41);
+    let threshold = vrf::threshold(PANEL, f.pool() + 1);
     let ground = (0..)
         .map(|i| format!("mallory-{i}"))
         .find(|name| Secret::new(name).is_drawn(&base, threshold))
@@ -771,13 +776,13 @@ fn the_pool_is_fixed_when_the_dispute_is_answered() {
     let key = mallory.key;
     f.call("mallory", move |c| c.join(key, join_proof));
     f.next();
-    assert_eq!(f.seats(), 41);
+    assert_eq!(f.seats(), f.pool() + 1);
 
     f.reveal_seed(id, Party::Seller);
     f.draw(id);
     let round = f.round(id, 0);
     assert_eq!(round.base, base);
-    assert_eq!(round.threshold, kleroterion::vrf::threshold(PANEL, 40));
+    assert_eq!(round.threshold, vrf::threshold(PANEL, f.pool()));
     assert!(mallory.is_drawn(&round.base, round.threshold));
     let proof = mallory.prove(&addr("mallory"), &round.base);
     let commitment = salt_from("mallory's vote");
@@ -851,7 +856,7 @@ fn a_vote_is_revealed_after_voting_closes() {
 
     // Alice's salt and vote, now public, do not open Bob's copy: it is Alice's ballot, not his.
     let alice_salt = ballot_salt(&alice, 0);
-    f.refused("bob", KleroterionError::WrongVote, move |c| {
+    f.refused("victor", KleroterionError::WrongVote, move |c| {
         c.try_reveal(id, bob_key, Party::Seller, alice_salt)
             .unwrap_err()
     });
@@ -1129,9 +1134,12 @@ fn a_juror_acts_once_in_a_block() {
 #[test]
 fn a_hundred_jurors_join_in_one_block() {
     let f = Fixture::new(100);
-    assert_eq!(f.seats(), 100);
-    assert_eq!(f.balance(&f.currency, &f.court), 100 * BOND);
-    assert_eq!(f.bond(&juror(99)), BOND);
+    assert_eq!(f.seats(), f.pool());
+    assert_eq!(
+        f.balance(&f.currency, &f.court),
+        i128::from(f.pool()) * BOND
+    );
+    assert_eq!(f.bond(&juror(f.jurors - 1)), BOND);
 }
 
 /////////////////////// The pool //////////////////////////////////////////////////////////////////
@@ -1175,7 +1183,7 @@ fn a_juror_leaves_and_withdraws_two_phases_later() {
     f.call(&name, f.voting(id, &name, Party::Buyer));
     f.call(&name, move |c| c.leave(key));
     f.next();
-    assert_eq!(f.seats(), 39);
+    assert_eq!(f.seats(), f.pool() - 1);
     assert!(f.juror_of(&name).unwrap().left_at.is_some());
     f.refused(&name, KleroterionError::Left, move |c| {
         c.try_leave(key).unwrap_err()
@@ -1200,7 +1208,10 @@ fn a_juror_leaves_and_withdraws_two_phases_later() {
     assert_eq!(f.juror_of(&name), None);
 
     // A juror who has not left cannot withdraw.
-    let other = (0..40).map(juror).find(|other| *other != name).unwrap();
+    let other = (0..f.jurors)
+        .map(juror)
+        .find(|other| *other != name)
+        .unwrap();
     let other_key = Secret::new(&other).key;
     f.refused(&other, KleroterionError::NotLeft, move |c| {
         c.try_withdraw(other_key).unwrap_err()

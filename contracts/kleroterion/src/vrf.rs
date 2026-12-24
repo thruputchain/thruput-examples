@@ -143,6 +143,7 @@ pub fn threshold(panel: u32, seats: u64) -> u64 {
     if seats <= u64::from(panel) {
         return u64::MAX;
     }
+    // Past the early return, the panel is below the seats, so the quotient is below 2⁶⁴.
     ((u128::from(panel) << 64) / u128::from(seats)) as u64
 }
 
