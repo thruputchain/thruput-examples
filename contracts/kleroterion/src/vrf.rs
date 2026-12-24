@@ -11,6 +11,7 @@
 //! host call multiplies points, and validates every point and scalar it is given.
 
 use thruput_sdk::crypto::{ristretto255_msm, sha256};
+use thruput_sdk::types::Ristretto255Point;
 use thruput_sdk::*;
 
 /// A compressed Ristretto255 point.
@@ -52,7 +53,9 @@ fn combine(a: &[u8; 32], p: &Point, b: &[u8; 32], q: &Point) -> Option<Point> {
     terms[32..64].copy_from_slice(p);
     terms[64..96].copy_from_slice(b);
     terms[96..].copy_from_slice(q);
-    ristretto255_msm(&terms).ok().map(|point| *point)
+    ristretto255_msm(&terms)
+        .ok()
+        .map(Ristretto255Point::into_inner)
 }
 
 /// The challenge for a proof by `owner`'s key: the first 16 bytes of the SHA-256 of
