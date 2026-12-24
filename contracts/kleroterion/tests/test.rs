@@ -1076,7 +1076,7 @@ fn a_juror_acts_once_in_a_block() {
     let f = Fixture::new(40);
     let id = f.disputed("deal");
     let drawn = f.drawn(id, 0);
-    let name = drawn[0].clone();
+    let (name, others) = (drawn[0].clone(), &drawn[1..QUORUM as usize]);
     let mut first = f.pending(&name, f.voting(id, &name, Party::Seller));
     let mut second = f.pending(&name, f.voting(id, &name, Party::Seller));
     assert_eq!(first.try_commit_transaction(), TryCommitResult::Ok);
@@ -1085,6 +1085,12 @@ fn a_juror_acts_once_in_a_block() {
     f.next();
     assert_eq!(f.tally(id, 0).cast, 1);
     assert_eq!(f.bond(&name), BOND - STAKE);
+    // Enough others vote with them for a verdict.
+    f.together(
+        others
+            .iter()
+            .map(|other| (other.clone(), f.voting(id, other, Party::Seller))),
+    );
 
     f.skip(PHASE);
     let mut first = f.pending("victor", f.revealing(id, &name, Party::Seller));
@@ -1095,6 +1101,26 @@ fn a_juror_acts_once_in_a_block() {
     f.next();
     assert_eq!(f.tally(id, 0).seller, 1);
     assert_eq!(f.bond(&name), BOND);
+    f.together(
+        others
+            .iter()
+            .map(|other| (other.clone(), f.revealing(id, other, Party::Seller))),
+    );
+
+    f.skip(PHASE);
+    let share = f.settle(id).share;
+    let key = Secret::new(&name).key;
+    let mut first = f.pending("victor", move |c| {
+        c.collect(id, key);
+    });
+    let mut second = f.pending("mallory", move |c| {
+        c.collect(id, key);
+    });
+    assert_eq!(first.try_commit_transaction(), TryCommitResult::Ok);
+    assert!(!conflicts(second.try_commit_transaction()).is_empty());
+    drop((first, second));
+    f.next();
+    assert_eq!(f.earned(&name), share - BOND);
 }
 
 // Joining adds a seat, and additions merge: a hundred jurors join in one block, as the fixture
