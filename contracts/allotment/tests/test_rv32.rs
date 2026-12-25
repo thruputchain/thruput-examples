@@ -7,6 +7,7 @@ use allotment::solve::{Bid, MAX_LOTS, solve};
 use allotment::*;
 use common::{BOND, FEE, Rng, addr, bidder, salt, start};
 use erc20::ERC20Client;
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
@@ -43,7 +44,7 @@ fn run<T: Send + 'static>(
     who: &ContractAddress,
     f: impl Fn() -> T,
 ) -> (T, Cost) {
-    let f = std::panic::AssertUnwindSafe(f);
+    let f = AssertUnwindSafe(f);
     let out = Arc::new(Mutex::new(None));
     let result = env.transact(|tx| {
         tx.call(who).run(|| {
@@ -133,7 +134,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
     });
     env.advance_block();
 
-    let most = |all: &mut Cost, gas: u64, stack: u32| {
+    let record_max = |all: &mut Cost, gas: u64, stack: u32| {
         *all = Cost {
             gas: all.gas.max(gas),
             stack: all.stack.max(stack),
@@ -149,7 +150,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
             AllotmentClient::new(&auction).seal(k, sealed, DEPOSIT);
             before - stats::gas_remaining()
         });
-        most(&mut seal, seal_gas, cost.stack);
+        record_max(&mut seal, seal_gas, cost.stack);
     }
 
     env.advance_block_at(start() + SEALING);
@@ -158,7 +159,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
         let (_, cost) = run(&env, &bidder(k), || {
             AllotmentClient::new(&auction).reveal(k, b, salt(k))
         });
-        most(&mut reveal, cost.gas, cost.stack);
+        record_max(&mut reveal, cost.gas, cost.stack);
     }
 
     env.advance_block_at(start() + SEALING + REVEALING);
@@ -182,7 +183,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
         let (_, cost) = run(&env, &addr("claimer"), || {
             AllotmentClient::new(&auction).claim(seat)
         });
-        most(&mut claim, cost.gas, cost.stack);
+        record_max(&mut claim, cost.gas, cost.stack);
     }
     env.advance_block();
     let (left, _) = run(&env, &addr("viewer"), || {

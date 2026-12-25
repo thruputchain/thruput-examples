@@ -20,8 +20,9 @@ What makes it a Thruput example:
   over a table of all 1,024 sets of lots. VCG then solves again once for each
   winner, without it. The costliest auction, 128 bids and ten winners, is
   eleven solves: 73 million gas in the RV32 guest, 7% of the billion a
-  transaction may use. Where computation is scarce, package auctions are solved off the chain,
-  and the chain is asked to trust the result or to check a proposed one.
+  transaction may use. Where computation is scarce, package auctions are
+  solved off the chain, and the chain is asked to trust the result or to check
+  a proposed one.
 - **A crowd seals in one block, and reveals in another.** A bid lives in a
   seat the bidder picks, so sealing and revealing write only the bidder's own
   seat. The count of seats only adds, and additions merge. In the tests, 64

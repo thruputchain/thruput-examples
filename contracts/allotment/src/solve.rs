@@ -60,8 +60,8 @@ pub fn best_welfare(
     table[sets - 1]
 }
 
-/// The bids a best packing sells to, read back from a `table` that [`best_welfare`] filled with no bid
-/// left out. On a tie it sells rather than keeps, and takes the lowest index.
+/// The bids a best packing sells to, read back from a `table` that [`best_welfare`] filled with
+/// no bid left out. On a tie it sells rather than keeps, and takes the lowest index.
 fn winners(bids: &[Bid], table: &[i128]) -> Vec<usize> {
     let mut set = table.len() - 1;
     let mut won = Vec::new();

@@ -213,16 +213,16 @@ impl Allotment {
             .or_throw(AllotmentError::NotInitialized)
     }
 
-    fn is_valid(terms: &Terms) -> bool {
+    fn terms_are_valid(terms: &Terms) -> bool {
         let currency = terms.currency;
-        let amount = 0..=MAX_VALUE;
+        let valid_amounts = 0..=MAX_VALUE;
         currency != ContractAddress::default()
             && currency != get_current_address()
             && !terms.reserves.is_empty()
-            && terms.reserves.iter().all(|r| amount.contains(r))
+            && terms.reserves.iter().all(|r| valid_amounts.contains(r))
             && (1..=MAX_SEATS).contains(&terms.seats)
-            && amount.contains(&terms.fee)
-            && amount.contains(&terms.bond)
+            && valid_amounts.contains(&terms.fee)
+            && valid_amounts.contains(&terms.bond)
             && get_block_timepoint() < terms.commit_end
             && terms.commit_end < terms.reveal_end
     }
@@ -286,14 +286,14 @@ impl Allotment {
     emits(Sealed, Revealed, Closed, Claimed)
 )]
 impl Allotment {
-    /// Start an auction, sold by the caller, in the transaction that deploys the contract. Reserves,
-    /// the fee and the bond are 0 to [`MAX_VALUE`]; sealing ends after this block.
+    /// Start an auction, sold by the caller, in the transaction that deploys the contract.
+    /// Reserves, the fee and the bond are 0 to [`MAX_VALUE`]; sealing ends after this block.
     pub fn initialize(&mut self, terms: Terms) {
         ensure(
             self.auction.try_get().none_if_missing().is_none(),
             AllotmentError::AlreadyInitialized,
         );
-        ensure(Self::is_valid(&terms), AllotmentError::InvalidTerms);
+        ensure(Self::terms_are_valid(&terms), AllotmentError::InvalidTerms);
         self.sealed.set(0);
         self.auction.set_exclusive(&Auction {
             seller: get_caller(),
@@ -392,8 +392,8 @@ impl Allotment {
         self.outcome.set_exclusive(&outcome);
 
         // The prices, every fee, and the lost bonds the revealed seats' shares leave.
-        let lost = terms.bond * i128::from(outcome.sealed - outcome.revealed);
-        let to_seller = outcome.revenue + terms.fee * i128::from(outcome.sealed) + lost
+        let lost_bonds = terms.bond * i128::from(outcome.sealed - outcome.revealed);
+        let to_seller = outcome.revenue + terms.fee * i128::from(outcome.sealed) + lost_bonds
             - outcome.bond_share * i128::from(outcome.revealed);
         if to_seller > 0 {
             terms.currency.client().transfer(&seller, to_seller);
