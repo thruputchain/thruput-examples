@@ -31,10 +31,11 @@ What makes it a Thruput example:
   revealed bids and their seats, never on the order they arrived in. When two
   packings tie, the lower seat wins, and the tests show that no tie-break
   changes anybody's payoff.
-- **Equal writes do not conflict.** So a seal, the close and a claim each take
-  an exclusive lock, because sending one twice in a block would otherwise take
-  a deposit twice, pay the seller twice, or refund a seat twice. A reveal takes
-  none: two reveals of one seat write the same bid, and nothing else.
+- **Equal writes merge, so some calls take a lock.** A seal, the close and a
+  claim each take an exclusive lock, because sending one twice in a block would
+  otherwise take a deposit twice, pay the seller twice, or refund a seat twice.
+  A reveal takes none: two reveals of one seat write the same bid, and nothing
+  else.
 
 Read [Counter](../counter/README.md) and [Voting](../voting/README.md) first.
 

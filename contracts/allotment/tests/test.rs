@@ -169,15 +169,15 @@ impl Fixture {
         out.lock().unwrap().take().unwrap()
     }
 
-    // Bidder `k` seals `bid` in seat `k`, with `DEPOSIT`.
-    fn seal(&self, k: u32, bid: Bid) {
-        let sealed = self.commitment(k, k, bid);
-        self.call(&bidder_name(k), move |c| c.seal(k, sealed, DEPOSIT));
+    // The bidder of the same number as `seat` seals `bid` in it, with `DEPOSIT`.
+    fn seal(&self, seat: u32, bid: Bid) {
+        let sealed = self.commitment(seat, seat, bid);
+        self.call(&bidder_name(seat), move |c| c.seal(seat, sealed, DEPOSIT));
     }
 
-    // Seat `k`'s bid, revealed by bidder `k`.
-    fn reveal(&self, k: u32, bid: Bid) {
-        self.call(&bidder_name(k), move |c| c.reveal(k, bid, salt(k)));
+    // The bidder of the same number as `seat` reveals its bid.
+    fn reveal(&self, seat: u32, bid: Bid) {
+        self.call(&bidder_name(seat), move |c| c.reveal(seat, bid, salt(seat)));
     }
 
     fn to_revealing(&self) {
@@ -238,7 +238,7 @@ fn prices(outcome: &Outcome) -> Vec<(u32, i128)> {
     outcome.wins.iter().map(|w| (w.seat, w.price)).collect()
 }
 
-/////////////////////// An auction ///////////////////////////////////////////////////////////////
+/////////////////////// An auction /////////////////////////////////////////////////////////////////
 
 // Three stalls in a row, reserves of 1. Bidder 0 wants stalls 0 and 1 together, for 50. Bidders 1
 // and 2 want one each, for 20 and 25. Bidder 3 wants stall 2, for 7.
@@ -341,7 +341,7 @@ fn the_outcome_is_live_until_the_close() {
     assert_eq!(f.outcome(), outcome);
 }
 
-/////////////////////// Concurrency ///////////////////////////////////////////////////////////////
+/////////////////////// Concurrency ////////////////////////////////////////////////////////////////
 
 // Sixty-four bidders seal in one block, and reveal in another. Each writes only its own seat, and
 // the count of seats only adds, so all of them land.
@@ -569,7 +569,7 @@ fn every_seat_claims_in_one_block() {
     assert_eq!(f.balance(&f.auction), 0);
 }
 
-/////////////////////// Seats, bonds and fees /////////////////////////////////////////////////////
+/////////////////////// Seats, bonds and fees //////////////////////////////////////////////////////
 
 // A bid never revealed loses its bond to the bids that were. Here one of four: each of the three
 // gets a third of it, and the seller what rounding leaves.
@@ -645,7 +645,7 @@ fn deposits_back_their_bids() {
     });
 }
 
-/////////////////////// Refusals //////////////////////////////////////////////////////////////////
+/////////////////////// Refusals ///////////////////////////////////////////////////////////////////
 
 // A reveal opens its seat's commitment and nothing else.
 #[test]

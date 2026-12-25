@@ -172,9 +172,9 @@ pub fn commitment(
     bid: &Bid,
     salt: &SHA256Hash,
 ) -> SHA256Hash {
-    const TAG: usize = COMMIT_DOMAIN.len();
-    let mut bytes = [0u8; TAG + 32 + 4 + 32 + 4 + 16 + 32];
-    let (tag, rest) = bytes.split_at_mut(TAG);
+    const TAG_LEN: usize = COMMIT_DOMAIN.len();
+    let mut bytes = [0u8; TAG_LEN + 32 + 4 + 32 + 4 + 16 + 32];
+    let (tag, rest) = bytes.split_at_mut(TAG_LEN);
     tag.copy_from_slice(COMMIT_DOMAIN);
     let (field, rest) = rest.split_at_mut(32);
     field.copy_from_slice(auction.as_ref());

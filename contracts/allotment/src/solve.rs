@@ -67,11 +67,11 @@ fn winners(bids: &[Bid], table: &[i128]) -> Vec<usize> {
     let mut won = Vec::new();
     while set != 0 {
         let low = set.isolate_lowest_one();
-        let sold = bids.iter().position(|bid| {
+        let sold_to = bids.iter().position(|bid| {
             let bundle = bid.bundle as usize;
             bundle & low != 0 && bundle & !set == 0 && bid.value + table[set ^ bundle] == table[set]
         });
-        match sold {
+        match sold_to {
             Some(k) => {
                 won.push(k);
                 set ^= bids[k].bundle as usize;

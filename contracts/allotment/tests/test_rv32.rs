@@ -140,30 +140,30 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
             stack: all.stack.max(stack),
         };
     };
-    let mut seal = Cost::default();
+    let mut seal_cost = Cost::default();
     for (k, &b) in (0u32..).zip(bids) {
         // The seal's own gas, without the allowance and the commitment the bidder computes.
-        let (seal_gas, cost) = run(&env, &bidder(k), || {
+        let (seal_gas, whole) = run(&env, &bidder(k), || {
             ERC20Client::new(&currency).adjust_allowance(&auction, DEPOSIT);
             let sealed = commitment(&auction, k, &bidder(k), &b, &salt(k));
             let before = stats::gas_remaining();
             AllotmentClient::new(&auction).seal(k, sealed, DEPOSIT);
             before - stats::gas_remaining()
         });
-        record_max(&mut seal, seal_gas, cost.stack);
+        record_max(&mut seal_cost, seal_gas, whole.stack);
     }
 
     env.advance_block_at(start() + SEALING);
-    let mut reveal = Cost::default();
+    let mut reveal_cost = Cost::default();
     for (k, &b) in (0u32..).zip(bids) {
         let (_, cost) = run(&env, &bidder(k), || {
             AllotmentClient::new(&auction).reveal(k, b, salt(k))
         });
-        record_max(&mut reveal, cost.gas, cost.stack);
+        record_max(&mut reveal_cost, cost.gas, cost.stack);
     }
 
     env.advance_block_at(start() + SEALING + REVEALING);
-    let (outcome, close) = run(&env, &addr("closer"), || {
+    let (outcome, close_cost) = run(&env, &addr("closer"), || {
         AllotmentClient::new(&auction)
             .with_gas_limit(CLOSE_GAS)
             .close()
@@ -178,29 +178,35 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
         assert_eq!((win.seat, win.price), (award.bid_index as u32, award.price));
     }
 
-    let mut claim = Cost::default();
+    let mut claim_cost = Cost::default();
     for seat in 0..seats {
         let (_, cost) = run(&env, &addr("claimer"), || {
             AllotmentClient::new(&auction).claim(seat)
         });
-        record_max(&mut claim, cost.gas, cost.stack);
+        record_max(&mut claim_cost, cost.gas, cost.stack);
     }
     env.advance_block();
     let (left, _) = run(&env, &addr("viewer"), || {
         ERC20Client::new(&currency).get_balance_of(&auction)
     });
     assert_eq!(left, 0);
-    [seal, reveal, close, claim]
+    [seal_cost, reveal_cost, close_cost, claim_cost]
 }
 
 #[test]
 #[ignore = "run via thruput test -p allotment"]
 fn guest_the_costliest_auctions() {
     for bids in costliest_auctions() {
-        let [seal, reveal, close, claim] = costs(&bids);
-        println!("seal {seal:?}, reveal {reveal:?}, close {close:?}, claim {claim:?}");
-        assert!(close.gas * 2 < CLOSE_GAS, "close took {} gas", close.gas);
-        for cost in [seal, reveal, close, claim] {
+        let [seal_cost, reveal_cost, close_cost, claim_cost] = costs(&bids);
+        println!(
+            "seal {seal_cost:?}, reveal {reveal_cost:?}, close {close_cost:?}, claim {claim_cost:?}"
+        );
+        assert!(
+            close_cost.gas * 2 < CLOSE_GAS,
+            "close took {} gas",
+            close_cost.gas
+        );
+        for cost in [seal_cost, reveal_cost, close_cost, claim_cost] {
             assert!(cost.stack < MAX_STACK, "{cost:?}");
         }
     }
