@@ -11,7 +11,7 @@ fn prices(solution: &Solution) -> Vec<(usize, i128)> {
     solution
         .awards
         .iter()
-        .map(|&Award { bid, price }| (bid, price))
+        .map(|&Award { bid_index, price }| (bid_index, price))
         .collect()
 }
 
@@ -71,7 +71,7 @@ fn the_solver_finds_the_best_packing() {
         assert_eq!(solution.welfare, best_by_brute_force(&bids, &reserves, 0));
 
         // The winners are a packing, and it reaches the best welfare.
-        let chosen = solution.awards.iter().map(|a| 1 << a.bid).sum();
+        let chosen = solution.awards.iter().map(|a| 1 << a.bid_index).sum();
         assert_eq!(welfare_of(&bids, &reserves, chosen), Some(solution.welfare));
 
         // The table holds the best welfare of every set of lots, not just of all of them.
@@ -106,7 +106,11 @@ fn prices_are_the_harm_each_winner_does() {
     for _ in 0..2_000 {
         let (bids, reserves) = instance(&mut rng);
         let solution = solve(&bids, &reserves);
-        for &Award { bid, price } in &solution.awards {
+        for &Award {
+            bid_index: bid,
+            price,
+        } in &solution.awards
+        {
             let without = best_by_brute_force(&bids, &reserves, 1 << bid);
             let others_now = solution.welfare - bids[bid].value;
             assert_eq!(price, without - others_now);
@@ -131,7 +135,7 @@ fn payoff(bids: &[Bid], reserves: &[i128], bidder: usize, report: i128) -> i128 
     solution
         .awards
         .iter()
-        .find(|award| award.bid == bidder)
+        .find(|award| award.bid_index == bidder)
         .map_or(0, |award| bids[bidder].value - award.price)
 }
 
@@ -170,7 +174,7 @@ fn ties_change_nobodys_payoff() {
                 })
                 .collect()
         };
-        let chosen = solution.awards.iter().map(|a| 1 << a.bid).sum();
+        let chosen = solution.awards.iter().map(|a| 1 << a.bid_index).sum();
         let ours = payoffs(chosen);
         let best: Vec<u32> = packings(&bids, &reserves, 0)
             .into_iter()

@@ -19,10 +19,11 @@ pub struct Bid {
     pub value: i128,
 }
 
-/// A winning bid, by its index in the bids solved for, and its price.
+/// A winning bid, and its price.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Award {
-    pub bid: usize,
+    /// The bid's index in the bids solved for.
+    pub bid_index: usize,
     pub price: i128,
 }
 
@@ -89,7 +90,7 @@ pub fn solve(bids: &[Bid], reserves: &[i128]) -> Solution {
             let others_now = welfare - bids[k].value;
             let others_without = best(bids, reserves, Some(k), &mut table);
             Award {
-                bid: k,
+                bid_index: k,
                 price: others_without - others_now,
             }
         })

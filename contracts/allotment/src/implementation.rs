@@ -247,8 +247,8 @@ impl Allotment {
             .awards
             .iter()
             .map(|award| {
-                let seat = seats[award.bid];
-                let bid = bids[award.bid];
+                let seat = seats[award.bid_index];
+                let bid = bids[award.bid_index];
                 Win {
                     seat,
                     bidder: self.seats.at(seat).get().bidder,
@@ -342,7 +342,7 @@ impl Allotment {
             terms.commit_end <= now && now < terms.reveal_end,
             AllotmentError::NotRevealing,
         );
-        let sealed = self
+        let taken = self
             .sealed_seat(&terms, seat)
             .or_throw(AllotmentError::EmptySeat);
         ensure(
@@ -356,11 +356,11 @@ impl Allotment {
             AllotmentError::InvalidBid,
         );
         ensure(
-            bid.value <= sealed.deposit - terms.fee,
+            bid.value <= taken.deposit - terms.fee,
             AllotmentError::NotCovered,
         );
-        let expected = commitment(&get_current_address(), seat, &sealed.bidder, &bid, &salt);
-        ensure(expected == sealed.commitment, AllotmentError::WrongReveal);
+        let expected = commitment(&get_current_address(), seat, &taken.bidder, &bid, &salt);
+        ensure(expected == taken.commitment, AllotmentError::WrongReveal);
 
         // Not exclusive: two reveals of one seat write the same bid, and nothing else.
         self.bids.at_mut(seat).set(&bid);
@@ -411,33 +411,33 @@ impl Allotment {
             .try_get()
             .none_if_missing()
             .or_throw(AllotmentError::NotClosed);
-        let sealed = self
+        let taken = self
             .sealed_seat(&terms, seat)
             .or_throw(AllotmentError::NothingToClaim);
 
-        let revealed = self.bids.at(seat).try_get().none_if_missing().is_some();
-        let refund = if revealed {
+        let was_revealed = self.bids.at(seat).try_get().none_if_missing().is_some();
+        let refund = if was_revealed {
             let price = outcome
                 .wins
                 .iter()
                 .find(|win| win.seat == seat)
                 .map_or(0, |win| win.price);
-            sealed.deposit - terms.fee - price + outcome.share
+            taken.deposit - terms.fee - price + outcome.share
         } else {
-            sealed.deposit - terms.fee - terms.bond
+            taken.deposit - terms.fee - terms.bond
         };
 
         // Exclusive: two claims in one block would both delete the seat, and deletes merge.
         self.seats.at_mut(seat).delete_exclusive();
-        if revealed {
+        if was_revealed {
             self.bids.at_mut(seat).delete_exclusive();
         }
         if refund > 0 {
-            terms.currency.client().transfer(&sealed.bidder, refund);
+            terms.currency.client().transfer(&taken.bidder, refund);
         }
         log_event(&Claimed {
             seat,
-            bidder: sealed.bidder,
+            bidder: taken.bidder,
             refund,
         });
         refund

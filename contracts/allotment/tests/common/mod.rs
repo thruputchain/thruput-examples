@@ -4,6 +4,9 @@
 use allotment::solve::Bid;
 use thruput_sdk::*;
 
+pub const FEE: i128 = 10;
+pub const BOND: i128 = 100;
+
 pub fn bid(lots: &[u32], value: i128) -> Bid {
     Bid {
         bundle: lots.iter().map(|lot| 1 << lot).sum(),
@@ -37,7 +40,7 @@ pub fn salt(k: u32) -> SHA256Hash {
 pub struct Rng(pub u64);
 
 impl Rng {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -45,6 +48,6 @@ impl Rng {
     }
 
     pub fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
+        self.next_u64() % n
     }
 }

@@ -5,7 +5,7 @@ mod common;
 
 use allotment::solve::{Bid, MAX_LOTS, solve};
 use allotment::*;
-use common::{Rng, addr, bidder, salt, start};
+use common::{BOND, FEE, Rng, addr, bidder, salt, start};
 use erc20::ERC20Client;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -124,8 +124,8 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
             currency: Address::new(currency),
             reserves: VecM(RESERVES.to_vec()),
             seats,
-            fee: 10,
-            bond: 100,
+            fee: FEE,
+            bond: BOND,
             commit_end: start() + SEALING,
             reveal_end: start() + SEALING + REVEALING,
         });
@@ -142,14 +142,14 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
     let mut seal = Cost { gas: 0, stack: 0 };
     for (k, &b) in (0u32..).zip(bids) {
         // The seal's own gas, without the allowance and the commitment the bidder computes.
-        let (gas, cost) = run(&env, &bidder(k), || {
+        let (seal_gas, cost) = run(&env, &bidder(k), || {
             ERC20Client::new(&currency).adjust_allowance(&auction, DEPOSIT);
             let sealed = commitment(&auction, k, &bidder(k), &b, &salt(k));
             let before = stats::gas_remaining();
             AllotmentClient::new(&auction).seal(k, sealed, DEPOSIT);
             before - stats::gas_remaining()
         });
-        most(&mut seal, gas, cost.stack);
+        most(&mut seal, seal_gas, cost.stack);
     }
 
     env.advance_block_at(start() + SEALING);
@@ -174,7 +174,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
     assert_eq!(outcome.wins.len(), MAX_LOTS as usize);
     assert_eq!(outcome.welfare, solution.welfare);
     for (win, award) in outcome.wins.iter().zip(&solution.awards) {
-        assert_eq!((win.seat, win.price), (award.bid as u32, award.price));
+        assert_eq!((win.seat, win.price), (award.bid_index as u32, award.price));
     }
 
     let mut claim = Cost { gas: 0, stack: 0 };

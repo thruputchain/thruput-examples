@@ -2,7 +2,7 @@ mod common;
 
 use allotment::solve::{Bid, MAX_LOTS, MAX_VALUE, solve};
 use allotment::*;
-use common::{Rng, addr, bid, bidder, bidder_name, salt, start};
+use common::{BOND, FEE, Rng, addr, bid, bidder, bidder_name, salt, start};
 use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
@@ -10,8 +10,6 @@ use thruput_sdk::*;
 
 // What each bidder starts with.
 const FUNDS: i128 = 1_000_000;
-const FEE: i128 = 10;
-const BOND: i128 = 100;
 // A deposit that covers any bid the tests make.
 const DEPOSIT: i128 = 10_000;
 
@@ -45,7 +43,7 @@ fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    _codes: [MockContract; 2],
+    codes: [MockContract; 2],
     auction: ContractAddress,
     currency: ContractAddress,
 }
@@ -98,7 +96,7 @@ impl Fixture {
 
         Self {
             env,
-            _codes: [code, token_code],
+            codes: [code, token_code],
             auction,
             currency,
         }
@@ -306,7 +304,7 @@ fn the_close_finds_what_the_solver_finds() {
     let expected: Vec<(u32, i128)> = solution
         .awards
         .iter()
-        .map(|a| (a.bid as u32, a.price))
+        .map(|a| (a.bid_index as u32, a.price))
         .collect();
     assert_eq!(prices(&outcome), expected);
     assert_eq!(outcome.welfare, solution.welfare);
@@ -727,7 +725,7 @@ fn each_phase_has_its_time() {
 #[test]
 fn terms_must_make_sense() {
     let f = Fixture::new(&[0], 4);
-    let code = *f._codes[0].as_hash();
+    let code = *f.codes[0].as_hash();
     let ok = terms(f.currency, &[0, 1], 4);
     let deployed = std::cell::Cell::new(0u8);
     let refused = |change: &dyn Fn(&mut Terms)| {
