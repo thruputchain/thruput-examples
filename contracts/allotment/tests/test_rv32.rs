@@ -30,7 +30,7 @@ fn artifact(name: &str) -> PathBuf {
 }
 
 // What a call cost, in gas, and the deepest stack it reached, in bytes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 struct Cost {
     gas: u64,
     stack: u32,
@@ -76,7 +76,7 @@ fn costliest_auctions() -> [Vec<Bid>; 2] {
         .collect();
     let losers = MAX_SEATS - MAX_LOTS;
     // Bundles of two to five lots.
-    let mixed = (0..losers).map(|_| {
+    let mixed_losers = (0..losers).map(|_| {
         let size = 2 + rng.below(4) as u32;
         let mut bundle = 0u32;
         while bundle.count_ones() < size {
@@ -87,14 +87,14 @@ fn costliest_auctions() -> [Vec<Bid>; 2] {
             value: 1_000 + rng.below(9_000) as i128,
         }
     });
-    let mixed = winners.iter().copied().chain(mixed).collect();
+    let mixed = winners.iter().copied().chain(mixed_losers).collect();
     // Lot 0 alone: a bid fits half of all sets of lots, the most any bid can, so the solver weighs
     // it most often.
-    let on_lot_0 = (0..losers).map(|_| Bid {
+    let losers_on_lot_0 = (0..losers).map(|_| Bid {
         bundle: 1,
         value: 1_000 + rng.below(9_000) as i128,
     });
-    let on_lot_0 = winners.iter().copied().chain(on_lot_0).collect();
+    let on_lot_0 = winners.iter().copied().chain(losers_on_lot_0).collect();
     [mixed, on_lot_0]
 }
 
@@ -139,7 +139,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
             stack: all.stack.max(stack),
         };
     };
-    let mut seal = Cost { gas: 0, stack: 0 };
+    let mut seal = Cost::default();
     for (k, &b) in (0u32..).zip(bids) {
         // The seal's own gas, without the allowance and the commitment the bidder computes.
         let (seal_gas, cost) = run(&env, &bidder(k), || {
@@ -153,7 +153,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
     }
 
     env.advance_block_at(start() + SEALING);
-    let mut reveal = Cost { gas: 0, stack: 0 };
+    let mut reveal = Cost::default();
     for (k, &b) in (0u32..).zip(bids) {
         let (_, cost) = run(&env, &bidder(k), || {
             AllotmentClient::new(&auction).reveal(k, b, salt(k))
@@ -177,7 +177,7 @@ fn costs(bids: &[Bid]) -> [Cost; 4] {
         assert_eq!((win.seat, win.price), (award.bid_index as u32, award.price));
     }
 
-    let mut claim = Cost { gas: 0, stack: 0 };
+    let mut claim = Cost::default();
     for seat in 0..seats {
         let (_, cost) = run(&env, &addr("claimer"), || {
             AllotmentClient::new(&auction).claim(seat)

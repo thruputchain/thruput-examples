@@ -37,7 +37,12 @@ pub struct Solution {
 
 /// The largest welfare any packing of `bids` reaches, leaving out bid `skip` if there is one.
 /// Afterwards `table[set]` is the best welfare for the lots in `set`.
-pub fn best(bids: &[Bid], reserves: &[i128], skip: Option<usize>, table: &mut [i128]) -> i128 {
+pub fn best_welfare(
+    bids: &[Bid],
+    reserves: &[i128],
+    skip: Option<usize>,
+    table: &mut [i128],
+) -> i128 {
     let sets = 1usize << reserves.len();
     table[0] = 0;
     for set in 1..sets {
@@ -55,7 +60,7 @@ pub fn best(bids: &[Bid], reserves: &[i128], skip: Option<usize>, table: &mut [i
     table[sets - 1]
 }
 
-/// The bids a best packing sells to, read back from a `table` that [`best`] filled with no bid
+/// The bids a best packing sells to, read back from a `table` that [`best_welfare`] filled with no bid
 /// left out. On a tie it sells rather than keeps, and takes the lowest index.
 fn winners(bids: &[Bid], table: &[i128]) -> Vec<usize> {
     let mut set = table.len() - 1;
@@ -83,12 +88,12 @@ fn winners(bids: &[Bid], table: &[i128]) -> Vec<usize> {
 /// 0 to [`MAX_VALUE`]: the contract checks both before it solves.
 pub fn solve(bids: &[Bid], reserves: &[i128]) -> Solution {
     let mut table = vec![0; 1 << reserves.len()];
-    let welfare = best(bids, reserves, None, &mut table);
+    let welfare = best_welfare(bids, reserves, None, &mut table);
     let awards = winners(bids, &table)
         .into_iter()
         .map(|k| {
             let others_now = welfare - bids[k].value;
-            let others_without = best(bids, reserves, Some(k), &mut table);
+            let others_without = best_welfare(bids, reserves, Some(k), &mut table);
             Award {
                 bid_index: k,
                 price: others_without - others_now,

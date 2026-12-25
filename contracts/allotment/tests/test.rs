@@ -43,7 +43,9 @@ fn conflicts(result: TryCommitResult) -> Vec<DbConflictCode> {
 
 struct Fixture {
     env: TestEnvironmentHandle,
-    codes: [MockContract; 2],
+    code: MockContract,
+    // Kept so that the token stays registered.
+    _token_code: MockContract,
     auction: ContractAddress,
     currency: ContractAddress,
 }
@@ -96,7 +98,8 @@ impl Fixture {
 
         Self {
             env,
-            codes: [code, token_code],
+            code,
+            _token_code: token_code,
             auction,
             currency,
         }
@@ -144,17 +147,22 @@ impl Fixture {
         });
     }
 
-    // The commitment that seals `bid` in `seat` for bidder `k`, with bidder `k`'s salt. Computed
-    // in a call frame, where the host answers SHA-256.
-    fn commitment(&self, seat: u32, k: u32, bid: Bid) -> SHA256Hash {
+    // The commitment that seals `bid` in `seat` for bidder `bidder_index`, with their salt.
+    // Computed in a call frame, where the host answers SHA-256.
+    fn commitment(&self, seat: u32, bidder_index: u32, bid: Bid) -> SHA256Hash {
         let auction = self.auction;
         let out = Arc::new(Mutex::new(None));
         let sink = Arc::clone(&out);
         self.env
             .transact(|tx| {
                 tx.call(&addr("tester")).run(AssertUnwindSafe(move || {
-                    *sink.lock().unwrap() =
-                        Some(commitment(&auction, seat, &bidder(k), &bid, &salt(k)))
+                    *sink.lock().unwrap() = Some(commitment(
+                        &auction,
+                        seat,
+                        &bidder(bidder_index),
+                        &bid,
+                        &salt(bidder_index),
+                    ))
                 }))
             })
             .assert_success();
@@ -247,7 +255,10 @@ fn an_auction_sells_bundles_at_vcg_prices() {
     assert_eq!(prices(&outcome), [(0, 45), (3, 1)]);
     assert_eq!(outcome.welfare, 57);
     assert_eq!(outcome.revenue, 46);
-    assert_eq!((outcome.sealed, outcome.revealed, outcome.share), (4, 4, 0));
+    assert_eq!(
+        (outcome.sealed, outcome.revealed, outcome.bond_share),
+        (4, 4, 0)
+    );
     assert_eq!(f.holder(0), Some(bidder(0)));
     assert_eq!(f.holder(1), Some(bidder(0)));
     assert_eq!(f.holder(2), Some(bidder(3)));
@@ -484,7 +495,7 @@ fn a_seat_revealed_twice_counts_once() {
     let outcome = f.close();
     // Seat 1 never revealed: its bond goes to seat 0, the one seat that did.
     assert_eq!(
-        (outcome.sealed, outcome.revealed, outcome.share),
+        (outcome.sealed, outcome.revealed, outcome.bond_share),
         (2, 1, BOND)
     );
     assert_eq!(f.claim(0), DEPOSIT - FEE + BOND);
@@ -585,7 +596,7 @@ fn bonds_not_revealed_go_to_those_who_reveal() {
     // what the pair bid of 60 offered beyond the other's bid: 60 - 30 and 60 - 40.
     assert_eq!(prices(&outcome), [(0, 30), (1, 20)]);
     assert_eq!((outcome.sealed, outcome.revealed), (4, 3));
-    assert_eq!(outcome.share, BOND / 3);
+    assert_eq!(outcome.bond_share, BOND / 3);
     assert_eq!(
         f.balance(&addr("seller")),
         50 + 4 * FEE + BOND - 3 * (BOND / 3)
@@ -725,7 +736,7 @@ fn each_phase_has_its_time() {
 #[test]
 fn terms_must_make_sense() {
     let f = Fixture::new(&[0], 4);
-    let code = *f.codes[0].as_hash();
+    let code = *f.code.as_hash();
     let ok = terms(f.currency, &[0, 1], 4);
     let deployed = std::cell::Cell::new(0u8);
     let refused = |change: &dyn Fn(&mut Terms)| {

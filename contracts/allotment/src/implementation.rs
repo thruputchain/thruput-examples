@@ -92,7 +92,7 @@ pub struct Outcome {
     /// Bids revealed.
     pub revealed: u32,
     /// What each revealed seat gets of the bonds lost by seats never revealed.
-    pub share: i128,
+    pub bond_share: i128,
 }
 
 #[contract_exception]
@@ -206,7 +206,7 @@ pub struct Allotment {
 }
 
 impl Allotment {
-    fn load(&self) -> Auction {
+    fn require_auction(&self) -> Auction {
         self.auction
             .try_get()
             .none_if_missing()
@@ -232,12 +232,16 @@ impl Allotment {
         self.seats.at(seat).try_get().none_if_missing()
     }
 
+    fn revealed_bid(&self, seat: u32) -> Option<Bid> {
+        self.bids.at(seat).try_get().none_if_missing()
+    }
+
     // Solve for the bids revealed so far.
     fn tally(&self, terms: &Terms) -> Outcome {
         let mut seats = Vec::new();
         let mut bids = Vec::new();
         for seat in 0..terms.seats {
-            if let Some(bid) = self.bids.at(seat).try_get().none_if_missing() {
+            if let Some(bid) = self.revealed_bid(seat) {
                 seats.push(seat);
                 bids.push(bid);
             }
@@ -261,7 +265,7 @@ impl Allotment {
 
         let sealed = self.sealed.get() as u32;
         let revealed = bids.len() as u32;
-        let share = if revealed == 0 {
+        let bond_share = if revealed == 0 {
             0
         } else {
             terms.bond * i128::from(sealed - revealed) / i128::from(revealed)
@@ -272,7 +276,7 @@ impl Allotment {
             welfare: solution.welfare,
             sealed,
             revealed,
-            share,
+            bond_share,
         }
     }
 }
@@ -300,7 +304,7 @@ impl Allotment {
     /// Take `seat` and seal a bid in it, taking `deposit` from the caller on an allowance. A bid
     /// may be worth at most the deposit less the fee.
     pub fn seal(&mut self, seat: u32, commitment: SHA256Hash, deposit: i128) {
-        let Auction { terms, .. } = self.load();
+        let Auction { terms, .. } = self.require_auction();
         ensure(
             get_block_timepoint() < terms.commit_end,
             AllotmentError::SealingClosed,
@@ -336,7 +340,7 @@ impl Allotment {
 
     /// Reveal the bid sealed in `seat`. Anyone who knows the salt may reveal it.
     pub fn reveal(&mut self, seat: u32, bid: Bid, salt: SHA256Hash) {
-        let Auction { terms, .. } = self.load();
+        let Auction { terms, .. } = self.require_auction();
         let now = get_block_timepoint();
         ensure(
             terms.commit_end <= now && now < terms.reveal_end,
@@ -346,7 +350,7 @@ impl Allotment {
             .sealed_seat(&terms, seat)
             .or_throw(AllotmentError::EmptySeat);
         ensure(
-            self.bids.at(seat).try_get().none_if_missing().is_none(),
+            self.revealed_bid(seat).is_none(),
             AllotmentError::AlreadyRevealed,
         );
         ensure(
@@ -374,7 +378,7 @@ impl Allotment {
     /// Close the auction once revealing has ended, and pay the seller. Anyone may call it, with
     /// [`CLOSE_GAS`].
     pub fn close(&mut self) -> Outcome {
-        let Auction { seller, terms } = self.load();
+        let Auction { seller, terms } = self.require_auction();
         ensure(
             get_block_timepoint() >= terms.reveal_end,
             AllotmentError::StillRevealing,
@@ -390,7 +394,7 @@ impl Allotment {
         // The prices, every fee, and the lost bonds the revealed seats' shares leave.
         let lost = terms.bond * i128::from(outcome.sealed - outcome.revealed);
         let to_seller = outcome.revenue + terms.fee * i128::from(outcome.sealed) + lost
-            - outcome.share * i128::from(outcome.revealed);
+            - outcome.bond_share * i128::from(outcome.revealed);
         if to_seller > 0 {
             terms.currency.client().transfer(&seller, to_seller);
         }
@@ -405,7 +409,7 @@ impl Allotment {
     /// Return what is left of `seat`'s deposit to its bidder, once closed, and return the refund.
     /// Anyone may call it.
     pub fn claim(&mut self, seat: u32) -> i128 {
-        let Auction { terms, .. } = self.load();
+        let Auction { terms, .. } = self.require_auction();
         let outcome = self
             .outcome
             .try_get()
@@ -415,14 +419,14 @@ impl Allotment {
             .sealed_seat(&terms, seat)
             .or_throw(AllotmentError::NothingToClaim);
 
-        let was_revealed = self.bids.at(seat).try_get().none_if_missing().is_some();
+        let was_revealed = self.revealed_bid(seat).is_some();
         let refund = if was_revealed {
             let price = outcome
                 .wins
                 .iter()
                 .find(|win| win.seat == seat)
                 .map_or(0, |win| win.price);
-            taken.deposit - terms.fee - price + outcome.share
+            taken.deposit - terms.fee - price + outcome.bond_share
         } else {
             taken.deposit - terms.fee - terms.bond
         };
@@ -444,31 +448,34 @@ impl Allotment {
     }
 
     pub fn auction(&self) -> Auction {
-        self.load()
+        self.require_auction()
     }
 
     /// The sealed bid in `seat`, until the seat is claimed.
     pub fn seat(&self, seat: u32) -> Option<Seat> {
-        self.sealed_seat(&self.load().terms, seat)
+        self.sealed_seat(&self.require_auction().terms, seat)
     }
 
     /// The bid revealed in `seat`, until the seat is claimed.
     pub fn bid(&self, seat: u32) -> Option<Bid> {
-        ensure(seat < self.load().terms.seats, AllotmentError::NoSuchSeat);
-        self.bids.at(seat).try_get().none_if_missing()
+        ensure(
+            seat < self.require_auction().terms.seats,
+            AllotmentError::NoSuchSeat,
+        );
+        self.revealed_bid(seat)
     }
 
     /// How the auction came out, or before the close, how it would on the bids revealed so far.
     pub fn outcome(&self) -> Outcome {
         match self.outcome.try_get().none_if_missing() {
             Some(outcome) => outcome,
-            None => self.tally(&self.load().terms),
+            None => self.tally(&self.require_auction().terms),
         }
     }
 
     /// Who won `lot`, once the auction has closed, or `None` if it stayed unsold.
     pub fn holder(&self, lot: u32) -> Option<ContractAddress> {
-        let lots = self.load().terms.reserves.len() as u32;
+        let lots = self.require_auction().terms.reserves.len() as u32;
         ensure(lot < lots, AllotmentError::NoSuchLot);
         let outcome = self
             .outcome

@@ -3,7 +3,7 @@
 
 mod common;
 
-use allotment::solve::{Award, Bid, Solution, best, solve};
+use allotment::solve::{Award, Bid, Solution, best_welfare, solve};
 use common::{Rng, bid};
 
 // Each winner's bid index and price.
@@ -76,7 +76,7 @@ fn the_solver_finds_the_best_packing() {
 
         // The table holds the best welfare of every set of lots, not just of all of them.
         let mut table = vec![0; 1 << reserves.len()];
-        best(&bids, &reserves, None, &mut table);
+        best_welfare(&bids, &reserves, None, &mut table);
         for set in 0..table.len() as u32 {
             let inside: Vec<Bid> = bids
                 .iter()
