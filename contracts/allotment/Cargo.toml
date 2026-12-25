@@ -1,0 +1,31 @@
+[package]
+name = "allotment"
+version = "0.1.0"
+description = "A sealed-bid package auction: the chain finds the best way to sell lots in bundles, and charges each winner what its win costs the others"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "allotment"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+
+[dev-dependencies]
+allotment = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
