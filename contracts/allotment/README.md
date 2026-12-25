@@ -18,9 +18,9 @@ What makes it a Thruput example:
 - **An exact combinatorial solve in one transaction.** Finding the best
   packing of bundles is NP-hard. With ten lots, the contract solves it exactly,
   over a table of all 1,024 sets of lots. VCG then solves again once for each
-  winner, without it. The largest auction, 128 bids and ten winners, is eleven
-  solves: 29 million gas in the RV32 guest, 3% of the billion a transaction may
-  use. Where computation is scarce, package auctions are solved off the chain,
+  winner, without it. The costliest auction, 128 bids and ten winners, is
+  eleven solves: 73 million gas in the RV32 guest, 7% of the billion a
+  transaction may use. Where computation is scarce, package auctions are solved off the chain,
   and the chain is asked to trust the result or to check a proposed one.
 - **A crowd seals in one block, and reveals in another.** A bid lives in a
   seat the bidder picks, so sealing and revealing write only the bidder's own
@@ -86,19 +86,21 @@ thruput build -p allotment
 thruput test -p allotment
 ```
 
-It runs the largest auction in the RV32 guest: ten lots, 128 seats, every bid
-revealed, and every lot won by a bid on it alone, so the close solves eleven
-times:
+It runs the costliest auctions in the RV32 guest: ten lots, 128 seats, every
+bid revealed, and every lot won by a bid on it alone, so the close solves eleven
+times. In one, the 118 losing bids are bundles of two to five lots. In the
+other, they are all on lot 0 alone. A bid on one lot fits half of all sets of
+lots, the most a bid can, so the solver weighs each of them most often:
 
-| Call | Gas |
-| --- | ---: |
-| A seal | 0.13M |
-| A reveal | 0.12M |
-| The close | 29.2M |
-| A claim | 0.21M |
+| Call | Mixed bundles | All on lot 0 |
+| --- | ---: | ---: |
+| A seal | 0.13M | 0.13M |
+| A reveal | 0.12M | 0.12M |
+| The close | 29.2M | 73.4M |
+| A claim | 0.21M | 0.21M |
 
-`CLOSE_GAS` is 64 million, and the test checks that it is at least twice what
-the close took. The deepest stack a call reaches is 7 KiB of the
+`CLOSE_GAS` is 160 million, and the test checks that it is at least twice what
+either close took. The deepest stack a call reaches is 7 KiB of the
 guest's 30, and the solver's table takes 16 KiB of its heap.
 
 ## How it works
@@ -151,7 +153,7 @@ another contract to act on.
 | A bid its deposit cannot pay | A bid is worth at most the deposit less the fee, and a price is at most its bid | `deposits_back_their_bids` |
 | A seal, close or claim sent twice in a block | Exclusive locks | `a_retried_seal_lands_once`, `two_closes_in_one_block_pay_once`, `a_seat_is_claimed_once` |
 | The block proposer's order | The outcome depends on bids and seats alone, and ties change no payoff | `the_order_of_the_reveals_does_not_matter`, `ties_change_nobodys_payoff` |
-| Unbounded work | At most 10 lots and 128 seats, so the costliest close is the one the guest test runs; seals, reveals and claims do constant work | `guest_the_largest_auction` |
+| Unbounded work | At most 10 lots and 128 seats, so the costliest close is the one the guest test runs; seals, reveals and claims do constant work | `guest_the_costliest_auctions` |
 | Storage | Bidders create at most two items a seat, and the seats are bounded, so the seller funds them all up front. Claims delete them | |
 
 What it does not protect against:

@@ -12,7 +12,7 @@ pub const MAX_SEATS: u32 = 128;
 pub const MAX_DEPOSIT: i128 = 1 << 100;
 
 /// Gas to give `close`: at least twice the costliest close, as `tests/test_rv32.rs` checks.
-pub const CLOSE_GAS: u64 = 64_000_000;
+pub const CLOSE_GAS: u64 = 160_000_000;
 
 /// Tags the hash that seals a bid.
 pub const COMMIT_DOMAIN: &[u8] = b"thruput-examples/allotment/commit";
