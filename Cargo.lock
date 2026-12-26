@@ -1805,6 +1805,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kleroterion"
+version = "0.1.0"
+dependencies = [
+ "curve25519-dalek 5.1.0",
+ "erc20",
+ "kleroterion",
+ "sha2",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
