@@ -243,6 +243,7 @@ dependencies = [
  "erc20",
  "thruput-erc20-if",
  "thruput-sdk",
+ "thruput-u256",
 ]
 
 [[package]]

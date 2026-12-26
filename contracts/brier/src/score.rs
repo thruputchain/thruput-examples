@@ -1,5 +1,5 @@
 //! How a forecast scores, and what it is paid: Lambert et al.'s weighted-score wagering mechanism
-//! with the quadratic score. Pure arithmetic, so a client computes the same off the chain.
+//! with the quadratic score. A client computes the same off the chain with `software-arithmetic`.
 
 use alloc::vec::Vec;
 use thruput_sdk::mul_div_u128;
@@ -84,7 +84,8 @@ impl Sums {
 
 /// What a revealed forecast of `chances` is paid if `outcome` happens, with `sums` including it:
 /// `wager·(1 + F/M) + wager·(score − crowd)/BEST_SCORE` rounded down, `crowd` being the scores
-/// averaged by wager, `M` the wagers revealed and `F` those forfeited. The payouts add up to `M + F`.
+/// averaged by wager, `M` the wagers revealed and `F` those forfeited. The payouts add up to `M + F`,
+/// less under a unit each.
 pub fn payout(wager: u128, chances: &[u32], outcome: usize, sums: &Sums) -> u128 {
     let numerator = BEST_SCORE * (sums.wagers + sums.forfeited)
         + sums.wagers * score(chances, outcome)

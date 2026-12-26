@@ -21,10 +21,14 @@ bench = false
 [features]
 entrypoints = []
 dev = ["thruput-sdk/dev"]
+# For a client computing payouts off the chain, outside a test: divide in software, not through
+# the runtime.
+software-arithmetic = ["dep:thruput-u256", "thruput-u256/software-arithmetic"]
 
 [dependencies]
 thruput-sdk = { workspace = true, features = ["alloc"] }
 thruput-erc20-if.workspace = true
+thruput-u256 = { workspace = true, optional = true }
 
 [dev-dependencies]
 brier = { path = ".", features = ["dev"] }

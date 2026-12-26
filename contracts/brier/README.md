@@ -16,7 +16,8 @@ wager. This is the weighted-score wagering mechanism of Lambert et al.,
 properties that matter on a chain:
 
 - **The truth is the best bet.** Whatever the others forecast, a forecaster
-  expects to be paid the most by forecasting what they believe.
+  expects to be paid the most by forecasting what they believe, up to under a
+  unit of rounding.
 - **It pays for itself.** The payouts add up to the wagers. There is no
   market maker, no subsidy and no house.
 - **Names do not matter.** One forecaster under two names is paid what one
@@ -52,7 +53,7 @@ Read [Counter](../counter/README.md) and [Voting](../voting/README.md) first.
 
 | File | What it does |
 | --- | --- |
-| [`src/score.rs`](src/score.rs) | How a forecast scores, the sums, and what each forecast is paid. Pure: a client computes the same off the chain. |
+| [`src/score.rs`](src/score.rs) | How a forecast scores, the sums, and what each forecast is paid. A client computes the same off the chain, with the `software-arithmetic` feature. |
 | [`src/implementation.rs`](src/implementation.rs) | The pool: entries, committing, revealing, resolving and claims. |
 | [`tests/score.rs`](tests/score.rs) | The mechanism's properties, and why forecasts are sealed. |
 | [`tests/test.rs`](tests/test.rs) | The pool, including the same-block cases. |
@@ -66,11 +67,12 @@ a node or npm:
 cargo test -p brier --locked
 ```
 
-Expected: **26 tests pass**, and 1 RV32 test is ignored.
+Expected: **27 tests pass**, and 1 RV32 test is ignored.
 
-[`tests/score.rs`](tests/score.rs) (9) checks the mechanism on hundreds of
+[`tests/score.rs`](tests/score.rs) (10) checks the mechanism on hundreds of
 random pools of two to eight outcomes. A forecaster expects less from every
-forecast but the one they believe. Splitting a wager between two names
+forecast but the one they believe. With tiny wagers, a forecast can aim at
+the rounding instead, and win under a unit, but never more. Splitting a wager between two names
 changes the payout by at most a unit of rounding. The payouts add up to what
 the pool took in, less under a unit an entry. When everyone agrees, everyone
 gets their wager back. The sums give every forecast's score. Then two tests
@@ -177,6 +179,7 @@ forecaster.
 | Copying the crowd at the last moment | Forecasts are sealed until committing ends, and bound to their forecaster. If they were public, forecasting their average would pay whatever happened: the score is concave, so the average scores at least the crowd's | `copying_the_crowd_would_win_whatever_happens`, `a_copied_commitment_cannot_be_revealed` |
 | Sealing every answer, then revealing the one that suits | A wager not revealed is lost, to the forecasts that were revealed: not to the creator or the resolver, who might have sealed it. What it forfeits is worth more than the choice | `sealing_every_answer_and_revealing_one_never_pays`, `wagers_not_revealed_go_to_those_who_reveal` |
 | One forecaster under many names | The payout is linear in the wager, and the crowd's score does not depend on how wagers are split | `splitting_a_wager_changes_nothing` |
+| Aiming at the rounding | Payouts round down, so with tiny wagers a lie can win back what rounding cost the truth: under a unit, never more. Use a currency whose unit is worth little | `rounding_is_all_a_lie_can_win` |
 | Paying out more than the pool holds | Payouts round down; the payouts add up to the pool, less under a unit an entry | `the_pool_pays_out_what_it_took_in`, `the_better_forecast_takes_from_the_worse` |
 | A resolver who never resolves | After `resolve_end` the pool is void, and every wager comes back | `a_pool_nobody_resolves_returns_every_wager` |
 | A commit, reveal or claim sent twice in a block | Exclusive locks | `a_retried_commit_lands_once`, `an_entry_revealed_twice_in_a_block_counts_once`, `an_entry_is_claimed_once` |
@@ -207,7 +210,10 @@ What it does not protect against:
 - **What a wager shows.** Wagers are public when committed, and a large one
   says its forecaster is confident.
 - **Rounding.** Payouts round down, and under a unit an entry stays in the
-  contract.
+  contract. With tiny wagers, that unit is worth aiming at: believing 50-50
+  against a forecaster sure of the other outcome, at a wager of 1 each, the
+  truth expects half a unit and copying them a whole one. Use a currency whose
+  unit is worth little, and a `min_wager` of many units.
 - **The question.** The contract keeps only the hash of the question and how
   it resolves. Publishing the text is up to the creator.
 

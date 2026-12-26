@@ -112,6 +112,38 @@ fn the_truth_is_the_best_bet() {
     });
 }
 
+// Payouts round down, so with tiny wagers a forecast can aim at the rounding: believing 50-50,
+// the truth expects half a unit, and copying the other's certainty a whole one. No lie wins more.
+#[test]
+fn rounding_is_all_a_lie_can_win() {
+    in_frame(|| {
+        let belief = [5_000, 5_000];
+        let other = [(1, vec![0, 10_000])];
+        let honest = expected_payout(&belief, &(1, belief.to_vec()), &other);
+        let copying = expected_payout(&belief, &(1, vec![0, 10_000]), &other);
+        assert_eq!(
+            (honest, copying),
+            (u128::from(PRECISION) / 2, u128::from(PRECISION))
+        );
+
+        // A lie can win back what rounding cost the truth, under a unit, and nothing beyond it.
+        let mut rng = Rng(0x5eed_0008);
+        for _ in 0..300 {
+            let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
+            let belief = rng.chances(outcomes);
+            let least = 1 + rng.below(20);
+            let others = random_others(&mut rng, outcomes, least);
+            let wager = 1 + u128::from(rng.below(20));
+            let honest = expected_payout(&belief, &(wager, belief.clone()), &others);
+            for _ in 0..20 {
+                let lie = rng.chances(outcomes);
+                let lying = expected_payout(&belief, &(wager, lie), &others);
+                assert!(lying < honest + u128::from(PRECISION));
+            }
+        }
+    });
+}
+
 // One forecaster under two names gets what one name gets: splitting a wager neither gains nor
 // loses, but for rounding.
 #[test]
