@@ -44,7 +44,8 @@ fn run<T: Send + 'static>(
         })
     });
     result.assert_success();
-    Arc::into_inner(out).unwrap().into_inner().unwrap().unwrap()
+    let value = out.lock().unwrap().take();
+    value.unwrap()
 }
 
 #[test]

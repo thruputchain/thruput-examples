@@ -12,7 +12,7 @@ pub const MAX_ENTRIES: u32 = 1 << 20;
 pub const MAX_WAGER: i128 = 1 << 76;
 
 /// Tags the hash that seals a forecast.
-pub const COMMIT_DOMAIN: &[u8] = b"thruput-examples/brier/commit";
+pub const COMMIT_DOMAIN: &[u8; 29] = b"thruput-examples/brier/commit";
 
 /// A question, and the terms forecasts on it are taken on. Fixed when the pool starts.
 #[contract_type]
@@ -176,7 +176,7 @@ pub fn commitment(
     salt: &SHA256Hash,
 ) -> SHA256Hash {
     let mut hasher = Hasher::new();
-    hasher.update(&COMMIT_DOMAIN);
+    hasher.update(COMMIT_DOMAIN);
     hasher.update(pool);
     hasher.update(&id.forecaster);
     hasher.update(&id.number.to_be_bytes());
@@ -250,8 +250,8 @@ impl Brier {
     }
 
     // The sums, with every wager not yet revealed counted as forfeited, and of the chance sums
-    // only those of `outcomes`.
-    fn sums(&self, outcomes: Range<u32>) -> Sums {
+    // only those of the outcomes in `outcome_range`.
+    fn sums(&self, outcome_range: Range<u32>) -> Sums {
         let wagers = self.revealed.get() as u128;
         let mut sums = Sums {
             wagers,
@@ -259,7 +259,7 @@ impl Brier {
             forfeited: self.committed.get() as u128 - wagers,
             ..Sums::default()
         };
-        for outcome in outcomes {
+        for outcome in outcome_range {
             sums.chances[outcome as usize] = self.chance_sums.at(outcome).get() as u128;
         }
         sums

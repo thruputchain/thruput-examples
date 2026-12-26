@@ -10,6 +10,7 @@ pub const PRECISION: u32 = 10_000;
 /// The most outcomes a question can have.
 pub const MAX_OUTCOMES: u32 = 8;
 
+// [`PRECISION`] as a `u128`, as the formulas below write it.
 const P: u128 = PRECISION as u128;
 
 /// The best score: a forecast that gave the outcome that happened all of its chance.

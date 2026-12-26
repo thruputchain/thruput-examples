@@ -8,6 +8,9 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
 
+// A forecast's chances, and the wager on it.
+type Forecast<'a> = (&'a [u32], i128);
+
 // What each forecaster starts with.
 const FUNDS: i128 = 1_000_000;
 
@@ -189,7 +192,7 @@ impl Fixture {
 
     // Commit every forecast, reveal every forecast, and move to resolving. Forecast `k` is
     // forecaster `k`'s.
-    fn run(&self, forecasts: &[(&[u32], i128)]) {
+    fn run(&self, forecasts: &[Forecast<'_>]) {
         for (k, &(chances, wager)) in (0..).zip(forecasts) {
             self.commit(k, chances, wager);
         }
@@ -224,7 +227,7 @@ impl Fixture {
 }
 
 // The payouts the scoring module computes for `forecasts`, all revealed, if `outcome` happens.
-fn expected_payouts(forecasts: &[(&[u32], i128)], forfeited: i128, outcome: u32) -> Vec<i128> {
+fn expected_payouts(forecasts: &[Forecast<'_>], forfeited: i128, outcome: u32) -> Vec<i128> {
     common::in_frame({
         let forecasts: Vec<(Vec<u32>, i128)> = forecasts
             .iter()
@@ -257,7 +260,7 @@ fn expected_payouts(forecasts: &[(&[u32], i128)], forfeited: i128, outcome: u32)
 #[test]
 fn the_better_forecast_takes_from_the_worse() {
     let f = Fixture::new(2, 10, 3);
-    let forecasts: [(&[u32], i128); 3] = [
+    let forecasts: [Forecast<'_>; 3] = [
         (&[9_000, 1_000], 1_000),
         (&[6_000, 4_000], 1_000),
         (&[2_000, 8_000], 1_000),
@@ -313,7 +316,7 @@ fn the_crowd_and_the_quotes_follow_the_reveals() {
     );
 
     f.to_resolving();
-    let forecasts: [(&[u32], i128); 2] =
+    let forecasts: [Forecast<'_>; 2] =
         [(&[5_000, 3_000, 2_000], 100), (&[2_000, 3_000, 5_000], 300)];
     for outcome in 0..3 {
         let expected = expected_payouts(&forecasts, 0, outcome);
@@ -444,7 +447,7 @@ fn a_crowd_commits_reveals_and_claims_in_one_block_each() {
 // The sums are sums: revealing in one order or the opposite pays everyone the same.
 #[test]
 fn the_order_of_the_reveals_does_not_matter() {
-    let forecasts: [(&[u32], i128); 4] = [
+    let forecasts: [Forecast<'_>; 4] = [
         (&[8_000, 2_000], 50),
         (&[4_000, 6_000], 70),
         (&[5_500, 4_500], 20),
