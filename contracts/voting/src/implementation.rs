@@ -241,7 +241,7 @@ impl Voting {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "`poll_count` is only set to a `u64` id plus one, below `u64::MAX`"
+        reason = "`create_poll` checks `id < u64::MAX` before storing `id + 1`"
     )]
     pub fn count(&self) -> u64 {
         self.poll_count.try_get().none_if_missing().unwrap_or(0) as u64

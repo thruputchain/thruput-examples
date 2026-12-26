@@ -66,8 +66,8 @@ pub fn clear(yes: &mut Book, no: &mut Book) -> Clearing {
         clippy::cast_possible_truncation,
         reason = "`yes_price` is a tick below `PAR`"
     )]
-    let yes_price_u32 = yes_price as u32;
-    result.yes_price = Some(yes_price_u32);
+    let tick = yes_price as u32;
+    result.yes_price = Some(tick);
 
     // The smaller side sets volume, so at most one side needs rationing.
     for (side, book, tick) in [(Side::Yes, yes, yes_price), (Side::No, no, no_price)] {

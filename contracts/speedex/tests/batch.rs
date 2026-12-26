@@ -310,6 +310,20 @@ fn malformed_offers_are_refused() {
 }
 
 #[test]
+fn level_ratio_is_only_defined_on_the_grid() {
+    let x = Exchange::setup();
+    let top = GRID.levels() - 1;
+    let ratio = x
+        .as_user(&TEST, || x.client().try_level_ratio(top))
+        .unwrap();
+    assert_eq!(ratio.unwrap(), GRID.ratio(top));
+    let past = x
+        .as_user(&TEST, || x.client().try_level_ratio(top + 1))
+        .unwrap();
+    assert_eq!(speedex_error(past), SpeedexError::InvalidPrice);
+}
+
+#[test]
 fn an_epoch_groups_several_blocks_into_one_batch() {
     let x = Exchange::setup_with(4);
     x.mint(&ALICE, A, 10 * UNIT);

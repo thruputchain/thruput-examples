@@ -32,7 +32,8 @@ remote = ["thruput-sdk/remote"]
 [lints]
 # The contract macro generates methods from the specification-fixed create_token ABI.
 clippy.too_many_arguments = "allow"
-# Matches [workspace.lints.clippy] in the root Cargo.toml.
+# The cast lints from [workspace.lints.clippy] in the root Cargo.toml, repeated
+# because this crate needs its own table.
 clippy.cast_possible_truncation = "warn"
 clippy.cast_possible_wrap = "warn"
 clippy.cast_sign_loss = "warn"

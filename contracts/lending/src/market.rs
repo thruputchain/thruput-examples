@@ -98,7 +98,7 @@ fn asset_index(asset: u32) -> usize {
     i
 }
 
-/// The storage index of the asset at position `i` of a per-asset array.
+/// The asset id of position `i` in a per-asset array: the inverse of `asset_index`.
 #[expect(clippy::cast_possible_truncation, reason = "`i` is below `ASSETS`")]
 fn asset_id(i: usize) -> u32 {
     debug_assert!(i < ASSETS);

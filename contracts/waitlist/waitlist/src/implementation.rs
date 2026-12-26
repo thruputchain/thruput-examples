@@ -88,7 +88,7 @@ impl Waitlist {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "each `join` adds one, so the count never reaches `u64::MAX`"
+        reason = "each `join` adds one and `serve` never adds, so passing `u64::MAX` takes 2^64 joins"
     )]
     pub fn waiting(&self) -> u64 {
         self.waiting.get() as u64

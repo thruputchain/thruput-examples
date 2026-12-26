@@ -360,7 +360,7 @@ impl Lcg {
     }
 
     fn index(&mut self, n: usize) -> usize {
-        usize::try_from(self.below(n as u64)).unwrap()
+        usize::try_from(self.below(u64::try_from(n).unwrap())).unwrap()
     }
 
     fn level(&mut self, grid: Grid) -> u32 {

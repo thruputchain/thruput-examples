@@ -264,6 +264,7 @@ fn book_key(index: usize) -> u32 {
 
 // A token amount as the `i128` ERC-20 transfers and the histogram take. Offers are below
 // `engine::MAX_AMOUNT`; only a payout can be larger.
+#[inline(never)]
 fn token_amount(amount: u128) -> i128 {
     i128::try_from(amount).or_throw(SpeedexError::PayoutTooLarge)
 }
