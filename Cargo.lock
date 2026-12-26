@@ -236,6 +236,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "brier"
+version = "0.1.0"
+dependencies = [
+ "brier",
+ "erc20",
+ "thruput-erc20-if",
+ "thruput-sdk",
+ "thruput-u256",
+]
+
+[[package]]
 name = "bs58"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

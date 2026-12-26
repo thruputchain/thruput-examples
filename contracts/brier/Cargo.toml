@@ -1,0 +1,35 @@
+[package]
+name = "brier"
+version = "0.1.0"
+description = "A forecasting pool that pays each forecast by how much better it scored than the crowd's, so that the honest forecast is the best bet"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "brier"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+# For a client computing payouts off the chain, outside a test: divide in software, not through
+# the runtime.
+software-arithmetic = ["dep:thruput-u256", "thruput-u256/software-arithmetic"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if.workspace = true
+thruput-u256 = { workspace = true, optional = true }
+
+[dev-dependencies]
+brier = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
