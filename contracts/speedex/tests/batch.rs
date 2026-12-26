@@ -99,6 +99,11 @@ fn a_binding_limit_fills_partially_and_refunds_the_rest() {
 
     let [alice_a, alice_b, _] = x.balances(&ALICE);
     let [bob_a, bob_b, _] = x.balances(&BOB);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a positive amount"
+    )]
     let expected_sold = (30.0 * UNIT as f64 / r) as u128;
     assert!(
         alice_a.abs_diff(100 * UNIT - expected_sold) < UNIT,
@@ -339,7 +344,8 @@ fn identical_offers_in_one_block_cannot_share_a_record() {
 
     let first = x.submit(&ALICE, A, B, 10 * UNIT, px(1.0));
     let second = x.as_user(&ALICE, || {
-        x.token(A).adjust_allowance(&x.addr, (10 * UNIT) as i128);
+        x.token(A)
+            .adjust_allowance(&x.addr, i128::try_from(10 * UNIT).unwrap());
         x.client().submit_offer(A, B, 10 * UNIT, px(1.0))
     });
     assert!(second.is_err(), "the duplicate must not commit");
@@ -363,7 +369,7 @@ fn a_grid_finer_than_the_engine_supports_is_refused_at_initialization() {
     // Eight distinct addresses; `initialize` does not check that they are tokens.
     let mut assets = [Address::default(); MAX_ASSETS];
     for (i, a) in assets.iter_mut().enumerate() {
-        *a = ContractAddress::new([i as u8 + 1; 32]).into();
+        *a = ContractAddress::new([u8::try_from(i).unwrap() + 1; 32]).into();
     }
 
     let (wide, tireless, narrow) = x

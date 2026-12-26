@@ -67,7 +67,7 @@ fn ring_trade_rv32() {
         for (user, sell, _) in users {
             tokens[sell as usize]
                 .client()
-                .mint(user, (1000 * UNIT) as i128);
+                .mint(user, i128::try_from(1000 * UNIT).unwrap());
         }
     });
     env.advance_block();
@@ -81,7 +81,7 @@ fn ring_trade_rv32() {
             run(&env, user, || {
                 tokens[sell as usize]
                     .client()
-                    .adjust_allowance(&exchange, (1000 * UNIT) as i128);
+                    .adjust_allowance(&exchange, i128::try_from(1000 * UNIT).unwrap());
                 client.submit_offer(sell, buy, 1000 * UNIT, PRICE_ONE * 9 / 10)
             })
         })
@@ -96,7 +96,9 @@ fn ring_trade_rv32() {
     let level = grid.level_for(PRICE_ONE * 9 / 10).unwrap();
     let mut cells: Vec<u32> = users
         .iter()
-        .map(|&(_, sell, buy)| (engine::book(sell as usize, buy as usize) as u32) << 20 | level)
+        .map(|&(_, sell, buy)| {
+            u32::try_from(engine::book(sell as usize, buy as usize)).unwrap() << 20 | level
+        })
         .collect();
     cells.sort_unstable();
     let cells: Vec<u8> = cells.iter().flat_map(|c| c.to_le_bytes()).collect();
@@ -113,7 +115,7 @@ fn ring_trade_rv32() {
         let got = run(&env, &TEST, || {
             tokens[buy as usize].client().get_balance_of(user)
         });
-        assert!(got >= (980 * UNIT) as i128, "{got}");
+        assert!(got >= i128::try_from(980 * UNIT).unwrap(), "{got}");
     }
 }
 
@@ -144,7 +146,7 @@ fn largest_clearing_fits_the_guest_rv32() {
         .map(|v| v.parse().unwrap())
         .unwrap_or(MAX_ASSETS);
     let (exchange, tokens) = run(&env, &TEST, || {
-        let tokens: Vec<Address<ERC20Client>> = (0..n as u8)
+        let tokens: Vec<Address<ERC20Client>> = (0..u8::try_from(n).unwrap())
             .map(|i| {
                 let nonce = DeployNonce::new(SHA256Hash::from([i + 1; 32]));
                 let t = token_hash.deploy(&nonce);
@@ -156,9 +158,14 @@ fn largest_clearing_fits_the_guest_rv32() {
         let exchange = exchange_hash.deploy(&BIG_EXCHANGE_NONCE);
         let mut assets = [Address::default(); MAX_ASSETS];
         assets[..n].copy_from_slice(&tokens);
-        exchange
-            .client()
-            .initialize(n as u32, assets, 1, grid.octaves, grid.level_bits, 64);
+        exchange.client().initialize(
+            u32::try_from(n).unwrap(),
+            assets,
+            1,
+            grid.octaves,
+            grid.level_bits,
+            64,
+        );
         (exchange, tokens)
     });
     env.advance_block();
@@ -176,14 +183,15 @@ fn largest_clearing_fits_the_guest_rv32() {
     let mut id = None;
     let cells_wanted: u32 = std::env::var("SPEEDEX_RV32_CELLS")
         .map(|v| v.parse().unwrap())
-        .unwrap_or(max_clear_cells(n) as u32);
+        .unwrap_or(u32::try_from(max_clear_cells(n)).unwrap());
+    let n32 = u32::try_from(n).unwrap();
     for i in 0..cells_wanted {
-        let books = (n * (n - 1)) as u32;
-        let (sell, buy) = (i % books / (n as u32 - 1), i % books % (n as u32 - 1));
+        let books = n32 * (n32 - 1);
+        let (sell, buy) = (i % books / (n32 - 1), i % books % (n32 - 1));
         let buy = if buy >= sell { buy + 1 } else { buy };
         let level = grid.levels() / 2 - 100 + i / books;
         let min_price = grid.ratio(level);
-        cells.push((engine::book(sell as usize, buy as usize) as u32) << 20 | level);
+        cells.push(u32::try_from(engine::book(sell as usize, buy as usize)).unwrap() << 20 | level);
         let this = run(&env, &ALICE, || {
             client.submit_offer(sell, buy, 1000 * UNIT, min_price)
         });

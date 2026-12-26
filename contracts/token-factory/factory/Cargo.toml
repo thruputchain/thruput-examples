@@ -49,3 +49,6 @@ thruput-signing = { workspace = true }
 thruput-json-rpc-types = { workspace = true }
 tokio = { workspace = true }
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

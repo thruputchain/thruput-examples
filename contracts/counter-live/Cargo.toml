@@ -17,3 +17,6 @@ test = false
 counter = { path = "../counter", features = ["dev", "remote"] }
 thruput-testkit = { workspace = true }
 tokio = { workspace = true }
+
+[lints]
+workspace = true

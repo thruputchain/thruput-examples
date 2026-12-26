@@ -116,8 +116,11 @@ impl PausableLedger {
         self.paused.try_get().none_if_missing().unwrap_or(false)
     }
 
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "a `Balance` is non-negative by construction"
+    )]
     fn _balance_of(&self, owner: &ContractAddress) -> u128 {
-        // A `Balance` is non-negative by construction, so the cast is lossless.
         self.balances.at(owner).get() as u128
     }
 

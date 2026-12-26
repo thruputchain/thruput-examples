@@ -5,6 +5,11 @@ use speedex::engine::*;
 /// The round cap every test clears with.
 const ROUNDS: u32 = 64;
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "test prices are positive and in range"
+)]
 fn px(x: f64) -> Price {
     (x * PRICE_ONE as f64).round() as Price
 }
@@ -109,7 +114,7 @@ fn grid_is_geometric_and_rounds_limits_up() {
         previous = r;
     }
     // Exact where the fraction is a single bit: 2^(1/2) at level 8192 + 2048.
-    let sqrt2 = (2f64.sqrt() * PRICE_ONE as f64).round() as Price;
+    let sqrt2 = px(2f64.sqrt());
     assert!(GRID.ratio(8192 + 2048).abs_diff(sqrt2) <= 1);
 
     // A limit lands on its level exactly, or on the next one up.
@@ -236,6 +241,11 @@ fn a_limit_that_binds_fills_partially_at_the_limit() {
     let fa = fill_of(&a_for_b, &c, &fills);
     let fb = fill_of(&b_for_a, &c, &fills);
     assert_eq!(fb.sold, 30_000_000, "{fb:?}");
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a positive amount"
+    )]
     let expected_a = (30_000_000.0 / r) as u128;
     assert!(fa.sold.abs_diff(expected_a) <= 2, "{fa:?} vs {expected_a}");
     assert!(fa.bought.abs_diff(30_000_000) <= 2, "{fa:?}");
@@ -348,6 +358,14 @@ impl Lcg {
     fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
+
+    fn index(&mut self, n: usize) -> usize {
+        usize::try_from(self.below(n as u64)).unwrap()
+    }
+
+    fn level(&mut self, grid: Grid) -> u32 {
+        u32::try_from(self.below(grid.levels().into())).unwrap()
+    }
 }
 
 #[test]
@@ -365,15 +383,15 @@ fn a_batch_of_two_thousand_cells_clears_through_the_coarse_price_search() {
     let mut buckets = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     while buckets.len() < 2048 {
-        let sell = rng.below(n as u64) as usize;
-        let buy = (sell + 1 + rng.below(n as u64 - 1) as usize) % n;
-        let level = rng.below(grid.levels() as u64) as u32;
+        let sell = rng.index(n);
+        let buy = (sell + 1 + rng.index(n - 1)) % n;
+        let level = rng.level(grid);
         if !seen.insert((sell, buy, level)) {
             continue;
         }
         buckets.push(Bucket {
-            sell: sell as u8,
-            buy: buy as u8,
+            sell: u8::try_from(sell).unwrap(),
+            buy: u8::try_from(buy).unwrap(),
             level,
             limit: grid.ratio(level),
             amount: MIN_AMOUNT + rng.below(1 << 40) as u128,
@@ -392,20 +410,20 @@ fn random_batches_are_sound_and_respect_every_limit() {
     let mut most_pivots = 0;
 
     for trial in 0..300 {
-        let n = 2 + rng.below(4) as usize;
+        let n = 2 + rng.index(4);
         let grid = Grid {
-            octaves: 1 + rng.below(3) as u32,
-            level_bits: 1 + rng.below(12) as u32,
+            octaves: 1 + u32::try_from(rng.below(3)).unwrap(),
+            level_bits: 1 + u32::try_from(rng.below(12)).unwrap(),
         };
-        let n_buckets = 1 + rng.below(12) as usize;
+        let n_buckets = 1 + rng.index(12);
 
         // Aggregate buckets, each standing for one to three offers of the same level.
         let mut buckets: Vec<Bucket> = Vec::new();
         let mut offers: Vec<(usize, usize, u32, u128)> = Vec::new();
         for _ in 0..n_buckets {
-            let sell = rng.below(n as u64) as usize;
-            let buy = (sell + 1 + rng.below(n as u64 - 1) as usize) % n;
-            let level = rng.below(grid.levels() as u64) as u32;
+            let sell = rng.index(n);
+            let buy = (sell + 1 + rng.index(n - 1)) % n;
+            let level = rng.level(grid);
             if let Some(b) = buckets
                 .iter_mut()
                 .find(|b| (b.sell as usize, b.buy as usize, b.level) == (sell, buy, level))
@@ -427,8 +445,8 @@ fn random_batches_are_sound_and_respect_every_limit() {
                 total += amount;
             }
             buckets.push(Bucket {
-                sell: sell as u8,
-                buy: buy as u8,
+                sell: u8::try_from(sell).unwrap(),
+                buy: u8::try_from(buy).unwrap(),
                 level,
                 limit: grid.ratio(level),
                 amount: total,

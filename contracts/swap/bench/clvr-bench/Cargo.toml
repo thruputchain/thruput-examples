@@ -29,3 +29,6 @@ swap-clvr-driver = { path = "../../clvr-driver" }
 
 [dev-dependencies]
 clvr-bench = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

@@ -86,7 +86,7 @@ fn a_crank_never_claims_without_draining() {
         let etx = setup_etx()?;
 
         // Each step ends with its one request drained, so the queue is empty for the next.
-        for extra in (0..=3 * CLAIM_GAS).step_by(STEP as usize) {
+        for extra in (0..=3 * CLAIM_GAS).step_by(usize::try_from(STEP).unwrap()) {
             let gas = EPILOGUE_GAS + REQUEST_GAS_MAX + extra;
 
             enqueue(&etx)?;

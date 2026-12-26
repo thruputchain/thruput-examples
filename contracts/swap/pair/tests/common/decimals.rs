@@ -17,6 +17,11 @@ pub fn decimalized(n: u128) -> f64 {
 // Return a token amount approximately corresponding to a floating-point amount
 // times the decimal factor.  (For test rigs.)
 //
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "test amounts are non-negative and well within u128"
+)]
 pub const fn undecimalize(f: f64) -> u128 {
     (f * DECIMAL_FACTOR as f64) as u128
 }

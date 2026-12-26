@@ -78,12 +78,18 @@ impl Waitlist {
         // every block that changes its load keeps an exact fee across blocks nobody joins in.
         self.fee.update(waiting);
 
+        #[expect(clippy::cast_possible_truncation, reason = "at most `count`, a `u32`")]
         let served = waiting.min(u128::from(count)) as u32;
         self.waiting.decrease(i128::from(served));
         served
     }
 
     /// How many are waiting.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "each `join` adds one, so the count never reaches `u64::MAX`"
+    )]
     pub fn waiting(&self) -> u64 {
         self.waiting.get() as u64
     }
@@ -94,6 +100,7 @@ impl Waitlist {
     }
 
     // The backlog: as of this block's start, plus whatever this transaction has changed.
+    #[expect(clippy::cast_sign_loss, reason = "a `Balance` is non-negative")]
     fn backlog(&self) -> u128 {
         self.waiting.get() as u128
     }

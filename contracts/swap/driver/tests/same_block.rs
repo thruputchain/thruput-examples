@@ -197,8 +197,10 @@ fn revoking_the_allowance_starves_a_queued_request() {
 
         // Alice thinks better of it.
         etx.exec_user_tx(ALICE, |_| {
-            ctx.token0()
-                .adjust_allowance(&ctx.request_handler_addr, -(SWAP_IN_AMT as i128));
+            ctx.token0().adjust_allowance(
+                &ctx.request_handler_addr,
+                -i128::try_from(SWAP_IN_AMT).unwrap(),
+            );
         })?;
 
         let (crank, counts) = crank_capturing(&etx);
@@ -249,8 +251,10 @@ fn user_requests_a_swap(etx: &Etx, user: User) -> Result<RequestId> {
     let ctx = etx.ctx;
 
     etx.exec_user_tx(user, |_| {
-        ctx.token0()
-            .adjust_allowance(&ctx.request_handler_addr, SWAP_IN_AMT as i128);
+        ctx.token0().adjust_allowance(
+            &ctx.request_handler_addr,
+            i128::try_from(SWAP_IN_AMT).unwrap(),
+        );
     })?;
 
     etx.exec_tx(&ROUTER_ADDR, move || {

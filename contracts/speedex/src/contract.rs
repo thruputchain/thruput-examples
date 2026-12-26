@@ -106,7 +106,7 @@ pub enum SpeedexError {
     InvalidAsset = 3,
     /// An amount below [`engine::MIN_AMOUNT`] or at or above [`engine::MAX_AMOUNT`].
     InvalidAmount = 4,
-    /// A zero limit, or one above the top of the grid.
+    /// A zero limit, one above the top of the grid, or a level off the grid.
     InvalidPrice = 5,
     /// `clear_batch` was asked for a batch whose epoch has not ended.
     BatchOpen = 6,
@@ -128,6 +128,8 @@ pub enum SpeedexError {
     /// `clear_batch` was given a cell list that does not account for everything offered in the
     /// batch: some orderbook's listed cells do not sum to its total.
     BatchMismatch = 14,
+    /// `settle_offer` computed a payout that does not fit an ERC-20 transfer's `i128`.
+    PayoutTooLarge = 15,
 }
 
 /// How the exchange was set up.
@@ -254,6 +256,18 @@ fn cell(book: u32, level: u32) -> u32 {
     (book << LEVEL_BITS) | level
 }
 
+// A book index (see `engine::book`) as the `u32` the storage maps are keyed by. Valid asset
+// indices give an index below `MAX_BOOKS`.
+fn book_key(index: usize) -> u32 {
+    u32::try_from(index).or_throw(SpeedexError::InvalidAsset)
+}
+
+// A token amount as the `i128` ERC-20 transfers and the histogram take. Offers are below
+// `engine::MAX_AMOUNT`; only a payout can be larger.
+fn token_amount(amount: u128) -> i128 {
+    i128::try_from(amount).or_throw(SpeedexError::PayoutTooLarge)
+}
+
 impl Speedex {
     #[inline(never)]
     fn cfg(&self) -> Config {
@@ -269,7 +283,8 @@ impl Speedex {
 
     #[inline(never)]
     fn batch_of_height(cfg: &Config) -> BatchId {
-        let height = get_block_height().as_blocks().max(0) as u64;
+        // Block heights are never negative.
+        let height = u64::try_from(get_block_height().as_blocks()).unwrap_or(0);
         height / cfg.epoch_len
     }
 
@@ -365,15 +380,18 @@ impl Speedex {
             .or_throw(SpeedexError::InvalidPrice);
 
         let owner = get_caller();
-        Self::token(&cfg, sell).transfer_from(&owner, &get_current_address(), amount as i128);
+        Self::token(&cfg, sell).transfer_from(&owner, &get_current_address(), token_amount(amount));
 
         let batch = Self::batch_of_height(&cfg);
-        let book = engine::book(sell as usize, buy as usize) as u32;
+        let book = book_key(engine::book(sell as usize, buy as usize));
         self.books
             .at_mut(&batch)
             .at_mut(&cell(book, level))
-            .inc(amount as i128);
-        self.totals.at_mut(&batch).at_mut(&book).inc(amount as i128);
+            .inc(token_amount(amount));
+        self.totals
+            .at_mut(&batch)
+            .at_mut(&book)
+            .inc(token_amount(amount));
 
         // The id names the submission (a per-transaction unique id) and commits to what was
         // submitted, so ids of distinct offers stay distinct even where transaction hashes do not.
@@ -414,17 +432,17 @@ impl Speedex {
             SpeedexError::BatchClosed,
         );
 
-        let book = engine::book(offer.sell as usize, offer.buy as usize) as u32;
+        let book = book_key(engine::book(offer.sell as usize, offer.buy as usize));
         self.books
             .at_mut(&offer.batch)
             .at_mut(&cell(book, offer.level))
-            .inc(-(offer.amount as i128));
+            .inc(-token_amount(offer.amount));
         self.totals
             .at_mut(&offer.batch)
             .at_mut(&book)
-            .inc(-(offer.amount as i128));
+            .inc(-token_amount(offer.amount));
         self.offers.delete_at(id);
-        Self::token(&cfg, offer.sell).transfer(&offer.owner, offer.amount as i128);
+        Self::token(&cfg, offer.sell).transfer(&offer.owner, token_amount(offer.amount));
 
         log_event(&OfferCancelled {
             owner: &offer.owner,
@@ -450,7 +468,7 @@ impl Speedex {
         let mut book = self.books.at_mut(&batch);
         for b in &buckets {
             book.delete_at(&cell(
-                engine::book(b.sell as usize, b.buy as usize) as u32,
+                book_key(engine::book(b.sell as usize, b.buy as usize)),
                 b.level,
             ));
         }
@@ -458,7 +476,7 @@ impl Speedex {
         let mut totals = self.totals.at_mut(&batch);
         for (index, total) in listed.iter().enumerate() {
             if *total > 0 {
-                totals.delete_at(&(index as u32));
+                totals.delete_at(&book_key(index));
             }
         }
         drop(totals);
@@ -466,7 +484,7 @@ impl Speedex {
         self.clearings.at_mut(&batch).set_exclusive(&clearing);
         let mut traded = self.fills.at_mut(&batch);
         for (index, fill) in &fills {
-            traded.at_mut(&(*index as u32)).set_exclusive(fill);
+            traded.at_mut(&book_key(*index)).set_exclusive(fill);
         }
         drop(traded);
 
@@ -499,6 +517,10 @@ impl Speedex {
         let (clearing, _) = engine::trades(&buckets, n, &prices, rounds);
         let circulated = gas_remaining();
         GasReport {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "read_batch reads at most max_clear_cells"
+            )]
             cells: buckets.len() as u32,
             read: start.saturating_sub(read),
             prices: read.saturating_sub(priced),
@@ -548,16 +570,17 @@ impl Speedex {
                 sell < n && buy < n && sell != buy && level < grid.levels(),
                 SpeedexError::InvalidCells,
             );
-            let amount = book
-                .at(&key)
-                .try_get()
-                .none_if_missing()
-                .unwrap_or(0)
-                .max(0) as u128;
+            let stored = book.at(&key).try_get().none_if_missing().unwrap_or(0);
+            // An `NNInt` never reads negative.
+            let amount = u128::try_from(stored).unwrap_or(0);
             if amount == 0 {
                 continue;
             }
             listed[index] = listed[index].saturating_add(amount);
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "sell and buy are below n_assets <= MAX_ASSETS"
+            )]
             buckets.push(engine::Bucket {
                 sell: sell as u8,
                 buy: buy as u8,
@@ -574,12 +597,12 @@ impl Speedex {
             for buy in (0..n).filter(|&b| b != sell) {
                 let index = engine::book(sell, buy);
                 let total = totals
-                    .at(&(index as u32))
+                    .at(&book_key(index))
                     .try_get()
                     .none_if_missing()
                     .unwrap_or(0);
                 ensure(
-                    listed[index] == total.max(0) as u128,
+                    listed[index] == u128::try_from(total).unwrap_or(0),
                     SpeedexError::BatchMismatch,
                 );
             }
@@ -603,7 +626,7 @@ impl Speedex {
             .none_if_missing()
             .or_throw(SpeedexError::NotCleared);
 
-        let book = engine::book(offer.sell as usize, offer.buy as usize) as u32;
+        let book = book_key(engine::book(offer.sell as usize, offer.buy as usize));
         let traded = self
             .fills
             .at(&offer.batch)
@@ -622,10 +645,10 @@ impl Speedex {
 
         self.offers.delete_at(id);
         if fill.bought > 0 {
-            Self::token(&cfg, offer.buy).transfer(&offer.owner, fill.bought as i128);
+            Self::token(&cfg, offer.buy).transfer(&offer.owner, token_amount(fill.bought));
         }
         if refunded > 0 {
-            Self::token(&cfg, offer.sell).transfer(&offer.owner, refunded as i128);
+            Self::token(&cfg, offer.sell).transfer(&offer.owner, token_amount(refunded));
         }
 
         log_event(&OfferSettled {
@@ -657,7 +680,7 @@ impl Speedex {
     /// What the orderbook selling `sell` for `buy` traded in a cleared batch; `None` if nothing.
     #[contract(effect = "readOnly")]
     pub fn book_fill(&self, batch: BatchId, sell: u32, buy: u32) -> Option<BookFill> {
-        let book = engine::book(sell as usize, buy as usize) as u32;
+        let book = book_key(engine::book(sell as usize, buy as usize));
         self.fills.at(&batch).at(&book).try_get().none_if_missing()
     }
 
@@ -678,13 +701,15 @@ impl Speedex {
     /// The limit ratio (Q32) of a grid level.
     #[contract(effect = "readOnly")]
     pub fn level_ratio(&self, level: u32) -> Price {
-        Self::grid(&self.cfg()).ratio(level)
+        let grid = Self::grid(&self.cfg());
+        ensure(level < grid.levels(), SpeedexError::InvalidPrice);
+        grid.ratio(level)
     }
 
     /// The histogram cell an offer on the orderbook selling `sell` for `buy` at `level` lands in,
     /// as `clear_batch` expects it listed.
     #[contract(effect = "pure")]
     pub fn cell_of(&self, sell: u32, buy: u32, level: u32) -> u32 {
-        cell(engine::book(sell as usize, buy as usize) as u32, level)
+        cell(book_key(engine::book(sell as usize, buy as usize)), level)
     }
 }

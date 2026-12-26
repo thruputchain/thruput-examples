@@ -44,7 +44,7 @@ impl Cfg {
         &self,
         token_in: &Address<ERC20Client>,
         token_out: &Address<ERC20Client>,
-    ) -> (SwapDriverClient, usize) {
+    ) -> (SwapDriverClient, u32) {
         let driver = self.get_existing_pair(token_in, token_out);
 
         // The pair's token0 is the smaller address (the factory's canonical ordering), so

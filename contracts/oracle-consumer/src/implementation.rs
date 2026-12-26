@@ -57,12 +57,10 @@ impl OracleConsumer {
     ) -> u128 {
         ensure(amount_decimals <= 18, ConsumerError::InvalidPrecision);
         let observation = Self::latest_price(oracle, feed_id, max_age_seconds);
+        #[expect(clippy::cast_sign_loss, reason = "`latest_price` rejects prices <= 0")]
+        let price = observation.price as u128;
         // A 256-bit intermediate avoids rejecting a product whose quotient fits.
-        checked_mul_div_u128(
-            amount,
-            observation.price as u128,
-            10_u128.pow(amount_decimals),
-        )
-        .or_throw(ConsumerError::Overflow)
+        checked_mul_div_u128(amount, price, 10_u128.pow(amount_decimals))
+            .or_throw(ConsumerError::Overflow)
     }
 }

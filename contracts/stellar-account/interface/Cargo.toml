@@ -27,3 +27,6 @@ stellar-account-factory-if = { path = ".", features = ["dev"] }
 
 [features]
 dev = ["thruput-sdk/dev", "thruput-erc20-if/dev", "dep:thiserror", "dep:thruput-signing", "dep:sha2"]
+
+[lints]
+workspace = true

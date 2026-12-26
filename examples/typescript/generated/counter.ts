@@ -36,7 +36,7 @@ const __gh_entrypoints = {
 export namespace counter {
   export namespace v0_1 {
     export namespace implementation {
-      export type CounterError = 1n;
+      export type CounterError = 1n | 2n;
 
       export interface PingEvent extends __gh_client_contract.DecodedContractEvent<
         "PingEvent",
@@ -182,7 +182,10 @@ export const spec: __gh_client_contract.ContractSpec = {
           module_path: __gh_s("counter::implementation"),
           declared: __gh_s("CounterError"),
         },
-        variants: [{ name: __gh_s("NotAuthorized"), value: 1n }],
+        variants: [
+          { name: __gh_s("NotAuthorized"), value: 1n },
+          { name: __gh_s("TooLarge"), value: 2n },
+        ],
       },
     },
   ],
@@ -380,6 +383,7 @@ export const counter = {
     implementation: {
       CounterError: {
         NotAuthorized: 1n,
+        TooLarge: 2n,
       },
       PingEvent: __gh_client_contract.defineContractEvent<
         "PingEvent",

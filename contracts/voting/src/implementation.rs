@@ -103,6 +103,10 @@ impl Voting {
         poll
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`VecM` bounds the lengths by `MAX_QUESTIONS` and `MAX_OPTIONS`"
+    )]
     fn save_definition(&mut self, id: u64, admin: ContractAddress, definition: Definition) {
         self.polls.at_mut(&id).set_exclusive(&PollHeader {
             admin,
@@ -234,6 +238,11 @@ impl Voting {
             .increase(1);
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "`poll_count` is only set to a `u64` id plus one, below `u64::MAX`"
+    )]
     pub fn count(&self) -> u64 {
         self.poll_count.try_get().none_if_missing().unwrap_or(0) as u64
     }

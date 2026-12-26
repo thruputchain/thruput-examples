@@ -374,7 +374,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                     *a = token.address().into();
                 }
                 let initialize = exchange.initialize(
-                    n as u32,
+                    u32::try_from(n).unwrap(),
                     assets,
                     EPOCH_LEN,
                     GRID.octaves,
@@ -397,8 +397,8 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                     let mut submitted = Vec::with_capacity(chunk.len());
                     for o in chunk {
                         let offer = exchange.submit_offer(
-                            o.sell as u32,
-                            o.buy as u32,
+                            u32::try_from(o.sell).unwrap(),
+                            u32::try_from(o.buy).unwrap(),
                             o.amount,
                             o.min_price,
                         );
@@ -419,7 +419,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                                 kind: "submit",
                                 n,
                                 offers,
-                                cells: batch.buckets.len() as u32,
+                                cells: u32::try_from(batch.buckets.len()).unwrap(),
                                 round_cap: 0,
                                 rounds: 0,
                                 status: status_of(&receipt),
@@ -463,7 +463,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                         kind: "measure",
                         n,
                         offers,
-                        cells: r.map_or(batch.buckets.len() as u32, |r| r.cells),
+                        cells: r.map_or(u32::try_from(batch.buckets.len()).unwrap(), |r| r.cells),
                         round_cap: cap,
                         rounds: r.map_or(0, |r| r.clearing.rounds),
                         status,
@@ -502,7 +502,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                     kind: "clear",
                     n,
                     offers,
-                    cells: batch.buckets.len() as u32,
+                    cells: u32::try_from(batch.buckets.len()).unwrap(),
                     round_cap: ROUNDS,
                     rounds: clearing.map_or(0, |c| c.rounds),
                     status: status.clone(),
@@ -522,7 +522,7 @@ fn bench(n: usize, shared: Arc<Mutex<Vec<Row>>>) -> Agent {
                         kind: "settle",
                         n,
                         offers,
-                        cells: batch.buckets.len() as u32,
+                        cells: u32::try_from(batch.buckets.len()).unwrap(),
                         round_cap: ROUNDS,
                         rounds: 0,
                         status: status_of(&receipt),

@@ -28,3 +28,6 @@ thruput-sdk = { workspace = true }
 
 [dev-dependencies]
 multi-throws = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

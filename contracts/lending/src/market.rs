@@ -1,6 +1,6 @@
 use crate::accounting::{Error, mul_div_floor};
 use crate::oracle::{self, OracleClient};
-use crate::reserve::{Reserve, ReserveView, RiskAction, positive_delta};
+use crate::reserve::{Reserve, ReserveView, RiskAction, positive_delta, stored};
 use thruput_erc20_if::{ERC20Client, ERC20Error};
 use thruput_sdk::storage::{
     Array, Balance, CapacityConstraint, Map, Node, Value, deletable::Deletable,
@@ -98,6 +98,13 @@ fn asset_index(asset: u32) -> usize {
     i
 }
 
+/// The storage index of the asset at position `i` of a per-asset array.
+#[expect(clippy::cast_possible_truncation, reason = "`i` is below `ASSETS`")]
+fn asset_id(i: usize) -> u32 {
+    debug_assert!(i < ASSETS);
+    i as u32
+}
+
 fn pull(token: &Token, amount: u128) {
     token.client().transfer_from(
         &get_caller(),
@@ -142,7 +149,7 @@ impl Lending {
                 continue;
             }
             *price = oracle::read(&cfg.oracle, &cfg.tokens[i], cfg.max_age);
-            let reserve = self.reserves.at(i as u32).view();
+            let reserve = self.reserves.at(asset_id(i)).view();
             if position.shares[i] > 0 {
                 let value = reserve.price.value(position.shares[i], *price);
                 collateral = collateral.checked_add(value).or_throw(Error::Overflow);
@@ -175,7 +182,7 @@ impl Lending {
             for (i, &shares) in position.shares.iter().enumerate() {
                 if shares > 0 {
                     self.reserves
-                        .at_mut(i as u32)
+                        .at_mut(asset_id(i))
                         .record_risk(RiskAction::BackLoan);
                 }
             }
@@ -190,7 +197,7 @@ impl Lending {
         let mut losses = [0; ASSETS];
         for (i, shares) in position.shares.iter_mut().enumerate() {
             if *shares > 0 {
-                let mut reserve = self.reserves.at_mut(i as u32);
+                let mut reserve = self.reserves.at_mut(asset_id(i));
                 if !reserve.wiped_out() {
                     return losses;
                 }
@@ -200,7 +207,7 @@ impl Lending {
         }
         for (i, units) in position.units.iter_mut().enumerate() {
             if *units > 0 {
-                let asset = i as u32;
+                let asset = asset_id(i);
                 let loss = self.reserves.at_mut(asset).write_off(*units);
                 log_event(&WrittenOff {
                     owner,
@@ -330,7 +337,7 @@ impl Lending {
 
     pub fn receipts(&self, owner: &ContractAddress, asset: u32) -> u128 {
         asset_index(asset);
-        self.receipts.at(owner).at(asset).get() as u128
+        stored(self.receipts.at(owner).at(asset).get())
     }
 
     /// Move existing shares. The collateral reserve need not have any cash.
