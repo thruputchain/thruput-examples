@@ -43,20 +43,29 @@ pub fn salt(k: u32) -> SHA256Hash {
     SHA256Hash::from(bytes)
 }
 
-/// Run `f` in a call frame and return what it returns. Payouts divide through a runtime
-/// operation, which a native test answers only inside a frame.
-pub fn in_frame<T: Send + 'static>(f: impl FnOnce() -> T) -> T {
-    let env = TestEnvironment::no_cost();
+/// Run `f` as `caller` in the current block of `env`, require it to succeed, and return what it
+/// returned.
+pub fn call_as<T: Send + 'static>(
+    env: &TestEnvironmentHandle,
+    caller: &ContractAddress,
+    f: impl FnOnce() -> T,
+) -> T {
     let out = Arc::new(Mutex::new(None));
     let sink = Arc::clone(&out);
     env.transact(|tx| {
-        tx.call(&addr("tester")).run(AssertUnwindSafe(move || {
+        tx.call(caller).run(AssertUnwindSafe(move || {
             *sink.lock().unwrap() = Some(f());
         }))
     })
     .assert_success();
     let value = out.lock().unwrap().take();
     value.unwrap()
+}
+
+/// Run `f` in a call frame and return what it returns. Payouts divide through a runtime
+/// operation, which a native test answers only inside a frame.
+pub fn in_frame<T: Send + 'static>(f: impl FnOnce() -> T) -> T {
+    call_as(&TestEnvironment::no_cost(), &addr("tester"), f)
 }
 
 // A small deterministic generator, so that a failing case can be replayed.

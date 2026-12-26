@@ -5,11 +5,9 @@ mod common;
 
 use brier::score::{self, MAX_OUTCOMES, Sums};
 use brier::*;
-use common::{Rng, addr, entry_id, forecast, forecaster, salt, start};
+use common::{Rng, addr, call_as, entry_id, forecast, forecaster, salt, start};
 use erc20::ERC20Client;
-use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
 
 const FORECASTERS: u32 = 32;
@@ -31,21 +29,13 @@ fn artifact(name: &str) -> PathBuf {
 fn run<T: Send + 'static>(
     env: &TestEnvironmentHandle,
     who: &ContractAddress,
-    f: impl Fn() -> T,
+    f: impl FnOnce() -> T,
 ) -> (T, u64) {
-    let f = AssertUnwindSafe(f);
-    let out = Arc::new(Mutex::new(None));
-    let result = env.transact(|tx| {
-        tx.call(who).run(|| {
-            let before = stats::gas_remaining();
-            let value = (*f)();
-            let used = before - stats::gas_remaining();
-            *out.lock().unwrap() = Some((value, used));
-        })
-    });
-    result.assert_success();
-    let value = out.lock().unwrap().take();
-    value.unwrap()
+    call_as(env, who, || {
+        let before = stats::gas_remaining();
+        let value = f();
+        (value, before - stats::gas_remaining())
+    })
 }
 
 #[test]
@@ -79,7 +69,7 @@ fn guest_a_pool_of_the_largest_forecasts() {
             question: SHA256Hash::from([1; 32]),
             outcomes: MAX_OUTCOMES,
             resolver: addr("resolver"),
-            entries: FORECASTERS,
+            max_entries: FORECASTERS,
             min_wager: 1,
             fee: 0,
             commit_end: start() + COMMITTING,

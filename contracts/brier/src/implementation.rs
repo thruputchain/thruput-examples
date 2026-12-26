@@ -33,7 +33,7 @@ pub struct Terms {
     pub resolver: ContractAddress,
 
     /// How many entries the pool takes, at most [`MAX_ENTRIES`]. The creator funds their storage.
-    pub entries: u32,
+    pub max_entries: u32,
 
     /// The least an entry may wager, at least 1.
     pub min_wager: i128,
@@ -229,7 +229,7 @@ impl Brier {
             && currency != get_current_address()
             && (2..=MAX_OUTCOMES).contains(&terms.outcomes)
             && terms.resolver != ContractAddress::default()
-            && (1..=MAX_ENTRIES).contains(&terms.entries)
+            && (1..=MAX_ENTRIES).contains(&terms.max_entries)
             && (1..=MAX_WAGER).contains(&terms.min_wager)
             && (0..=MAX_WAGER).contains(&terms.fee)
             && get_block_timepoint() < terms.commit_end
@@ -294,7 +294,7 @@ impl Brier {
             BrierError::AlreadyInitialized,
         );
         ensure(Self::terms_are_valid(&terms), BrierError::InvalidTerms);
-        self.open_entries.increase(i128::from(terms.entries));
+        self.open_entries.increase(i128::from(terms.max_entries));
         self.pool.set_exclusive(&Pool {
             creator: get_caller(),
             terms,
@@ -443,7 +443,7 @@ impl Brier {
     pub fn totals(&self) -> Totals {
         let Pool { terms, .. } = self.require_pool();
         Totals {
-            entries: terms.entries - self.open_entries.get() as u32,
+            entries: terms.max_entries - self.open_entries.get() as u32,
             committed: self.committed.get(),
             revealed: self.revealed.get(),
         }

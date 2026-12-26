@@ -2,13 +2,15 @@ mod common;
 
 use brier::score::{self, Sums};
 use brier::*;
-use common::{FEE, MIN_WAGER, addr, entry_id, forecast, forecaster, forecaster_name, salt, start};
+use common::{
+    FEE, MIN_WAGER, addr, call_as, entry_id, forecast, forecaster, forecaster_name, salt, start,
+};
 use erc20::{ERC20Client, ERC20MetadataClient};
 use std::panic::AssertUnwindSafe;
-use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
 
-// A forecast's wager, and its chances.
+// A forecast's wager, signed as the pool takes it, and its chances. `tests/score.rs` has the
+// scoring module's unsigned form.
 type Forecast<'a> = (i128, &'a [u32]);
 
 // What each forecaster starts with.
@@ -19,13 +21,13 @@ const COMMITTING: TimeSpan = TimeSpan::from_secs(60);
 const REVEALING: TimeSpan = TimeSpan::from_secs(60);
 const RESOLVING: TimeSpan = TimeSpan::from_secs(60);
 
-fn terms(currency: ContractAddress, outcomes: u32, entries: u32) -> Terms {
+fn terms(currency: ContractAddress, outcomes: u32, max_entries: u32) -> Terms {
     Terms {
         currency: Address::new(currency),
         question: SHA256Hash::from([1; 32]),
         outcomes,
         resolver: addr("resolver"),
-        entries,
+        max_entries,
         min_wager: MIN_WAGER,
         fee: FEE,
         commit_end: start() + COMMITTING,
@@ -58,7 +60,7 @@ struct Fixture {
 impl Fixture {
     // A pool of `entries` entries on `outcomes` outcomes, started by "creator", with forecasters
     // `0..forecasters` each holding `FUNDS` and letting the pool take all of it.
-    fn new(outcomes: u32, entries: u32, forecasters: u32) -> Self {
+    fn new(outcomes: u32, max_entries: u32, forecasters: u32) -> Self {
         let env = TestEnvironment::no_cost();
         let code = register_mock_contract(&env);
         let token_code = erc20::register_mock_contract(&env);
@@ -81,7 +83,7 @@ impl Fixture {
 
         // The creator deploys and starts the pool in one transaction, so nobody can start it
         // first.
-        let terms = terms(currency, outcomes, entries);
+        let terms = terms(currency, outcomes, max_entries);
         let mut pool = creator;
         env.transact(|tx| {
             tx.call(&creator).run(AssertUnwindSafe(|| {
@@ -114,17 +116,7 @@ impl Fixture {
     // return what it returned.
     fn call<R: Send + 'static>(&self, caller: &str, f: impl FnOnce(BrierClient) -> R) -> R {
         let pool = self.pool;
-        let out = Arc::new(Mutex::new(None));
-        let sink = Arc::clone(&out);
-        self.env
-            .transact(|tx| {
-                tx.call(&addr(caller)).run(AssertUnwindSafe(move || {
-                    *sink.lock().unwrap() = Some(f(BrierClient::new(&pool)));
-                }))
-            })
-            .assert_success();
-        let value = out.lock().unwrap().take();
-        value.unwrap()
+        call_as(&self.env, &addr(caller), move || f(BrierClient::new(&pool)))
     }
 
     // Run `f` as `caller` in the current block, without committing it yet: several of these
@@ -737,8 +729,8 @@ fn terms_must_make_sense() {
     refused(&|t| t.outcomes = 1);
     refused(&|t| t.outcomes = score::MAX_OUTCOMES + 1);
     refused(&|t| t.resolver = ContractAddress::default());
-    refused(&|t| t.entries = 0);
-    refused(&|t| t.entries = MAX_ENTRIES + 1);
+    refused(&|t| t.max_entries = 0);
+    refused(&|t| t.max_entries = MAX_ENTRIES + 1);
     refused(&|t| t.min_wager = 0);
     refused(&|t| t.min_wager = MAX_WAGER + 1);
     refused(&|t| t.fee = -1);
