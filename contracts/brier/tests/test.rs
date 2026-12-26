@@ -58,7 +58,7 @@ struct Fixture {
 }
 
 impl Fixture {
-    // A pool of `entries` entries on `outcomes` outcomes, started by "creator", with forecasters
+    // A pool of `max_entries` entries on `outcomes` outcomes, started by "creator", with forecasters
     // `0..forecasters` each holding `FUNDS` and letting the pool take all of it.
     fn new(outcomes: u32, max_entries: u32, forecasters: u32) -> Self {
         let env = TestEnvironment::no_cost();

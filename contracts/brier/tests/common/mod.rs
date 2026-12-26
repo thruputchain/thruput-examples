@@ -13,6 +13,7 @@ pub fn forecast(chances: &[u32]) -> Chances {
     VecM(chances.to_vec())
 }
 
+/// When every pool starts: a fixed time well clear of the epoch, so that tests replay alike.
 pub fn start() -> TimePoint {
     TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
 }
