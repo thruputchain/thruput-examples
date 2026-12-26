@@ -8,8 +8,8 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
 
-// A forecast's chances, and the wager on it.
-type Forecast<'a> = (&'a [u32], i128);
+// A forecast's wager, and its chances.
+type Forecast<'a> = (i128, &'a [u32]);
 
 // What each forecaster starts with.
 const FUNDS: i128 = 1_000_000;
@@ -193,11 +193,11 @@ impl Fixture {
     // Commit every forecast, reveal every forecast, and move to resolving. Forecast `k` is
     // forecaster `k`'s.
     fn run(&self, forecasts: &[Forecast<'_>]) {
-        for (k, &(chances, wager)) in (0..).zip(forecasts) {
+        for (k, &(wager, chances)) in (0..).zip(forecasts) {
             self.commit(k, chances, wager);
         }
         self.to_revealing();
-        for (k, &(chances, _)) in (0..).zip(forecasts) {
+        for (k, &(_, chances)) in (0..).zip(forecasts) {
             self.reveal(k, chances);
         }
         self.to_resolving();
@@ -229,21 +229,21 @@ impl Fixture {
 // The payouts the scoring module computes for `forecasts`, all revealed, if `outcome` happens.
 fn expected_payouts(forecasts: &[Forecast<'_>], forfeited: i128, outcome: u32) -> Vec<i128> {
     common::in_frame({
-        let forecasts: Vec<(Vec<u32>, i128)> = forecasts
+        let forecasts: Vec<(i128, Vec<u32>)> = forecasts
             .iter()
-            .map(|&(chances, wager)| (chances.to_vec(), wager))
+            .map(|&(wager, chances)| (wager, chances.to_vec()))
             .collect();
         move || {
             let mut sums = Sums {
                 forfeited: forfeited as u128,
                 ..Sums::default()
             };
-            for (chances, wager) in &forecasts {
+            for (wager, chances) in &forecasts {
                 sums.add(*wager as u128, chances);
             }
             forecasts
                 .iter()
-                .map(|(chances, wager)| {
+                .map(|(wager, chances)| {
                     score::payout(*wager as u128, chances, outcome as usize, &sums) as i128
                 })
                 .collect()
@@ -261,9 +261,9 @@ fn expected_payouts(forecasts: &[Forecast<'_>], forfeited: i128, outcome: u32) -
 fn the_better_forecast_takes_from_the_worse() {
     let f = Fixture::new(2, 10, 3);
     let forecasts: [Forecast<'_>; 3] = [
-        (&[9_000, 1_000], 1_000),
-        (&[6_000, 4_000], 1_000),
-        (&[2_000, 8_000], 1_000),
+        (1_000, &[9_000, 1_000]),
+        (1_000, &[6_000, 4_000]),
+        (1_000, &[2_000, 8_000]),
     ];
     f.run(&forecasts);
     f.resolve(0);
@@ -317,7 +317,7 @@ fn the_crowd_and_the_quotes_follow_the_reveals() {
 
     f.to_resolving();
     let forecasts: [Forecast<'_>; 2] =
-        [(&[5_000, 3_000, 2_000], 100), (&[2_000, 3_000, 5_000], 300)];
+        [(100, &[5_000, 3_000, 2_000]), (300, &[2_000, 3_000, 5_000])];
     for outcome in 0..3 {
         let expected = expected_payouts(&forecasts, 0, outcome);
         assert_eq!([f.quote(0, outcome), f.quote(1, outcome)], expected[..]);
@@ -448,14 +448,14 @@ fn a_crowd_commits_reveals_and_claims_in_one_block_each() {
 #[test]
 fn the_order_of_the_reveals_does_not_matter() {
     let forecasts: [Forecast<'_>; 4] = [
-        (&[8_000, 2_000], 50),
-        (&[4_000, 6_000], 70),
-        (&[5_500, 4_500], 20),
-        (&[1_000, 9_000], 90),
+        (50, &[8_000, 2_000]),
+        (70, &[4_000, 6_000]),
+        (20, &[5_500, 4_500]),
+        (90, &[1_000, 9_000]),
     ];
     let payouts = |reverse: bool| -> Vec<i128> {
         let f = Fixture::new(2, 10, 4);
-        for (k, &(chances, wager)) in (0..).zip(&forecasts) {
+        for (k, &(wager, chances)) in (0..).zip(&forecasts) {
             f.commit(k, chances, wager);
         }
         f.to_revealing();
@@ -464,7 +464,7 @@ fn the_order_of_the_reveals_does_not_matter() {
             order.reverse();
         }
         for k in order {
-            f.reveal(k, forecasts[k as usize].0);
+            f.reveal(k, forecasts[k as usize].1);
             f.env.advance_block();
         }
         f.to_resolving();
@@ -527,7 +527,7 @@ fn an_entry_revealed_twice_in_a_block_counts_once() {
 #[test]
 fn an_entry_is_claimed_once() {
     let f = Fixture::new(2, 10, 1);
-    f.run(&[(&[6_000, 4_000], 100)]);
+    f.run(&[(100, &[6_000, 4_000])]);
     f.resolve(0);
     let mut one = f.pending("claimer", |c| {
         c.claim(entry_id(0));
@@ -547,7 +547,7 @@ fn an_entry_is_claimed_once() {
 #[test]
 fn a_pool_resolves_to_one_outcome() {
     let f = Fixture::new(2, 10, 1);
-    f.run(&[(&[6_000, 4_000], 100)]);
+    f.run(&[(100, &[6_000, 4_000])]);
     let mut one = f.pending("resolver", |c| c.resolve(0));
     let mut other = f.pending("resolver", |c| c.resolve(1));
     let mut same = f.pending("resolver", |c| c.resolve(0));

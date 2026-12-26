@@ -7,9 +7,9 @@ use brier::score::*;
 use common::{Rng, in_frame};
 
 // A forecast's wager and chances.
-type Entry = (u128, Vec<u32>);
+type Forecast = (u128, Vec<u32>);
 
-fn sums_of(entries: &[Entry], forfeited: u128) -> Sums {
+fn sums_of(entries: &[Forecast], forfeited: u128) -> Sums {
     let mut sums = Sums {
         forfeited,
         ..Sums::default()
@@ -22,7 +22,7 @@ fn sums_of(entries: &[Entry], forfeited: u128) -> Sums {
 
 // What a forecaster who believes `belief` expects entry `mine` to be paid among `others`, times
 // `PRECISION`, so that it stays whole.
-fn expected_payout(belief: &[u32], mine: &Entry, others: &[Entry]) -> u128 {
+fn expected_payout(belief: &[u32], mine: &Forecast, others: &[Forecast]) -> u128 {
     let mut sums = sums_of(others, 0);
     sums.add(mine.0, &mine.1);
     (0..belief.len())
@@ -30,8 +30,8 @@ fn expected_payout(belief: &[u32], mine: &Entry, others: &[Entry]) -> u128 {
         .sum()
 }
 
-// Between one and five other forecasts, each wagering from `least` to twice that.
-fn random_others(rng: &mut Rng, outcomes: u32, least: u64) -> Vec<Entry> {
+// Between one and five forecasts, each wagering from `least` to twice that.
+fn random_forecasts(rng: &mut Rng, outcomes: u32, least: u64) -> Vec<Forecast> {
     let count = 1 + rng.below(5);
     (0..count)
         .map(|_| {
@@ -64,7 +64,7 @@ fn the_sums_give_every_score() {
     let mut rng = Rng(0x5eed_0002);
     for _ in 0..300 {
         let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
-        let entries = random_others(&mut rng, outcomes, 1);
+        let entries = random_forecasts(&mut rng, outcomes, 1);
         let sums = sums_of(&entries, 0);
         for outcome in 0..outcomes as usize {
             let one_by_one: u128 = entries
@@ -86,7 +86,7 @@ fn the_truth_is_the_best_bet() {
             let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
             let belief = rng.chances(outcomes);
             // Wagers large enough that rounding is far below what a lie costs.
-            let others = random_others(&mut rng, outcomes, 1 << 50);
+            let others = random_forecasts(&mut rng, outcomes, 1 << 50);
             let wager = (1 << 50) + u128::from(rng.below(1 << 50));
             let honest = expected_payout(&belief, &(wager, belief.clone()), &others);
 
@@ -132,7 +132,7 @@ fn rounding_is_all_a_lie_can_win() {
             let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
             let belief = rng.chances(outcomes);
             let least = 1 + rng.below(20);
-            let others = random_others(&mut rng, outcomes, least);
+            let others = random_forecasts(&mut rng, outcomes, least);
             let wager = 1 + u128::from(rng.below(20));
             let honest = expected_payout(&belief, &(wager, belief.clone()), &others);
             for _ in 0..20 {
@@ -152,7 +152,7 @@ fn splitting_a_wager_changes_nothing() {
         let mut rng = Rng(0x5eed_0004);
         for _ in 0..300 {
             let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
-            let others = random_others(&mut rng, outcomes, 1);
+            let others = random_forecasts(&mut rng, outcomes, 1);
             let chances = rng.chances(outcomes);
             let first = 1 + u128::from(rng.below(1 << 50));
             let second = 1 + u128::from(rng.below(1 << 50));
@@ -186,7 +186,7 @@ fn the_pool_pays_out_what_it_took_in() {
         let mut rng = Rng(0x5eed_0005);
         for _ in 0..300 {
             let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
-            let entries = random_others(&mut rng, outcomes, 1);
+            let entries = random_forecasts(&mut rng, outcomes, 1);
             let forfeited = u128::from(rng.below(1 << 60));
             let sums = sums_of(&entries, forfeited);
             for outcome in 0..outcomes as usize {
@@ -207,7 +207,7 @@ fn the_pool_pays_out_what_it_took_in() {
 fn agreement_returns_every_wager() {
     in_frame(|| {
         let chances = vec![2_500, 6_000, 1_500];
-        let entries: Vec<Entry> = [3, 5, 12].map(|wager| (wager, chances.clone())).to_vec();
+        let entries: Vec<Forecast> = [3, 5, 12].map(|wager| (wager, chances.clone())).to_vec();
         let sums = sums_of(&entries, 0);
         let with_forfeits = sums_of(&entries, 40);
         for outcome in 0..3 {
@@ -278,7 +278,7 @@ fn sealing_every_answer_and_revealing_one_never_pays() {
         let mut rng = Rng(0x5eed_0007);
         for _ in 0..300 {
             let outcomes = 2 + rng.below(u64::from(MAX_OUTCOMES) - 1) as u32;
-            let others = random_others(&mut rng, outcomes, 1);
+            let others = random_forecasts(&mut rng, outcomes, 1);
             let wager = 1 + u128::from(rng.below(1 << 60));
             let staked = wager * u128::from(outcomes);
             for revealed in 0..outcomes as usize {
