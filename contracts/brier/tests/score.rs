@@ -179,7 +179,7 @@ fn splitting_a_wager_changes_nothing() {
 }
 
 // Whatever happens, the payouts add up to what the pool took in, wagers revealed and forfeited,
-// less less than a unit an entry for rounding.
+// less under a unit an entry for rounding.
 #[test]
 fn the_pool_pays_out_what_it_took_in() {
     in_frame(|| {

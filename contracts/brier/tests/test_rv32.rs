@@ -93,14 +93,14 @@ fn guest_a_pool_of_the_largest_forecasts() {
     let mut commit_gas = (u64::MAX, 0);
     for k in 0..FORECASTERS {
         // The commit's own gas, without the allowance and the commitment the forecaster computes.
-        let (gas, _) = run(&env, &forecaster(k), || {
+        let (commit_only, _) = run(&env, &forecaster(k), || {
             ERC20Client::new(&currency).adjust_allowance(&pool, MAX_WAGER);
             let sealed = commitment(&pool, &entry_id(k), &forecasts[k as usize], &salt(k));
             let before = stats::gas_remaining();
             BrierClient::new(&pool).commit(0, sealed, MAX_WAGER);
             before - stats::gas_remaining()
         });
-        commit_gas = (commit_gas.0.min(gas), commit_gas.1.max(gas));
+        commit_gas = (commit_gas.0.min(commit_only), commit_gas.1.max(commit_only));
     }
 
     env.advance_block_at(start() + COMMITTING);

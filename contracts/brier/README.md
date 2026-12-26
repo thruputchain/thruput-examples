@@ -72,11 +72,12 @@ Expected: **27 tests pass**, and 1 RV32 test is ignored.
 [`tests/score.rs`](tests/score.rs) (10) checks the mechanism on hundreds of
 random pools of two to eight outcomes. A forecaster expects less from every
 forecast but the one they believe. With tiny wagers, a forecast can aim at
-the rounding instead, and win under a unit, but never more. Splitting a wager between two names
-changes the payout by at most a unit of rounding. The payouts add up to what
-the pool took in, less under a unit an entry. When everyone agrees, everyone
-gets their wager back. The sums give every forecast's score. Then two tests
-show why the forecasts are sealed and the unrevealed are forfeited, below.
+the rounding instead, and win under a unit, but never more. Splitting a wager
+between two names changes the payout by at most a unit of rounding. The
+payouts add up to what the pool took in, less under a unit an entry. When
+everyone agrees, everyone gets their wager back. The sums give every
+forecast's score. Then two tests show why the forecasts are sealed and the
+unrevealed are forfeited, below.
 
 [`tests/test.rs`](tests/test.rs) (17) runs the pool with an ERC20. A
 forecaster of 90% rain takes from one of 20% when it rains, and every token
@@ -224,10 +225,11 @@ the simpler remedy here.
 ## Try a change
 
 In `reveal`, in [`src/implementation.rs`](src/implementation.rs), change
-`set_exclusive` to `set`, and rerun `an_entry_revealed_twice_in_a_block_counts_once`.
-Both reveals now commit: they write the same entry with the same value, and
-equal writes merge. The forecast is added to the sums twice, and the pool
-counts 200 revealed where 100 was wagered.
+`set_exclusive` to `set`, and rerun
+`an_entry_revealed_twice_in_a_block_counts_once`. Both reveals now commit:
+they write the same entry with the same value, and equal writes merge. The
+forecast is added to the sums twice, and the pool counts 200 revealed where
+100 was wagered.
 
 Next: [Prediction markets](../prediction-market/README.md) for forecasts
 priced by trading instead of scored, or [Waitlist](../waitlist/README.md) for

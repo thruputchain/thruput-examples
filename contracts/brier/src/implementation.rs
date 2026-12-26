@@ -249,8 +249,8 @@ impl Brier {
         }
     }
 
-    // The sums, with every wager not yet revealed counted as forfeited. Of the chance sums, only
-    // those of `outcomes` are read: a payout needs one.
+    // The sums, with every wager not yet revealed counted as forfeited, and of the chance sums
+    // only those of `outcomes`.
     fn sums(&self, outcomes: Range<u32>) -> Sums {
         let wagers = self.revealed.get() as u128;
         let mut sums = Sums {
@@ -265,15 +265,16 @@ impl Brier {
         sums
     }
 
-    // What `entry` is paid if `outcome` happens, on the sums so far.
-    fn payout(entry: &Entry, outcome: u32, sums: &Sums) -> i128 {
+    // What `entry` is paid if `outcome` happens, on the sums so far: it reads one chance sum.
+    fn payout(&self, entry: &Entry, outcome: u32) -> i128 {
+        let sums = self.sums(outcome..outcome + 1);
         if sums.wagers == 0 {
             // Nothing was revealed, so there is nothing to score against: every wager comes back.
             return entry.wager;
         }
         match &entry.chances {
             Some(chances) => {
-                score::payout(entry.wager as u128, chances, outcome as usize, sums) as i128
+                score::payout(entry.wager as u128, chances, outcome as usize, &sums) as i128
             }
             None => 0,
         }
@@ -371,17 +372,17 @@ impl Brier {
         self.square_sum
             .increase(wager * score::sum_of_squares(&chances) as i128);
 
-        // Exclusive: two reveals of one entry in a block write equal entries, which would merge,
-        // and add the forecast to the sums twice.
-        let revealed_entry = Entry {
-            chances: Some(chances),
-            ..entry
-        };
-        self.entries.at_mut(&id).set_exclusive(&revealed_entry);
         log_event(&Revealed {
             forecaster: id.forecaster,
             number: id.number,
-            chances: revealed_entry.chances.unwrap(),
+            chances: chances.clone(),
+        });
+
+        // Exclusive: two reveals of one entry in a block write equal entries, which would merge,
+        // and add the forecast to the sums twice.
+        self.entries.at_mut(&id).set_exclusive(&Entry {
+            chances: Some(chances),
+            ..entry
         });
     }
 
@@ -413,9 +414,7 @@ impl Brier {
         let entry = self.stored_entry(&id).or_throw(BrierError::NoSuchEntry);
         let payout = match self.settlement(&terms) {
             Settlement::Pending => throw(BrierError::NotSettled),
-            Settlement::Resolved(outcome) => {
-                Self::payout(&entry, outcome, &self.sums(outcome..outcome + 1))
-            }
+            Settlement::Resolved(outcome) => self.payout(&entry, outcome),
             Settlement::Void => entry.wager,
         };
 
@@ -474,6 +473,6 @@ impl Brier {
         let Pool { terms, .. } = self.require_pool();
         ensure(outcome < terms.outcomes, BrierError::NoSuchOutcome);
         let entry = self.stored_entry(&id).or_throw(BrierError::NoSuchEntry);
-        Self::payout(&entry, outcome, &self.sums(outcome..outcome + 1))
+        self.payout(&entry, outcome)
     }
 }
