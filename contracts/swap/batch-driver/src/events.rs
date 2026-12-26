@@ -90,12 +90,18 @@ impl<'a> RequestFailed<'a> {
             _ => (Cause::Malformed, 0, &[]),
         };
 
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "on the guest, usize is 32 bits"
+        )]
+        let payload_len = bytes.len() as u32;
+
         Self {
             request_id,
             cause,
             selector,
             payload: &bytes[..bytes.len().min(EXCEPTION_PAYLOAD_MAX)],
-            payload_len: bytes.len() as u32,
+            payload_len,
         }
     }
 }

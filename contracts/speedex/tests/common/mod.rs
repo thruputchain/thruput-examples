@@ -42,6 +42,11 @@ pub const GRID: Grid = Grid {
 };
 
 /// A limit or price as a Q32 fixed-point number.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "test prices are positive and in range"
+)]
 pub fn px(x: f64) -> Price {
     (x * PRICE_ONE as f64).round() as Price
 }
@@ -104,8 +109,14 @@ impl Exchange {
             let addr = exchange_hash.deploy(&EXCHANGE_NONCE);
             let mut assets = [Address::default(); MAX_ASSETS];
             assets[..N].copy_from_slice(&tokens);
-            addr.client()
-                .initialize(N as u32, assets, epoch_len, OCTAVES, LEVEL_BITS, ROUNDS);
+            addr.client().initialize(
+                u32::try_from(N).unwrap(),
+                assets,
+                epoch_len,
+                OCTAVES,
+                LEVEL_BITS,
+                ROUNDS,
+            );
 
             (addr, tokens)
         })
@@ -153,14 +164,17 @@ impl Exchange {
     /// reads the state its block began with, so a balance minted in one block is spendable and
     /// readable only from the next.)
     pub fn mint(&self, user: &ContractAddress, asset: u32, amount: u128) {
-        self.as_user(&TEST, || self.token(asset).mint(user, amount as i128))
-            .expect("mint");
+        self.as_user(&TEST, || {
+            self.token(asset)
+                .mint(user, i128::try_from(amount).unwrap())
+        })
+        .expect("mint");
         self.advance_block();
     }
 
     pub fn balances(&self, who: &ContractAddress) -> [u128; N] {
         self.as_user(&TEST, || {
-            [A, B, C].map(|asset| self.token(asset).get_balance_of(who) as u128)
+            [A, B, C].map(|asset| u128::try_from(self.token(asset).get_balance_of(who)).unwrap())
         })
         .expect("balances")
     }
@@ -185,13 +199,14 @@ impl Exchange {
         let result = self
             .as_user(user, || {
                 self.token(sell)
-                    .adjust_allowance(&self.addr, amount as i128);
+                    .adjust_allowance(&self.addr, i128::try_from(amount).unwrap());
                 self.client().try_submit_offer(sell, buy, amount, min_price)
             })
             .expect("submit transaction");
         if result.is_ok() {
             let level = GRID.level_for(min_price).expect("on the grid");
-            let cell = (engine::book(sell as usize, buy as usize) as u32) << 20 | level;
+            let cell =
+                u32::try_from(engine::book(sell as usize, buy as usize)).unwrap() << 20 | level;
             self.cells
                 .borrow_mut()
                 .entry(batch)

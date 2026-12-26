@@ -42,3 +42,6 @@ stellar-account = { path = "../account", features = ["dev"] }
 erc20 = { path = "../../erc20", features = ["dev"] }
 ed25519-dalek = { workspace = true }
 thruput-signing = { workspace = true }
+
+[lints]
+workspace = true

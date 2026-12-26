@@ -30,3 +30,6 @@ fee-market = { path = "../fee-market" }
 
 [dev-dependencies]
 waitlist = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

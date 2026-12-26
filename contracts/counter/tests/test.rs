@@ -1,4 +1,4 @@
-use counter::{CounterClient, PingEvent, register_mock_contract};
+use counter::{CounterClient, CounterError, PingEvent, register_mock_contract};
 use thruput_sdk::*;
 
 static NONCE: DeployNonce = DeployNonce::new(thruput_sdk::sha256_static!("COUNTER_NONCE"));
@@ -55,6 +55,32 @@ fn test_counter_underflow() {
             assert_eq!(client.get(), 5);
             client.decrement(5);
             assert_eq!(client.get(), 0);
+        })
+    })
+    .assert_success();
+}
+
+#[test]
+fn test_counter_get_past_u64() {
+    let (env, code) = setup();
+
+    env.transact(|tx| {
+        let caller = <ContractAddress as Named>::named("test_counter_get_past_u64");
+        tx.call(&caller).run(move || {
+            let client = code.deploy(&NONCE).client();
+
+            client.initialize(u64::MAX);
+            client.increment(1);
+
+            // The count is u64::MAX + 1, which `get` cannot return.
+            match client.try_get() {
+                Ok(count) => panic!("expected TooLarge, got {count}"),
+                Err(err) => assert_eq!(
+                    err.try_as(),
+                    Some(CounterError::TooLarge),
+                    "expected TooLarge, got: {err:?}"
+                ),
+            }
         })
     })
     .assert_success();

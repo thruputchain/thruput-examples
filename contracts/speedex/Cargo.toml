@@ -45,4 +45,4 @@ thruput-signing = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

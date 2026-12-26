@@ -17,3 +17,6 @@ test = false
 
 [dependencies]
 thruput-sdk = { workspace = true }
+
+[lints]
+workspace = true

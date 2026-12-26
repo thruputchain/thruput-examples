@@ -27,3 +27,6 @@ thruput-sdk = { workspace = true }
 
 [dev-dependencies]
 cross-trait-throws = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

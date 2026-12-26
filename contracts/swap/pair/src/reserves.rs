@@ -49,6 +49,7 @@ impl Reserves {
         );
 
         // We intentionally truncate here, desiring the timestamp mod 2^32
+        #[expect(clippy::cast_possible_truncation, reason = "kept mod 2^32")]
         let current_block = get_block_timestamp() as u32;
 
         // Wrapping yields the right elapsed time if this method is

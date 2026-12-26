@@ -26,4 +26,4 @@ dev = ["thruput-sdk/dev"]
 unique-ids = { path = ".", features = ["dev"] }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

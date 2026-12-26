@@ -27,4 +27,4 @@ calibration = []
 batch-driver = { path = ".", features = ["dev"] }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

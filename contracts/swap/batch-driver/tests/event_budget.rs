@@ -30,7 +30,7 @@ fn emit(env: &TestEnvironmentHandle, n: usize) -> (bool, usize) {
                 cause: Cause::Exception,
                 selector: u64::MAX,
                 payload: &bytes,
-                payload_len: n as u32,
+                payload_len: u32::try_from(n).unwrap(),
             });
         })
     });

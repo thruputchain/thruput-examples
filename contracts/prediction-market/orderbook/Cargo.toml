@@ -30,3 +30,6 @@ heapless.workspace = true
 [dev-dependencies]
 prediction-market-orderbook = { path = ".", features = ["dev"] }
 erc20 = { path = "../../erc20", features = ["dev"] }
+
+[lints]
+workspace = true

@@ -40,8 +40,10 @@ fn a_successful_batch_reports_no_failures() {
         // Let the handler pull each trader's input funds.
         for user in [ALICE, BOB] {
             etx.exec_user_tx(user, |_| {
-                ctx.token0()
-                    .adjust_allowance(&ctx.request_handler_addr, SWAP_IN_AMT as i128)
+                ctx.token0().adjust_allowance(
+                    &ctx.request_handler_addr,
+                    i128::try_from(SWAP_IN_AMT).unwrap(),
+                )
             })?;
         }
         etx.advance_block();

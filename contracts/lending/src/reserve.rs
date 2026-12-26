@@ -48,6 +48,14 @@ pub(crate) fn positive_delta(amount: u128) -> i128 {
     i128::try_from(amount).or_throw(Error::Overflow)
 }
 
+/// Read a stored amount. `Balance` and `CapacityConstraint` values are
+/// never negative.
+#[expect(clippy::cast_sign_loss, reason = "stored amounts are non-negative")]
+pub(crate) fn stored(amount: i128) -> u128 {
+    amount as u128
+}
+
+#[expect(clippy::cast_sign_loss, reason = "block heights are non-negative")]
 fn height() -> u64 {
     get_block_height().as_blocks() as u64
 }
@@ -90,9 +98,9 @@ impl Reserve {
     }
 
     pub fn view(&self) -> ReserveView {
-        let cash = self.cash.get_remaining_capacity() as u128;
-        let units = self.units.get() as u128;
-        let supplied = self.shares.get() as u128;
+        let cash = stored(self.cash.get_remaining_capacity());
+        let units = stored(self.units.get());
+        let supplied = stored(self.shares.get());
         let opening = self.terms(cash, units, supplied);
         let debt = opening.index.book(units);
         ReserveView {
@@ -106,7 +114,7 @@ impl Reserve {
             price: opening.price,
             index: opening.index,
             rate_bps: rate_bps(cash, debt),
-            losses: self.losses.get() as u128,
+            losses: stored(self.losses.get()),
         }
     }
 
@@ -114,9 +122,9 @@ impl Reserve {
     // ratio even if an earlier call burned every share.
     fn checkpoint(&mut self) -> Opening {
         let opening = self.terms(
-            self.cash.get_remaining_capacity() as u128,
-            self.units.get() as u128,
-            self.shares.get() as u128,
+            stored(self.cash.get_remaining_capacity()),
+            stored(self.units.get()),
+            stored(self.shares.get()),
         );
         self.opening.set(&opening);
         opening

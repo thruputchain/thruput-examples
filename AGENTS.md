@@ -13,6 +13,11 @@ production services: do not add hardening that hides the Thruput calls.
   `stellar-account/`, `waitlist/`) with its own README. Benchmarks and live
   scripts live in their project, not in `scripts/`. Each example is a separate
   crate that teaches one thing; remove overlap rather than merge crates.
+  Contracts build with overflow checks on, and the workspace lints reject
+  `as` casts that can truncate, wrap or lose a sign. Use `T::from`, or
+  `T::try_from(x)` with `or_throw`; mark a cast that provably fits with
+  `#[expect(clippy::..., reason = "...")]`. New members set
+  `[lints] workspace = true`.
 - `examples/typescript/`: small runnable client scripts using published packages.
 - `apps/`: Counter, Voting, Airdrop, Token Launchpad, and Swap. Voting is the
   reference for the wallet transaction pattern; Launchpad and Swap copy it in

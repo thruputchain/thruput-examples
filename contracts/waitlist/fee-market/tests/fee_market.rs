@@ -22,7 +22,8 @@ fn adjust(fee: u64, target: u32, load: u128, blocks: u64) -> u64 {
 }
 
 fn adjust_to(fee: u64, target: u32, load: u128, blocks: u64, max: u64) -> u64 {
-    (fee_market::adjust(u128::from(fee) << 32, target, load, blocks, max) >> 32) as u64
+    u64::try_from(fee_market::adjust(u128::from(fee) << 32, target, load, blocks, max) >> 32)
+        .unwrap()
 }
 
 // The arithmetic in the fixed point the fee is kept in, block by block, `blocks` times.
@@ -31,7 +32,7 @@ fn block_by_block(target: u32, load: u128, blocks: u64, max: u64) -> u64 {
     for _ in 0..blocks {
         fee = fee_market::adjust(fee, target, load, 1, max);
     }
-    (fee >> 32) as u64
+    u64::try_from(fee >> 32).unwrap()
 }
 
 /////////////////////// the arithmetic //////////////////////////////////////

@@ -58,3 +58,6 @@ tokio = { workspace = true }
 name = "integration"
 test = false
 # test usage: THRUPUT_DEVNODE_BINARY=/path/to/hog-devnode thruput test --integration
+
+[lints]
+workspace = true

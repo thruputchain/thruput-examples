@@ -30,3 +30,6 @@ thruput-erc20-if.workspace = true
 canary = { path = ".", features = ["dev"] }
 erc20 = { path = "../../erc20", features = ["dev"] }
 sha2.workspace = true
+
+[lints]
+workspace = true
