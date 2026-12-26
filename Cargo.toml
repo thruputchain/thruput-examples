@@ -48,6 +48,18 @@ homepage = "https://github.com/thruputchain/thruput-examples"
 keywords = ["thruput"]
 categories = ["blockchain"]
 
+# Members opt in with `[lints] workspace = true`.
+[workspace.lints.clippy]
+# `as` casts that can drop or change a value do so silently on-chain, even
+# with overflow checks on. Convert with `T::try_from(x)` and handle the error
+# (the SDK's `or_throw`), or, where the value provably fits, mark the cast
+# `#[expect(clippy::cast_possible_truncation, reason = "...")]`.
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+# Contract exception results carry the exception payload by value.
+result_large_err = "allow"
+
 [workspace.dependencies]
 # from thruput-sdk-rs:
 thruput-sdk = { version = "=0.68.0-rc.3" }

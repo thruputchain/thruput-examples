@@ -210,6 +210,11 @@ impl<R: BatchRequest> Queue<R> {
         let capacity = i128::from(policy.capacity);
         // How deep the queue was at this block's snapshot. (The remaining capacity can read
         // negative mid-transaction.)
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=capacity, a u32"
+        )]
         let queued = (capacity - self.slots.get_remaining_capacity()).clamp(0, capacity) as u32;
         let owed = queued.min(policy.min_batch);
 

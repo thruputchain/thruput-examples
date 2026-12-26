@@ -460,7 +460,11 @@ fn set_signer_rejects_slot_zero_out_of_range_slots_and_zero_weight() {
     let env = setup();
     for (slot, weight, expected) in [
         (0u32, 1u32, AccountError::InvalidSlot),
-        (MAX_SIGNERS as u32, 1, AccountError::InvalidSlot),
+        (
+            u32::try_from(MAX_SIGNERS).unwrap(),
+            1,
+            AccountError::InvalidSlot,
+        ),
         (1, 0, AccountError::ZeroWeight),
     ] {
         let result = as_account(&env, claim(1), |a| {
@@ -473,7 +477,7 @@ fn set_signer_rejects_slot_zero_out_of_range_slots_and_zero_weight() {
 #[test]
 fn remove_signer_rejects_slot_zero_out_of_range_and_empty_slots() {
     let env = setup();
-    for slot in [0u32, MAX_SIGNERS as u32, 5] {
+    for slot in [0u32, u32::try_from(MAX_SIGNERS).unwrap(), 5] {
         let result = as_account(&env, claim(1), |a| a.remove_signer(slot));
         assert_account_error(&result, AccountError::InvalidSlot);
     }

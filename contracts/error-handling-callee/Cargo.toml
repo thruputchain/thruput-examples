@@ -28,3 +28,6 @@ thruput-sdk = { workspace = true }
 
 [dev-dependencies]
 error-handling-callee = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

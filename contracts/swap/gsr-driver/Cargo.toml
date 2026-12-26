@@ -55,4 +55,4 @@ thruput-erc20-metadata-if = { workspace = true, features = ["dev"] }
 swap-gsr-driver = { path = ".", features = ["dev"] }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

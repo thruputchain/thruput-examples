@@ -40,4 +40,4 @@ thiserror = { workspace = true, optional = true }
 permit-relayer = { path = ".", features = ["dev"] }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

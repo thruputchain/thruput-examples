@@ -111,6 +111,12 @@ pub struct LanedQueue<R: BatchRequest, const N: usize> {
     policy: Value<CrankPolicy>,
 }
 
+// The `lanes` key of `lane`. A `usize` too large for a `u32` traps here; an `as` cast would wrap
+// it onto a real lane.
+fn lane_key(lane: usize) -> u32 {
+    u32::try_from(lane).expect("a lane is one of the N")
+}
+
 // A request, and the height of the block that enqueued it: its batch.
 #[derive(ReadXDR, WriteXDR)]
 #[xdrs(crate = "::thruput_sdk::__xdrs")]
@@ -141,7 +147,7 @@ impl<R: BatchRequest, const N: usize> LanedQueue<R, N> {
         self.slots.consume_capacity(1);
 
         let id = self.ids.next_id();
-        self.lanes.at_mut(lane as u32).insert(&Stamped {
+        self.lanes.at_mut(lane_key(lane)).insert(&Stamped {
             height: get_block_height().as_blocks(),
             request: stamp(id),
         });
@@ -184,6 +190,11 @@ impl<R: BatchRequest, const N: usize> LanedQueue<R, N> {
         let capacity = i128::from(policy.capacity);
         // How deep the queue was at this block's snapshot. (The remaining capacity can read
         // negative mid-transaction.)
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=capacity, a u32"
+        )]
         let queued = (capacity - self.slots.get_remaining_capacity()).clamp(0, capacity) as u32;
         let owed = queued.min(policy.min_batch);
 
@@ -240,7 +251,7 @@ impl<R: BatchRequest, const N: usize> LanedQueue<R, N> {
 
             let request = self
                 .lanes
-                .at_mut(lane as u32)
+                .at_mut(lane_key(lane))
                 .try_consume()
                 .none_if_missing()
                 .expect("a lane found waiting holds a request")
@@ -317,7 +328,7 @@ impl<R: BatchRequest, const N: usize> LanedQueue<R, N> {
     // (Within a lane heights only rise, so if the head is of this block, so is all the lane.)
     fn head(&self, lane: usize, now: i64) -> Option<i64> {
         self.lanes
-            .at(lane as u32)
+            .at(lane_key(lane))
             .try_peek()
             .none_if_missing()
             .map(|head| head.height)

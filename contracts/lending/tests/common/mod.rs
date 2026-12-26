@@ -394,7 +394,7 @@ pub fn lifecycle() {
     .assert_success();
     t.block(START);
     t.tx(BOB, |_, c| c.borrow(USDC, 100_000)).assert_success();
-    t.block(START + YEAR as u64);
+    t.block(START + u64::try_from(YEAR).unwrap());
     t.tx(BOB, |_, c| {
         let reserve = c.reserve(USDC);
         assert_eq!((reserve.debt, reserve.cash), (111_000, 100_000));
@@ -404,7 +404,7 @@ pub fn lifecycle() {
         assert_eq!(c.withdraw(BTC, 5_000 * ONE, 0), 5_000);
     })
     .assert_success();
-    t.block(START + YEAR as u64);
+    t.block(START + u64::try_from(YEAR).unwrap());
     t.tx(ALICE, |s, c| {
         assert_eq!(c.position(&BOB), Position::default());
         assert_eq!(c.withdraw(USDC, 200_000 * ONE, 0), 211_001);
@@ -441,7 +441,7 @@ pub fn last_redemption() {
 
 fn redeposit_after_interest_and_loss(remainder: u128, first: ContractAddress) {
     let t = loan();
-    let later = START + YEAR as u64;
+    let later = START + u64::try_from(YEAR).unwrap();
     t.block(later);
     t.tx(BOB, |_, c| assert_eq!(c.repay(USDC, u128::MAX), 7141))
         .assert_success();
@@ -645,12 +645,12 @@ fn liquidations(n: u8, writes: Writes) {
         assert_eq!(reserve.cash, 3000 * committed);
         assert_eq!(
             s.token(USDC).client().allowance(&CAROL, &s.pool),
-            1_000_000 - reserve.cash as i128
+            1_000_000 - i128::try_from(reserve.cash).unwrap()
         );
         assert_eq!(reserve.cash + reserve.debt, total);
         assert_eq!(
             s.token(USDC).client().get_balance_of(&s.pool),
-            reserve.cash as i128
+            i128::try_from(reserve.cash).unwrap()
         );
         assert_eq!(s.token(ETH).client().get_balance_of(&s.pool), 0);
         assert_eq!(c.reserve(ETH).cash, 0);
@@ -667,7 +667,7 @@ fn liquidations(n: u8, writes: Writes) {
         assert_eq!(units, reserve.units);
         assert_eq!(
             s.token(USDC).client().get_balance_of(&CAROL),
-            1_000_000 - reserve.cash as i128
+            1_000_000 - i128::try_from(reserve.cash).unwrap()
         );
     })
     .assert_success();

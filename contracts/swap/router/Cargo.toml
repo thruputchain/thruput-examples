@@ -45,4 +45,4 @@ swap-router = { path = ".", features = ["dev"] }
 swap-factory = { path = "../factory", features = ["dev"] }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

@@ -539,25 +539,27 @@ mod tests {
 
         fn amount(&mut self, scale: Amount) -> Amount {
             // Spread across orders of magnitude, so that some trades dwarf others.
-            let shift = self.below(20) as u32;
-            (scale >> shift).max(1) * (1 + self.below(9) as Amount)
+            let shift = u32::try_from(self.below(20)).unwrap();
+            (scale >> shift).max(1) * (1 + Amount::from(self.below(9)))
         }
     }
 
     fn random_case(rng: &mut Rng) -> (Vec<SwapRequest>, Amounts, Vec<bool>) {
         let reserves = [rng.amount(1 << 60), rng.amount(1 << 60)];
-        let n = 1 + rng.below(40) as usize;
+        let n = 1 + usize::try_from(rng.below(40)).unwrap();
 
         // (kind, amount, in_index): 0 for exact-in, 1 for exact-out, 2 for adding liquidity.
         let mut specs: Vec<(u8, Amount, u32)> = Vec::new();
         for _ in 0..n {
-            let in_index = rng.below(2) as u32;
+            let in_index = u32::try_from(rng.below(2)).unwrap();
             let spec = match rng.below(20) {
                 0 => (2, 0, 0),
                 1 => (0, 0, in_index),
                 2 => (0, 1, 2),
                 // Repeat an earlier trade, for ties.
-                3 | 4 if !specs.is_empty() => specs[rng.below(specs.len() as u64) as usize],
+                3 | 4 if !specs.is_empty() => {
+                    specs[usize::try_from(rng.below(specs.len() as u64)).unwrap()]
+                }
                 // Some of these ask for more than the pool holds.
                 5..=9 => (1, rng.amount(reserves[1 - in_index as usize]), in_index),
                 _ => (0, rng.amount(reserves[in_index as usize] / 2), in_index),

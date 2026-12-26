@@ -29,3 +29,6 @@ heapless.workspace = true
 
 [dev-dependencies]
 voting = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

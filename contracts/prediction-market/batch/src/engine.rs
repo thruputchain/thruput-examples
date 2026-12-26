@@ -62,7 +62,12 @@ pub fn clear(yes: &mut Book, no: &mut Book) -> Clearing {
     let high = feasible.next_back().unwrap_or(low);
     let yes_price = (low + high).div_ceil(2);
     let no_price = PAR as usize - yes_price;
-    result.yes_price = Some(yes_price as u32);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`yes_price` is a tick below `PAR`"
+    )]
+    let tick = yes_price as u32;
+    result.yes_price = Some(tick);
 
     // The smaller side sets volume, so at most one side needs rationing.
     for (side, book, tick) in [(Side::Yes, yes, yes_price), (Side::No, no, no_price)] {

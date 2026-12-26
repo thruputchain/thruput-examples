@@ -104,6 +104,11 @@ impl Queue {
         let capacity = i128::from(policy.capacity);
         // How deep the queue was at this block's snapshot. (The remaining capacity can read
         // negative mid-transaction.)
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=capacity, a u32"
+        )]
         let queued = (capacity - self.slots.get_remaining_capacity()).clamp(0, capacity) as u32;
         // A crank owes no more than it may take.
         let owed = queued.min(policy.min_batch).min(MAX_BATCH);
@@ -185,6 +190,10 @@ impl Queue {
 
             clvr.handled(result.is_ok());
         }
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a batch holds at most MAX_BATCH"
+        )]
         let n_processed = batch.len() as u32;
 
         #[cfg(feature = "calibration")]

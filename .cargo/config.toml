@@ -57,7 +57,8 @@ debug = false
 
 [profile.release]
 opt-level = 3
-overflow-checks = false
+# Trap on integer overflow on-chain, as native tests panic.
+overflow-checks = true
 debug = false
 strip = "symbols"
 debug-assertions = false

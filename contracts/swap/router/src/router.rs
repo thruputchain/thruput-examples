@@ -100,7 +100,7 @@ impl SwapRouter for Router {
             &trader,
             amount_in,
             amount_out_min,
-            in_index as u32,
+            in_index,
             recipient,
         ))
     }
@@ -126,7 +126,7 @@ impl SwapRouter for Router {
             &trader,
             amount_out,
             amount_in_max,
-            in_index as u32,
+            in_index,
             recipient,
         ))
     }

@@ -34,3 +34,6 @@ ed25519-dalek.workspace = true
 thruput-domain-separator = { workspace = true, features = ["std"] }
 thruput-signing.workspace = true
 thruput-xdr.workspace = true
+
+[lints]
+workspace = true

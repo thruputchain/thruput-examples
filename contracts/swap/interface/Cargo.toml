@@ -25,4 +25,4 @@ thruput-u256 = { workspace = true }
 dev = ["thruput-sdk/dev", "batch-driver/dev", "thruput-u256/std"]
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

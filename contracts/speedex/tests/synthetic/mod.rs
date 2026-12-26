@@ -55,6 +55,11 @@ impl Rng {
         self.next() % n
     }
 
+    /// Uniform in `[0, n)`, for an index.
+    pub fn index(&mut self, n: usize) -> usize {
+        usize::try_from(self.below(n as u64)).unwrap()
+    }
+
     /// Uniform in `[0, 1)`.
     pub fn unit(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
@@ -91,6 +96,11 @@ impl Default for Shape {
 }
 
 /// Q32 price of a ratio.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "test prices are positive and in range"
+)]
 pub fn px(ratio: f64) -> Price {
     (ratio * PRICE_ONE as f64).round() as Price
 }
@@ -103,8 +113,8 @@ pub fn batch(rng: &mut Rng, n: usize, offers: usize, grid: Grid, shape: Shape) -
     let top = grid.levels() - 1;
     let mut out = Vec::with_capacity(offers);
     while out.len() < offers {
-        let sell = rng.below(n as u64) as usize;
-        let buy = (sell + 1 + rng.below(n as u64 - 1) as usize) % n;
+        let sell = rng.index(n);
+        let buy = (sell + 1 + rng.index(n - 1)) % n;
         let log_ratio = truth[sell] - truth[buy] + shape.noise * rng.normal();
         let min_price = px(log_ratio.exp2());
         // Off the grid: no such offer can be made.
@@ -114,6 +124,11 @@ pub fn batch(rng: &mut Rng, n: usize, offers: usize, grid: Grid, shape: Shape) -
         if level == 0 || level == top {
             continue;
         }
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a positive amount below MAX_AMOUNT"
+        )]
         let amount = (MIN_AMOUNT as f64 * (rng.unit() * shape.amount_range).exp2()) as u128;
         out.push(Offer {
             sell,
@@ -145,8 +160,8 @@ pub fn aggregate(offers: &[Offer], grid: Grid) -> Vec<Bucket> {
     cells
         .into_iter()
         .map(|((book, level), amount)| Bucket {
-            sell: (book / engine::MAX_ASSETS) as u8,
-            buy: (book % engine::MAX_ASSETS) as u8,
+            sell: u8::try_from(book / engine::MAX_ASSETS).unwrap(),
+            buy: u8::try_from(book % engine::MAX_ASSETS).unwrap(),
             level,
             limit: grid.ratio(level),
             amount,
@@ -156,7 +171,7 @@ pub fn aggregate(offers: &[Offer], grid: Grid) -> Vec<Bucket> {
 
 /// The contract's histogram key for a bucket, as `Speedex::cell_of` computes it.
 pub fn cell_key(b: &Bucket) -> u32 {
-    ((engine::book(b.sell as usize, b.buy as usize) as u32) << 20) | b.level
+    (u32::try_from(engine::book(b.sell as usize, b.buy as usize)).unwrap() << 20) | b.level
 }
 
 /// The cell list `clear_batch` takes for `buckets`: keys little-endian, concatenated, ascending.

@@ -283,8 +283,8 @@ const TRADERS: usize = 8;
 
 // Fixed time keeps one atom worth ONE shares, so the ledger needs only addition.
 fn mixed(order: impl Iterator<Item = usize> + Clone) {
-    let t = Test::new(TRADERS as u32);
-    let owners = users(TRADERS as u8);
+    let t = Test::new(u32::try_from(TRADERS).unwrap());
+    let owners = users(u8::try_from(TRADERS).unwrap());
     t.fund(&owners);
     t.tx(ADMIN, |s, _| s.price(ETH, 1_000_000, START))
         .assert_success();
@@ -342,20 +342,23 @@ fn mixed(order: impl Iterator<Item = usize> + Clone) {
                 assert_eq!(p.units[loan], debt[i] * ONE);
                 assert_eq!(
                     s.tokens[deposit].client().get_balance_of(who),
-                    (1_000_000 - deposits[i]) as i128
+                    i128::try_from(1_000_000 - deposits[i]).unwrap()
                 );
                 assert_eq!(
                     s.tokens[loan].client().get_balance_of(who),
-                    (1_000_000 + debt[i]) as i128
+                    i128::try_from(1_000_000 + debt[i]).unwrap()
                 );
             }
             for (i, token) in s.tokens.iter().enumerate() {
-                let reserve = c.reserve(i as u32);
+                let reserve = c.reserve(u32::try_from(i).unwrap());
                 assert_eq!(reserve.cash + reserve.debt, assets[i]);
                 assert_eq!(reserve.debt, loans[i]);
                 assert_eq!(reserve.units, loans[i] * ONE);
                 assert_eq!(reserve.shares, assets[i] * ONE);
-                assert_eq!(token.client().get_balance_of(&s.pool), reserve.cash as i128);
+                assert_eq!(
+                    token.client().get_balance_of(&s.pool),
+                    i128::try_from(reserve.cash).unwrap()
+                );
             }
         })
         .assert_success();
@@ -389,7 +392,7 @@ fn concurrent_final_redemptions_leave_dust_for_the_pool() {
     .assert_success();
     t.block(START);
     t.tx(CAROL, |_, c| c.borrow(USDC, 5)).assert_success();
-    let later = START + YEAR as u64;
+    let later = START + u64::try_from(YEAR).unwrap();
     t.block(later);
     t.tx(CAROL, |_, c| assert_eq!(c.repay(USDC, 10), 6))
         .assert_success();
@@ -518,7 +521,9 @@ fn reject_reset_overflow_empty_and_duplicate_withdrawal() {
             Some(Error::InvalidAmount)
         );
         assert_eq!(
-            c.try_supply(ASSETS as u32, 1, 0).unwrap_err().try_as(),
+            c.try_supply(u32::try_from(ASSETS).unwrap(), 1, 0)
+                .unwrap_err()
+                .try_as(),
             Some(Error::InvalidAsset)
         );
         assert_eq!(
@@ -560,7 +565,7 @@ fn concurrent_changes_checkpoint_once_then_reprice_the_next_interval() {
     .assert_success();
     t.block(START);
     t.tx(BOB, |_, c| c.borrow(USDC, 100_000)).assert_success();
-    let year = YEAR as u64;
+    let year = u64::try_from(YEAR).unwrap();
     t.block(START + year);
     // One year at 11%. Two suppliers use exactly the same accrued price.
     for who in [ALICE, CAROL] {

@@ -42,4 +42,4 @@ erc20 = { path = "../../erc20", features = ["dev"] }
 thruput-erc20-if = { workspace = true }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true

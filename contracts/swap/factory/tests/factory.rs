@@ -115,8 +115,8 @@ fn setup_with_fee(fee_to: Option<ContractAddress>) -> Setup {
         let t1 = token_hash.deploy(&T1_NONCE);
         t0.client().initialize(&DEPLOYER);
         t1.client().initialize(&DEPLOYER);
-        t0.client().mint(&DEPLOYER, SUPPLY as i128);
-        t1.client().mint(&DEPLOYER, SUPPLY as i128);
+        t0.client().mint(&DEPLOYER, i128::try_from(SUPPLY).unwrap());
+        t1.client().mint(&DEPLOYER, i128::try_from(SUPPLY).unwrap());
         (t0, t1)
     })
     .unwrap();
@@ -329,7 +329,7 @@ fn fee_accrues_to_factory_fee_to() {
 
     // The fee reached the factory's `fee_to`, proving the pair consulted the factory dynamically.
     assert!(expected > U256::ZERO);
-    assert_eq!(U256::from(fee as u128), expected);
+    assert_eq!(U256::from(u128::try_from(fee).unwrap()), expected);
 }
 
 // The liquidity a pool is primed with, and the amount donated afterwards to grow `k` the way
@@ -363,8 +363,8 @@ fn prime_and_grow(
     s.env.advance_block();
 
     exec_tx(&s.env, &DEPLOYER, || {
-        t0.client().transfer(&pair, PRIME as i128);
-        t1.client().transfer(&pair, PRIME as i128);
+        t0.client().transfer(&pair, i128::try_from(PRIME).unwrap());
+        t1.client().transfer(&pair, i128::try_from(PRIME).unwrap());
         pair.client().sync();
     })
     .unwrap();
@@ -404,8 +404,8 @@ fn deposit_and_mint_frame(
 ) -> FrameResult {
     tx.call(&DEPLOYER)
         .run_continuable(|frame| {
-            t0.client().transfer(&pool, PRIME as i128);
-            t1.client().transfer(&pool, PRIME as i128);
+            t0.client().transfer(&pool, i128::try_from(PRIME).unwrap());
+            t1.client().transfer(&pool, i128::try_from(PRIME).unwrap());
 
             frame
                 .child_call(&pool)

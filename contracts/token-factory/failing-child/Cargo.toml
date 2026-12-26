@@ -26,3 +26,6 @@ standard-token-factory-if = { path = "../interface" }
 
 [dev-dependencies]
 token-factory-failing-child = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

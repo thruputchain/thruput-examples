@@ -27,3 +27,6 @@ thruput-sdk = { workspace = true }
 
 [dev-dependencies]
 oracle-consumer = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

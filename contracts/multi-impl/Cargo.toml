@@ -29,3 +29,6 @@ multi-impl-if = { path = "../multi-impl-if" }
 
 [dev-dependencies]
 multi-impl = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

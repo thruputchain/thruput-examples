@@ -218,8 +218,8 @@ fn initialization_validates_configuration_and_exposes_immutable_views() {
         },
     ];
 
-    for (index, invalid_config) in invalid.into_iter().enumerate() {
-        let factory = deploy_bare_factory(&env, &factory_hash, 0x90 + index as u8);
+    for (index, invalid_config) in (0u8..).zip(invalid) {
+        let factory = deploy_bare_factory(&env, &factory_hash, 0x90 + index);
         let rejected = env.transact(|tx| {
             tx.call(&ROOT)
                 .run(|| factory.client().initialize(invalid_config))

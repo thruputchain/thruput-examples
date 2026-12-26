@@ -34,3 +34,6 @@ getrandom = "0.4"
 sha2.workspace = true
 thruput-trace.workspace = true
 commitment-merge = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

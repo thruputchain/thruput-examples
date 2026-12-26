@@ -229,7 +229,7 @@ impl Ctx {
     pub fn user_redeem_request(&self, user: &User, allowed: i128) {
         self.driver().request(SwapRequest::remove_liquidity(
             user.addr,
-            allowed as u128,
+            u128::try_from(allowed).unwrap(),
             [0, 0],
             user.addr,
         ));
@@ -237,7 +237,7 @@ impl Ctx {
         println!(
             "> {} request LP redeem: {:.3?} LP",
             user.name,
-            decimalized(allowed as u128),
+            decimalized(u128::try_from(allowed).unwrap()),
         );
     }
 

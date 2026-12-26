@@ -94,7 +94,7 @@ impl Fixture {
             Storage::Priced => {
                 // The native token pays for its own balance and allowance rows, like any token.
                 for who in people.iter().chain([&founder, &ADDRESS_NATIVE_TOKEN]) {
-                    env.setup_grant_storage_tokens(who, NATIVE as i64);
+                    env.setup_grant_storage_tokens(who, i64::try_from(NATIVE).unwrap());
                 }
                 let prices = env.get_current_cost_model().as_xdr();
                 item_fee_needed(prices.base_data_item_cost, prices.bytestring_cost_per_byte)

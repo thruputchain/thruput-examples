@@ -39,8 +39,8 @@ fn fee_configuration_rejects_missing_or_zero_treasury() {
     let token_hash = ContractHash::new(SHA256Hash::new([0xa1; 32]));
     let native_token = ContractAddress::new([0xa2; 32]).into();
 
-    for index in 0..4 {
-        let nonce = DeployNonce::new(SHA256Hash::new([0xa3 + index as u8; 32]));
+    for index in 0..4u8 {
+        let nonce = DeployNonce::new(SHA256Hash::new([0xa3 + index; 32]));
         let deployed = env.transact(|tx| tx.call(&ROOT).run(|| factory_hash.deploy(&nonce)));
         deployed.assert_success();
         let factory: Address<StandardTokenFactoryClient> = deployed.assert_return_as();

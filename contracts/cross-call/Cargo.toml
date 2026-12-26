@@ -29,3 +29,6 @@ fibonacci = { path = "../fibonacci" }
 
 [dev-dependencies]
 cross-call = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

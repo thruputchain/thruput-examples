@@ -148,9 +148,9 @@ pub fn setup_contracts(
 
     // The factory funds this pair's contracts (LP token, handler, driver) as it deploys them, on
     // the allowance it is granted here.
+    let pool_funding = 3 * i128::try_from(POOL_FUNDING.recommended).unwrap();
     exec_tx(env, &TEST_ADDR, move || {
-        ERC20Client::new(&ADDRESS_NATIVE_TOKEN)
-            .adjust_allowance(&factory_addr, 3 * POOL_FUNDING.recommended as i128);
+        ERC20Client::new(&ADDRESS_NATIVE_TOKEN).adjust_allowance(&factory_addr, pool_funding);
     })?;
 
     /* ----- */ env.advance_block(); /* ----- */

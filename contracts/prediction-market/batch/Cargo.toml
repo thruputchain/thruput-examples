@@ -43,3 +43,6 @@ path = "../bench/compare.rs"
 [[test]]
 name = "gas"
 path = "../bench/gas.rs"
+
+[lints]
+workspace = true

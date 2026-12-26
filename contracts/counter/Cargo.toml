@@ -29,3 +29,6 @@ thruput-sdk = { workspace = true }
 
 [dev-dependencies]
 counter = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

@@ -183,7 +183,7 @@ impl Grid {
         (2 * self.octaves) << self.level_bits
     }
 
-    /// The limit ratio of level `k`, Q32.
+    /// The limit ratio of level `k`, Q32. `k` must be below [`levels`](Self::levels).
     ///
     /// Exact to within a few parts in `2^62`: the fractional power of two is a product of the
     /// [`ROOTS_OF_TWO`] its bits select, in Q62 (each product of two Q62 values below `2^63`
@@ -191,7 +191,8 @@ impl Grid {
     #[inline(never)]
     pub fn ratio(self, k: u32) -> Price {
         let frac = k & ((1 << self.level_bits) - 1);
-        let whole = (k >> self.level_bits) as i32 - self.octaves as i32;
+        // The whole doublings above the grid's bottom, `2^-octaves`.
+        let whole = k >> self.level_bits;
         let mut acc = 1u128 << 62;
         for j in 1..=self.level_bits {
             if (frac >> (self.level_bits - j)) & 1 == 1 {
@@ -199,12 +200,13 @@ impl Grid {
             }
         }
         let q32 = acc >> 30;
-        let r = if whole >= 0 {
-            q32 << (whole as u32)
+        let r = if whole >= self.octaves {
+            q32 << (whole - self.octaves)
         } else {
-            q32 >> ((-whole) as u32)
+            q32 >> (self.octaves - whole)
         };
-        r as Price
+        // Below `2^(octaves + 1)` in Q32 for a level on the grid.
+        Price::try_from(r).unwrap_or(Price::MAX)
     }
 
     /// The lowest level whose ratio is at least `min_price`, or `None` if `min_price` is above
@@ -314,7 +316,12 @@ pub fn normalize(p: &mut Prices, n: usize) {
         p[a] = if max == 0 {
             PRICE_ANCHOR
         } else {
-            (mul_div(p[a] as u128, PRICE_ANCHOR as u128, max as u128) as Price).max(MIN_PRICE)
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "p[a] <= max: at most PRICE_ANCHOR"
+            )]
+            let scaled = mul_div(p[a] as u128, PRICE_ANCHOR as u128, max as u128) as Price;
+            scaled.max(MIN_PRICE)
         };
     }
     for a in n..MAX_ASSETS {
@@ -461,11 +468,16 @@ pub fn tatonnement(buckets: &[Bucket], n: usize, max_rounds: u32) -> (Prices, u3
             // The move: `step` times the relative imbalance, which lies in (0, 1], as a factor
             // symmetric in log space.
             let factor = ONE + mul_div(step[a], s.abs_diff(d), s.saturating_add(d));
-            p[a] = if up {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "p[a] <= PRICE_ANCHOR and factor <= 3/2: below 2^57"
+            )]
+            let moved = if up {
                 mul_div(p[a] as u128, factor, ONE)
             } else {
                 mul_div(p[a] as u128, ONE, factor)
             } as Price;
+            p[a] = moved;
         }
         normalize(&mut p, n);
 
@@ -559,6 +571,7 @@ fn edges(buckets: &[Bucket], n: usize, p: &Prices) -> Vec<Edge> {
 // has at most `2 * MAX_BOOKS` arcs at a fractional bound, so no exchange of `must` flow for `may`
 // flow can pay: the optimum fills the buckets past the band as fully as any circulation can
 // before any marginal bucket trades at all.
+#[expect(clippy::cast_possible_wrap, reason = "MAX_BOOKS is 64")]
 const PRIORITY: i64 = 4 * MAX_BOOKS as i64 + 1;
 
 /// The most simplex pivots [`clear`] takes. Each is a pass over a tableau of `n` rows and two

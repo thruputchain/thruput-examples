@@ -124,7 +124,7 @@ fn admin() -> Agent {
         let (processed, failed) = s.driver.process_requests().await?;
         assert_eq!(
             (processed, failed),
-            (PROVIDERS.len() as u32, 0),
+            (u32::try_from(PROVIDERS.len()).unwrap(), 0),
             "every queued request should process without failure"
         );
 

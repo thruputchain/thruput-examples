@@ -99,15 +99,21 @@ impl FeeState {
         if blocks <= 0 {
             return *self;
         }
+        #[expect(clippy::cast_sign_loss, reason = "`blocks` is positive here")]
+        let blocks = blocks as u64;
 
         Self {
-            fee: adjust(self.fee, self.target, load, blocks as u64, self.max_fee),
+            fee: adjust(self.fee, self.target, load, blocks, self.max_fee),
             height,
             ..*self
         }
     }
 
     /// The fee in force, in whole units.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`adjust` keeps `fee` at most `max_fee << 32`"
+    )]
     pub fn charge(&self) -> u64 {
         (self.fee >> 32) as u64
     }
@@ -209,6 +215,7 @@ impl Power {
 
     // A positive value in 32-bit fixed point.
     fn from_fixed(x: u128) -> Power {
+        #[expect(clippy::cast_possible_wrap, reason = "`leading_zeros` is at most 128")]
         let shift = 64 - (128 - x.leading_zeros() as i32);
         let m = if shift >= 0 { x << shift } else { x >> -shift };
         Power { m, e: -32 - shift }

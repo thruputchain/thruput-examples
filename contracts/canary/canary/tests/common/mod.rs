@@ -260,6 +260,11 @@ impl Small {
 
     /// The logarithm of `target`, base `g`, by baby steps and giant steps: about `2·√n` additions.
     pub fn log(&self, target: (u128, u128)) -> u128 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a square root of a `u128` is non-negative and fits"
+        )]
         let steps = (self.n as f64).sqrt() as u128 + 1;
         let mut baby = HashMap::new();
         let mut point = None;

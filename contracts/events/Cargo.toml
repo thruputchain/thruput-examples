@@ -29,3 +29,6 @@ thruput-sdk = { workspace = true }
 [dev-dependencies]
 events = { path = ".", features = ["dev"] }
 sha2 = { workspace = true }
+
+[lints]
+workspace = true

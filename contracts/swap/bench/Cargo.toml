@@ -30,7 +30,7 @@ thruput-testkit = { workspace = true }
 tokio = { workspace = true }
 
 [lints]
-clippy.result_large_err = "allow"
+workspace = true
 
 [[test]]
 name = "calibration"

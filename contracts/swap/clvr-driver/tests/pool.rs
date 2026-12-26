@@ -318,7 +318,7 @@ fn a_crank_takes_the_batch_it_paid_for() {
                 &ALICE,
                 size,
                 0,
-                i as u32 % 2,
+                u32::try_from(i % 2).unwrap(),
                 &ALICE,
             ))
         })
@@ -352,7 +352,7 @@ fn a_crank_owes_what_is_waiting_up_to_the_floor() {
             &ALICE,
             size,
             0,
-            i as u32 % 2,
+            u32::try_from(i % 2).unwrap(),
             &ALICE,
         ));
     }

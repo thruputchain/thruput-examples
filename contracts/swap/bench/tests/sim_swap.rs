@@ -410,7 +410,7 @@ fn read_receipt(kind: Kind, receipt: &TransactionReceipt) -> (Outcome, Vec<([u8;
             for event in events_of(failed) {
                 served.push((event.topics[1].0, false));
             }
-            let processed = served.len() as u32;
+            let processed = u32::try_from(served.len()).unwrap();
             (Outcome::Cranked { height, processed }, served)
         }
     }

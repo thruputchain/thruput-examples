@@ -27,3 +27,6 @@ thruput-sdk = { workspace = true }
 
 [dev-dependencies]
 mixed-impl = { path = ".", features = ["dev"] }
+
+[lints]
+workspace = true

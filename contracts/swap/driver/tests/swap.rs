@@ -236,7 +236,7 @@ fn concurrent_swap_strategy<const N: usize>(
                 leg.user.addr,
                 leg.amount_in,
                 0,
-                leg.in_index as u32,
+                u32::try_from(leg.in_index).unwrap(),
                 leg.user.addr,
             ))
         })?;
@@ -250,7 +250,7 @@ fn concurrent_swap_strategy<const N: usize>(
     // Process requests
     let (n_processed, n_failed) = etx.process_requests()?;
 
-    assert_eq!(n_processed, N as u32);
+    assert_eq!(n_processed, u32::try_from(N).unwrap());
     assert_eq!(n_failed, n_failures_expected);
 
     /* ----- */ etx.advance_block(); /* ----- */
