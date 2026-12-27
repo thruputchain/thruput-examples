@@ -1,0 +1,16 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com;
+ i=@example.com; q=dns/txt; s=s2048; t=1800000000; h=from : to :
+ subject : date : message-id : from;
+ bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=;
+ b=EBJ2CJX4crMXsmZsZygo3cuDLFyROU4IqvjNhn5fgO18C5Fpc1gj/uwnLy9pxTHWImjlh
+ Ce2bEvWFb2oTagAYgn+VWZGl9j4cWoOePYyC/OPGs7TA1l8cWdRgeWcPfSIlNxRg/tdiX/b
+ 6ZLhHc4/Ipa/8OiMRXSJmXw+49msxGlqcCeaMSTP/gA0uOZUJXEeeHG5urzb+5f3ZJF7Hgc
+ yfqxRMnKGfDJbk3SpNUUj6+3RhLbxMWE+aAVDhnHnjmh49Fcol2n9A+ll9r2r7r3EAximl+
+ D/EZWKRnRzIC3Rl48yaVJSPusjMVBr7x/K5YhW7fP4j6E17Me29U2bbwvivg==
+From: alice@example.com
+To: letters@letterbox.example
+Subject: withdraw 7 to 29d2S7vB453rNYFdR5Ycwt7y9haRT5fwVwL9zTmBhfV2
+Date: Fri, 15 Jan 2027 08:00:00 +0000
+Message-ID: <withdraw-1@mail.example.com>
+
+

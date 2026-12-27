@@ -1,0 +1,18 @@
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com;
+ i=@example.com; q=dns/txt; s=s2048; t=1800000000; h=from : to :
+ subject : date : message-id : mime-version : content-type : from;
+ bh=tuf9CU0dmsrNORmnSLQ0y73zdVDWWRxYiHhEQGym1Gk=;
+ b=Y6yG39ZlAFp7MCd9wbJmBmtsr2QH7q6ntfnsHMKDoimso32/MJZbuAQ1tX8L6RvsADl+U
+ FgT/W82YER5jby/sIXE3v9I/Mq8weGS2F+xOsgjiAKc3qcZ4uH49fDY9G5hA69ybrRuEUd6
+ BpFhmLpBgJHXf4Xc7zCh/bY8geFJJj0t0607BsQj6oTaSsPQjFy9C2qpYLr15nKXpBZgM5b
+ ZNsfYgw4qF60llIbYPfAHW7KKA4m0S4+/u9O1te0VNZojPEDfvjthcnM78Sx4khLJRy4IqQ
+ 3rANvDLG0B19kZiKsy8F5JznOnTbVNm1gLGe8Ysis+P1DzHzrqgrydi+tFBw==
+From: Alice <alice@example.com>
+To: Letterbox <letters@letterbox.example>
+Subject: send 25 to bob@example.org
+Date: Fri, 15 Jan 2027 08:00:00 +0000
+Message-ID: <send-1@mail.example.com>
+MIME-Version: 1.0
+Content-Type: text/plain
+
+Sent from my phone.
