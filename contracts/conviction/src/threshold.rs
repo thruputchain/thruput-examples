@@ -17,16 +17,16 @@ pub fn threshold(
     max_share_bps: u32,
     min_support_bps: u32,
 ) -> Option<i128> {
-    let unsigned = |value: i128| U256::from(u128::try_from(value).expect("amounts are positive"));
+    let to_u256 = |value: i128| U256::from(u128::try_from(value).expect("amounts are positive"));
 
     // `β · R` and `r`, both in basis points of the funds token. Each is below 2^160.
-    let reach = unsigned(funds) * max_share_bps;
-    let ask = unsigned(amount) * BPS;
+    let reach = to_u256(funds) * max_share_bps;
+    let ask = to_u256(amount) * BPS;
     if ask >= reach {
         return None;
     }
     let gap = reach - ask;
-    let base = unsigned(supply) * min_support_bps;
+    let base = to_u256(supply) * min_support_bps;
 
     // The threshold in basis points, `base · reach² / gap²`, kept exact so that it rounds once.
     // With `base · reach = quotient · gap + remainder`, it is the main term

@@ -12,6 +12,9 @@ use std::path::PathBuf;
 use thruput_sdk::*;
 
 const SUPPORTERS: u32 = 32;
+
+// How much two calls that do the same work may differ in gas, for their encodings.
+const GAS_TOLERANCE: u64 = 100;
 const TREASURY: i128 = 1 << 100;
 const HALF_LIFE: TimeSpan = TimeSpan::from_days(3);
 
@@ -149,6 +152,6 @@ fn guest_a_proposal_with_the_most_staked() {
     // Nothing grows with the supporters: the last stake costs what the second did, and the last
     // release what the first did.
     for (least, most) in [stake_spread, release_spread] {
-        assert!(most - least < 100, "{least} to {most}");
+        assert!(most - least < GAS_TOLERANCE, "{least} to {most}");
     }
 }

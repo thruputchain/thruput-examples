@@ -1,3 +1,5 @@
+//! The treasury end to end, including the same-block cases.
+
 mod common;
 
 use common::{about, addr, call_as, start, supporter, supporter_name};

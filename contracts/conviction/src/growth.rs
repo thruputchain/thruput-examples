@@ -16,9 +16,9 @@ pub const MAX_HALF_LIVES: u32 = 32;
 /// The clock after [`MAX_HALF_LIVES`] half-lives: `G`.
 pub const CLOCK_AT_END: i128 = CLOCK_AT_START << MAX_HALF_LIVES;
 
-/// The most a proposal may hold staked. With [`CLOCK_AT_END`], it keeps a proposal's earnings to
-/// the end below `2^126`.
-pub const MAX_STAKE: i128 = 1 << 78;
+/// The most a proposal may hold staked: times [`CLOCK_AT_END`], below `2^126`, so that a
+/// proposal's earnings to the end fit an `i128`.
+pub const MAX_STAKE: i128 = 1 << (126 - CLOCK_BITS - MAX_HALF_LIVES);
 
 // The clock's fractional powers, `2^(2^−(k+1))` for each bit `k` of the fraction of a half-life,
 // in 2.62 fixed point and rounded down, so that the clock never runs fast.
