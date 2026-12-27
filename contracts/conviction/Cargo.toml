@@ -1,0 +1,34 @@
+[package]
+name = "conviction"
+version = "0.1.0"
+description = "A treasury that funds what its members keep wanting: conviction voting, with support that grows and fades by the second and merges across a block"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "conviction"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true }
+thruput-erc20-if = { workspace = true }
+
+[dev-dependencies]
+conviction = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
+
+[lints]
+workspace = true

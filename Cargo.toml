@@ -9,6 +9,7 @@ resolver = "3"
 members = [
     "contracts/airdrop",
     "contracts/canary/*",
+    "contracts/conviction",
     "contracts/counter",
     "contracts/counter-live",
     "contracts/cross-call",
