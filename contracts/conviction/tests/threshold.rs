@@ -29,7 +29,41 @@ fn the_threshold_rises_with_the_share_asked() {
     });
 }
 
-// Rounded up, and within a part in 10^9 of the formula, on random treasuries; more asked, or less
+// The least whole conviction at or above the formula, exactly, on small random treasuries.
+#[test]
+fn the_threshold_rounds_up_once() {
+    in_frame(|| {
+        // The formula is 1.99997 here: rounding up twice would need 3, which a stake of 3 never
+        // reaches.
+        assert_eq!(threshold(80_649, 81_649, 3, BPS, 1), Some(2));
+
+        let mut rng = Rng(0x0bad_cafe);
+        for _ in 0..5_000 {
+            let funds = 1 + i128::from(rng.below(1 << 20));
+            let amount = 1 + i128::from(rng.below(u64::try_from(funds).unwrap()));
+            let supply = 1 + i128::from(rng.below(1 << 16));
+            let max_share_bps = 1 + u32::try_from(rng.below(u64::from(BPS))).unwrap();
+            let min_support_bps = 1 + u32::try_from(rng.below(u64::from(BPS))).unwrap();
+            let Some(ours) = threshold(amount, funds, supply, max_share_bps, min_support_bps)
+            else {
+                continue;
+            };
+            // `m · S · reach² ≤ needed · BPS · gap²`, and not for one less. All below 2^100.
+            let reach = u128::try_from(funds).unwrap() * u128::from(max_share_bps);
+            let gap = reach - u128::try_from(amount).unwrap() * u128::from(BPS);
+            let wanted =
+                u128::try_from(supply).unwrap() * u128::from(min_support_bps) * reach * reach;
+            let given =
+                |needed: i128| u128::try_from(needed).unwrap() * u128::from(BPS) * gap * gap;
+            assert!(
+                given(ours) >= wanted && given(ours - 1) < wanted,
+                "{amount} of {funds}"
+            );
+        }
+    });
+}
+
+// Within a part in 10^12 of the formula, on random treasuries of every size; more asked, or less
 // in the treasury, never needs less.
 #[test]
 fn the_threshold_follows_the_formula() {
@@ -52,7 +86,7 @@ fn the_threshold_follows_the_formula() {
             };
             assert!(ours as f64 >= formula * (1.0 - 1e-12), "{ours} < {formula}");
             assert!(
-                ours as f64 <= formula * (1.0 + 1e-9) + 3.0,
+                ours as f64 <= formula * (1.0 + 1e-12) + 1.0,
                 "{ours} > {formula}"
             );
 

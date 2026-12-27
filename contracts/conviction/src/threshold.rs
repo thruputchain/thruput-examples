@@ -26,10 +26,25 @@ pub fn threshold(
         return None;
     }
     let gap = reach - ask;
-
     let base = unsigned(supply) * min_support_bps;
-    let once = U256::checked_mul_div_rounding(base, reach, gap, Rounding::Ceil)?;
-    let twice = U256::checked_mul_div_rounding(once, reach, gap, Rounding::Ceil)?;
-    let needed = twice.ceil_div(U256::from_u32(BPS));
+
+    // The threshold in basis points, `base · reach² / gap²`, kept exact so that it rounds once.
+    // With `base · reach = q · gap + r`, it is `q · reach / gap + r · reach / gap²`.
+    let (q, r) = mul_div_rem(base, reach, gap)?;
+    let (whole, left) = mul_div_rem(q, reach, gap)?;
+    let (carried, rest) = mul_div_rem(r, reach, gap)?;
+    let (more, left) = (left + carried).div_rem(gap);
+    let in_bps = whole.checked_add(more)?;
+    let (needed, part) = in_bps.div_rem_small(BPS);
+    let needed = if part == 0 && left.is_zero() && rest.is_zero() {
+        needed
+    } else {
+        needed.checked_add(U256::ONE)?
+    };
     i128::try_from(u128::try_from(needed).ok()?).ok()
+}
+
+// `x · y / d` and `x · y % d`, on the exact 512-bit product. `None` if the quotient overflows.
+fn mul_div_rem(x: U256, y: U256, d: U256) -> Option<(U256, U256)> {
+    Some((U256::checked_mul_div(x, y, d)?, U256::mul_mod(x, y, d)))
 }

@@ -123,6 +123,8 @@ pub enum ConvictionError {
     ProposalFull = 12,
     /// The supporter has staked less than that on the proposal, or nothing.
     NotEnoughStaked = 13,
+    /// The treasury paid a proposal in this block already.
+    PaidThisBlock = 14,
 }
 
 #[derive(Event, Clone, Debug)]
@@ -441,12 +443,18 @@ impl Conviction {
         let clock = Self::clock_at(&proposal, &terms, now);
         let conviction = self.conviction_of(&id, self.stake_on(&id), clock);
         ensure(conviction >= needed, ConvictionError::NotEnoughConviction);
+        // The lock below holds against other transactions; this, against a second call in this one.
+        let height = get_block_height();
+        ensure(
+            self.last_payout.try_get().none_if_missing() != Some(height),
+            ConvictionError::PaidThisBlock,
+        );
 
         // Not exclusive: an execution and a cancellation in one block write different values,
         // which conflict, and two executions already conflict below.
         self.closed.at_mut(&id).set(&Status::Executed);
         // Exclusive: two payouts in one block would each be judged on the funds at its start.
-        self.last_payout.set_exclusive(&get_block_height());
+        self.last_payout.set_exclusive(&height);
         terms
             .funds_token
             .client()

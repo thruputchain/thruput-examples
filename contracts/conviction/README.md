@@ -68,7 +68,7 @@ a node or npm:
 cargo test -p conviction --locked
 ```
 
-Expected: **26 tests pass**, and 1 RV32 test is ignored.
+Expected: **28 tests pass**, and 1 RV32 test is ignored.
 
 [`tests/growth.rs`](tests/growth.rs) (5) checks the clock: it doubles exactly
 every half-life, reads two to the power within a part in 2^40 everywhere else,
@@ -76,18 +76,19 @@ and never runs backward. On 200 random histories of stakes and withdrawals, the
 two sums give the conviction of every stake summed, and neither goes below
 zero. The largest stake fits.
 
-[`tests/threshold.rs`](tests/threshold.rs) (2) checks the threshold against its
-formula on 2,000 random treasuries, and that asking for more, or from less,
-never needs less.
+[`tests/threshold.rs`](tests/threshold.rs) (3) checks the threshold against its
+formula: on 5,000 small random treasuries, it is exactly the least whole
+conviction at or above it, and on 2,000 of every size, asking for more, or from
+less, never needs less.
 
-[`tests/test.rs`](tests/test.rs) (19) runs the treasury with two ERC20s. A
+[`tests/test.rs`](tests/test.rs) (20) runs the treasury with two ERC20s. A
 proposal passes on the second its conviction reaches its threshold, and not a
 second before. A withdrawal lets conviction fade. A late whale waits a
 half-life. A stake and an execution in one block both land, in either order.
 A request for the most one may never passes. 64 supporters stake in one block,
 and build what one staking as much would. Stakes and withdrawals in one block
-add up alike in either order. A block pays one proposal, and a proposal is paid
-once. An execution and a cancellation conflict. The last of a proposal's room
+add up alike in either order. A block pays one proposal, whether two
+transactions or one ask, and a proposal is paid once. An execution and a cancellation conflict. The last of a proposal's room
 goes to one stake, and two withdrawals of more than was staked leave one. A
 stake left on a closed proposal counts until anyone releases it, and is
 released once. Expired and cancelled proposals take no stakes and pay nothing.
@@ -188,6 +189,7 @@ supporter.
 | Staking and executing in one block | No stake or withdrawal in a block changes the conviction at its timepoint, or the effective supply an execution reads | `a_stake_and_an_execution_in_one_block_both_land` |
 | Draining the treasury with one request | The threshold rises without bound as a request nears `β · R`, and one for that or more never passes | `asking_for_too_much_never_passes` |
 | Two executions in one block, judged on the same funds | An exclusive lock: a block pays one proposal, and the next is judged on what is left | `a_block_pays_one_proposal`, `a_proposal_is_paid_once` |
+| Two executions in one transaction | The lock holds only against other transactions, so `execute` also refuses a block that has paid | `one_transaction_pays_one_proposal` |
 | An execution and a cancellation in one block | They write different statuses, which conflict | `an_execution_and_a_cancellation_conflict` |
 | A proposal or a release sent twice in a block | An exclusive lock on the proposal; the stake is a `Balance` that releases subtract from | `proposers_number_their_own_proposals`, `a_stake_is_released_once` |
 | Withdrawing more than was staked | Each supporter's stake is a `Balance`, checked against the block's start | `withdrawals_take_out_what_was_put_in` |

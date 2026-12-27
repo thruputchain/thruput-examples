@@ -479,6 +479,29 @@ fn a_block_pays_one_proposal() {
     assert_eq!(f.funds(), TREASURY + 2 * FEE - request);
 }
 
+// A transaction that executes two proposals is refused the second: a block pays one, whoever
+// calls.
+#[test]
+fn one_transaction_pays_one_proposal() {
+    let f = Fixture::new();
+    let (first, created) = f.propose("proposer", 0, 1_000);
+    let (second, _) = f.propose("rival", 0, 1_000);
+    f.at(created + SECOND * 2);
+    f.call(&supporter_name(0), move |c| c.stake(first, 1_000));
+    f.call(&supporter_name(1), move |c| c.stake(second, 1_000));
+    f.at(created + SECOND * 2 + HALF_LIFE * 2);
+
+    let refusal = f.call("executor", move |c| {
+        c.execute(first);
+        c.try_execute(second)
+            .unwrap_err()
+            .try_as::<ConvictionError>()
+    });
+    assert_eq!(refusal, Some(ConvictionError::PaidThisBlock));
+    f.env.advance_block();
+    assert_eq!(f.execute(second), 1_000);
+}
+
 // A proposal executed twice in one block is paid once.
 #[test]
 fn a_proposal_is_paid_once() {
