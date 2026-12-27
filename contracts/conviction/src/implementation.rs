@@ -246,8 +246,8 @@ impl Conviction {
         MAX_STAKE - self.room.at(id).get_remaining_capacity()
     }
 
-    // The proposal's clock reading at `now`. The clock stops when the proposal expires, so that the conviction it
-    // expired with stays as it was while its stakes go home.
+    // The proposal's clock reading at `now`. The clock stops when the proposal expires, so that
+    // the conviction it expired with stays as it was while its stakes go home.
     fn reading_at(proposal: &Proposal, terms: &Terms, now: TimePoint) -> i128 {
         let elapsed = now - proposal.created;
         growth::clock(elapsed.min(terms.lifetime), terms.half_life)
