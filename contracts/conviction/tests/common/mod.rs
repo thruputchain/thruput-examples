@@ -52,7 +52,7 @@ pub fn in_frame<T: Send + 'static>(f: impl FnOnce() -> T) -> T {
     call_as(&TestEnvironment::no_cost(), &addr("tester"), f)
 }
 
-// A small deterministic generator, so that a failing case can be replayed.
+/// A small deterministic generator, so that a failing case can be replayed.
 pub struct Rng(pub u64);
 
 impl Rng {

@@ -32,10 +32,10 @@ pub fn threshold(
     // With `base · reach = quotient · gap + remainder`, it is
     // `quotient · reach / gap + remainder · reach / gap²`.
     let (quotient, remainder) = mul_div_rem(base, reach, gap)?;
-    let (quotient_sq, remainder_sq) = mul_div_rem(quotient, reach, gap)?;
+    let (second_quotient, second_remainder) = mul_div_rem(quotient, reach, gap)?;
     let (carried, carried_remainder) = mul_div_rem(remainder, reach, gap)?;
-    let (carry, fraction) = (remainder_sq + carried).div_rem(gap);
-    let in_bps = quotient_sq.checked_add(carry)?;
+    let (carry, fraction) = (second_remainder + carried).div_rem(gap);
+    let in_bps = second_quotient.checked_add(carry)?;
     let (needed, bps_remainder) = in_bps.div_rem_small(BPS);
     let needed = if bps_remainder == 0 && fraction.is_zero() && carried_remainder.is_zero() {
         needed

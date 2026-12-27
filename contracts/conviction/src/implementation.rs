@@ -70,6 +70,7 @@ pub struct Proposal {
     pub created: TimePoint,
 }
 
+/// Where a proposal is in its life.
 #[contract_type]
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
@@ -102,6 +103,7 @@ pub struct Standing {
     pub expires: TimePoint,
 }
 
+/// Why a call to the treasury was refused.
 #[contract_exception]
 pub enum ConvictionError {
     NotInitialized = 1,

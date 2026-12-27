@@ -10,6 +10,8 @@ use thruput_sdk::*;
 // What each supporter and proposer starts with, and what the treasury holds.
 const BALANCE: i128 = 10_000_000;
 const TREASURY: i128 = 1_000_000;
+
+// How many supporters each test has, and what a proposal pays the treasury.
 const SUPPORTERS: u32 = 64;
 const FEE: i128 = 10;
 

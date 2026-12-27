@@ -141,14 +141,14 @@ fn guest_a_proposal_with_the_most_staked() {
     assert_eq!(left, 0);
 
     // The first stake creates the sums; the rest only add to them.
-    let (stake_gas, release_gas) = (spread(&stake_gas[1..]), spread(&release_gas));
+    let (stake_spread, release_spread) = (spread(&stake_gas[1..]), spread(&release_gas));
     println!(
-        "gas: propose {propose_gas}, stake {stake_gas:?}, withdraw {withdraw_gas}, \
-         standing {standing_gas}, execute {execute_gas}, release {release_gas:?}"
+        "gas: propose {propose_gas}, stake {stake_spread:?}, withdraw {withdraw_gas}, \
+         standing {standing_gas}, execute {execute_gas}, release {release_spread:?}"
     );
     // Nothing grows with the supporters: the last stake costs what the second did, and the last
     // release what the first did.
-    for (least, most) in [stake_gas, release_gas] {
+    for (least, most) in [stake_spread, release_spread] {
         assert!(most - least < 100, "{least} to {most}");
     }
 }
