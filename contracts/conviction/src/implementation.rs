@@ -244,7 +244,7 @@ impl Conviction {
         }
     }
 
-    fn stake_on(&self, id: &ProposalId) -> i128 {
+    fn total_stake_on(&self, id: &ProposalId) -> i128 {
         MAX_STAKE - self.room.at(id).get_remaining_capacity()
     }
 
@@ -447,7 +447,7 @@ impl Conviction {
             .threshold_of(&proposal, &terms)
             .or_throw(ConvictionError::Unreachable);
         let reading = Self::reading_at(&proposal, &terms, now);
-        let conviction = self.conviction_of(&id, self.stake_on(&id), reading);
+        let conviction = self.conviction_of(&id, self.total_stake_on(&id), reading);
         ensure(conviction >= needed, ConvictionError::NotEnoughConviction);
         // The lock below holds against other transactions; this, against a second call in this one.
         let height = get_block_height();
@@ -506,7 +506,7 @@ impl Conviction {
         let terms = self.require_terms();
         let proposal = self.require_proposal(&id);
         let now = get_block_timepoint();
-        let stake = self.stake_on(&id);
+        let stake = self.total_stake_on(&id);
         Standing {
             status: self.status(&id, &proposal, &terms, now),
             stake,

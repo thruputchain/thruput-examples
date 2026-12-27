@@ -4,8 +4,11 @@
 
 use thruput_sdk::*;
 
+// The clock's fixed-point bits: it reads `2^CLOCK_BITS` when a proposal is created.
+const CLOCK_BITS: u32 = 16;
+
 /// The clock when a proposal is created: `g(c)`, as an integer.
-pub const CLOCK_AT_START: i128 = 1 << 16;
+pub const CLOCK_AT_START: i128 = 1 << CLOCK_BITS;
 
 /// The most half-lives a proposal stays open.
 pub const MAX_HALF_LIVES: u32 = 32;
@@ -86,8 +89,8 @@ pub fn clock(elapsed: TimeSpan, half_life: TimeSpan) -> i128 {
         .filter(|&whole| whole <= MAX_HALF_LIVES)
         .expect("a proposal is open at most MAX_HALF_LIVES half-lives");
 
-    // The fraction of a half-life past the whole ones, in 48 bits, and two to its power in 2.62
-    // fixed point: one root for each bit set. Each product is below 2^126.
+    // The fraction of a half-life past the whole ones, in `FRACTION_BITS`, and two to its power in
+    // 2.62 fixed point: one root for each bit set. Each product is below 2^126.
     let fraction = (rest.as_nanos() << FRACTION_BITS) / half_life.as_nanos();
     let mut power: u128 = 1 << ROOT_BITS;
     for (bit, root) in (0..FRACTION_BITS).rev().zip(ROOTS) {
@@ -97,7 +100,7 @@ pub fn clock(elapsed: TimeSpan, half_life: TimeSpan) -> i128 {
     }
 
     // `power` is below 2^63, so the shift leaves at most `CLOCK_AT_END`.
-    let reading = power >> (ROOT_BITS - CLOCK_AT_START.trailing_zeros() - whole);
+    let reading = power >> (ROOT_BITS - CLOCK_BITS - whole);
     i128::try_from(reading).expect("the clock is at most 2^48")
 }
 

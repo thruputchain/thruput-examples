@@ -368,8 +368,8 @@ fn asking_for_too_much_never_passes() {
 // A crowd at once
 /////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Sixty-four supporters stake on one proposal in one block, and none conflicts. Together they
-// build what one supporter staking as much would.
+// Every supporter stakes on one proposal in one block, and none conflicts. Together they build
+// what one supporter staking as much would.
 #[test]
 fn a_crowd_stakes_in_one_block() {
     let crowd = Fixture::new();

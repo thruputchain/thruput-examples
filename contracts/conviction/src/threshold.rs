@@ -29,15 +29,15 @@ pub fn threshold(
     let base = unsigned(supply) * min_support_bps;
 
     // The threshold in basis points, `base · reach² / gap²`, kept exact so that it rounds once.
-    // With `base · reach = quotient · gap + remainder`, it is
-    // `quotient · reach / gap + remainder · reach / gap²`.
+    // With `base · reach = quotient · gap + remainder`, it is the main term
+    // `quotient · reach / gap` plus the carry term `remainder · reach / gap²`.
     let (quotient, remainder) = mul_div_rem(base, reach, gap)?;
-    let (second_quotient, second_remainder) = mul_div_rem(quotient, reach, gap)?;
-    let (carried, carried_remainder) = mul_div_rem(remainder, reach, gap)?;
-    let (carry, fraction) = (second_remainder + carried).div_rem(gap);
-    let in_bps = second_quotient.checked_add(carry)?;
-    let (needed, bps_remainder) = in_bps.div_rem_small(BPS);
-    let needed = if bps_remainder == 0 && fraction.is_zero() && carried_remainder.is_zero() {
+    let (main_term, main_leftover) = mul_div_rem(quotient, reach, gap)?;
+    let (carry_term, carry_leftover) = mul_div_rem(remainder, reach, gap)?;
+    let (carried, leftover) = (main_leftover + carry_term).div_rem(gap);
+    let in_bps = main_term.checked_add(carried)?;
+    let (needed, bps_leftover) = in_bps.div_rem_small(BPS);
+    let needed = if bps_leftover == 0 && leftover.is_zero() && carry_leftover.is_zero() {
         needed
     } else {
         needed.checked_add(U256::ONE)?
