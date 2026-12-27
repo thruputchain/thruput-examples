@@ -5,13 +5,13 @@
 use thruput_sdk::*;
 
 /// The clock when a proposal is created: `g(c)`, as an integer.
-pub const ONE: i128 = 1 << 16;
+pub const CLOCK_AT_START: i128 = 1 << 16;
 
 /// The most half-lives a proposal stays open.
 pub const MAX_HALF_LIVES: u32 = 32;
 
 /// The clock after [`MAX_HALF_LIVES`] half-lives: `G`.
-pub const CLOCK_AT_END: i128 = ONE << MAX_HALF_LIVES;
+pub const CLOCK_AT_END: i128 = CLOCK_AT_START << MAX_HALF_LIVES;
 
 /// The most a proposal may hold staked. With [`CLOCK_AT_END`], it keeps a proposal's earnings to
 /// the end below `2^126`.
@@ -72,8 +72,8 @@ const ROOTS: [u128; FRACTION_BITS as usize] = [
     0x4000000000002c5c,
 ];
 
-/// The clock `elapsed` after a proposal's creation, `ONE · 2^(elapsed / half_life)`, rounded
-/// down. It never runs backward: a later `elapsed` never reads less.
+/// The clock `elapsed` after a proposal's creation, `CLOCK_AT_START · 2^(elapsed / half_life)`,
+/// rounded down. It never runs backward: a later `elapsed` never reads less.
 ///
 /// `elapsed` is at most [`MAX_HALF_LIVES`] half-lives, and `half_life` is not zero. Divides
 /// through a runtime operation, so off the chain it runs only in a test frame.
@@ -97,17 +97,17 @@ pub fn clock(elapsed: TimeSpan, half_life: TimeSpan) -> i128 {
     }
 
     // `power` is below 2^63, so the shift leaves at most `CLOCK_AT_END`.
-    let reading = power >> (ROOT_BITS - ONE.trailing_zeros() - whole);
+    let reading = power >> (ROOT_BITS - CLOCK_AT_START.trailing_zeros() - whole);
     i128::try_from(reading).expect("the clock is at most 2^48")
 }
 
-/// What `amount`, staked when the clock reads `clock`, earns by the time the proposal closes.
-pub fn earnings_to_end(amount: i128, clock: i128) -> i128 {
-    amount * (CLOCK_AT_END - clock)
+/// What `amount`, staked when the clock reads `reading`, earns by the time the proposal closes.
+pub fn earnings_to_end(amount: i128, reading: i128) -> i128 {
+    amount * (CLOCK_AT_END - reading)
 }
 
-/// A proposal's conviction when the clock reads `clock`, from its stake and its stakes' earnings
-/// to the end, rounded down.
-pub fn conviction(stake: i128, earnings: i128, clock: i128) -> i128 {
-    (earnings - earnings_to_end(stake, clock)) / clock
+/// A proposal's conviction when the clock reads `reading`, from its stake and its stakes'
+/// earnings to the end, rounded down.
+pub fn conviction(stake: i128, earnings: i128, reading: i128) -> i128 {
+    (earnings - earnings_to_end(stake, reading)) / reading
 }

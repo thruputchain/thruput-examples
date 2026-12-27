@@ -3,7 +3,9 @@
 mod common;
 
 use common::{Rng, in_frame};
-use conviction::growth::{MAX_HALF_LIVES, MAX_STAKE, ONE, clock, conviction, earnings_to_end};
+use conviction::growth::{
+    CLOCK_AT_START, MAX_HALF_LIVES, MAX_STAKE, clock, conviction, earnings_to_end,
+};
 use conviction::{MAX_HALF_LIFE, MIN_HALF_LIFE};
 use thruput_sdk::*;
 
@@ -15,10 +17,10 @@ fn longest_life(half_life: TimeSpan) -> TimeSpan {
     half_life * u64::from(MAX_HALF_LIVES)
 }
 
-// `ONE · 2^(elapsed / half_life)`, in floating point.
+// `CLOCK_AT_START · 2^(elapsed / half_life)`, in floating point.
 fn ideal_clock(elapsed: TimeSpan, half_life: TimeSpan) -> f64 {
     let exponent = elapsed.as_nanos() as f64 / half_life.as_nanos() as f64;
-    ONE as f64 * exponent.exp2()
+    CLOCK_AT_START as f64 * exponent.exp2()
 }
 
 // The time `fraction` of the way through a proposal's longest life.
@@ -32,7 +34,10 @@ fn the_clock_doubles_every_half_life() {
     in_frame(|| {
         for half_life in HALF_LIVES {
             for k in 0..=MAX_HALF_LIVES {
-                assert_eq!(clock(half_life * u64::from(k), half_life), ONE << k);
+                assert_eq!(
+                    clock(half_life * u64::from(k), half_life),
+                    CLOCK_AT_START << k
+                );
             }
         }
     });
@@ -127,7 +132,7 @@ fn the_sums_give_every_stake_summed() {
                 let moved: f64 = events.iter().map(|&(_, change)| change.abs() as f64).sum();
                 assert!(ours >= 0);
                 assert!(
-                    (ours as f64 - summed).abs() <= 2.0 * moved / ONE as f64 + 1.0,
+                    (ours as f64 - summed).abs() <= 2.0 * moved / CLOCK_AT_START as f64 + 1.0,
                     "{events:?} at {then:?}: {ours} against {summed}"
                 );
             }
@@ -138,9 +143,9 @@ fn the_sums_give_every_stake_summed() {
 // At the most a proposal holds, the sums stay below 2^126.
 #[test]
 fn the_largest_stake_fits() {
-    assert!(earnings_to_end(MAX_STAKE, ONE) < 1 << 126);
+    assert!(earnings_to_end(MAX_STAKE, CLOCK_AT_START) < 1 << 126);
     in_frame(|| {
-        let earnings = earnings_to_end(MAX_STAKE, ONE);
+        let earnings = earnings_to_end(MAX_STAKE, CLOCK_AT_START);
         assert_eq!(
             conviction(MAX_STAKE, earnings, clock(longest_life(HOUR), HOUR)),
             MAX_STAKE - MAX_STAKE / (1 << MAX_HALF_LIVES)

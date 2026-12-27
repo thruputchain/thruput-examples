@@ -253,7 +253,7 @@ impl Conviction {
         growth::conviction(stake, self.earnings.at(id).get(), clock)
     }
 
-    fn supply(&self, terms: &Terms) -> i128 {
+    fn effective_supply_for(&self, terms: &Terms) -> i128 {
         self.staked.get().max(terms.min_effective_supply)
     }
 
@@ -265,7 +265,7 @@ impl Conviction {
         threshold(
             proposal.amount,
             funds,
-            self.supply(terms),
+            self.effective_supply_for(terms),
             terms.max_share_bps,
             terms.min_support_bps,
         )
@@ -519,6 +519,6 @@ impl Conviction {
     /// or the terms' floor, whichever is more.
     pub fn effective_supply(&self) -> i128 {
         let terms = self.require_terms();
-        self.supply(&terms)
+        self.effective_supply_for(&terms)
     }
 }

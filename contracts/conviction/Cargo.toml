@@ -24,7 +24,7 @@ dev = ["thruput-sdk/dev"]
 
 [dependencies]
 thruput-sdk = { workspace = true }
-thruput-erc20-if.workspace = true
+thruput-erc20-if = { workspace = true }
 
 [dev-dependencies]
 conviction = { path = ".", features = ["dev"] }

@@ -29,14 +29,15 @@ pub fn threshold(
     let base = unsigned(supply) * min_support_bps;
 
     // The threshold in basis points, `base · reach² / gap²`, kept exact so that it rounds once.
-    // With `base · reach = q · gap + r`, it is `q · reach / gap + r · reach / gap²`.
-    let (q, r) = mul_div_rem(base, reach, gap)?;
-    let (whole, left) = mul_div_rem(q, reach, gap)?;
-    let (carried, rest) = mul_div_rem(r, reach, gap)?;
-    let (more, left) = (left + carried).div_rem(gap);
-    let in_bps = whole.checked_add(more)?;
+    // With `base · reach = once · gap + once_left`, it is
+    // `once · reach / gap + once_left · reach / gap²`.
+    let (once, once_left) = mul_div_rem(base, reach, gap)?;
+    let (twice, twice_left) = mul_div_rem(once, reach, gap)?;
+    let (carried, carried_left) = mul_div_rem(once_left, reach, gap)?;
+    let (more, fraction) = (twice_left + carried).div_rem(gap);
+    let in_bps = twice.checked_add(more)?;
     let (needed, part) = in_bps.div_rem_small(BPS);
-    let needed = if part == 0 && left.is_zero() && rest.is_zero() {
+    let needed = if part == 0 && fraction.is_zero() && carried_left.is_zero() {
         needed
     } else {
         needed.checked_add(U256::ONE)?

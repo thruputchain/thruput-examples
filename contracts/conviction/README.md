@@ -57,7 +57,9 @@ Read [Counter](../counter/README.md) and [Voting](../voting/README.md) first.
 | [`src/threshold.rs`](src/threshold.rs) | The conviction a proposal needs, in 256-bit arithmetic. |
 | [`src/implementation.rs`](src/implementation.rs) | The treasury: proposing, staking, withdrawing, executing, cancelling and releasing. |
 | [`tests/growth.rs`](tests/growth.rs) | The clock and the sums, against the formula they stand for. |
+| [`tests/threshold.rs`](tests/threshold.rs) | The threshold, against its formula. |
 | [`tests/test.rs`](tests/test.rs) | The treasury, including the same-block cases. |
+| [`tests/test_rv32.rs`](tests/test_rv32.rs) | The RV32 artifact, at the most a proposal holds. |
 
 ## Run
 
@@ -88,11 +90,12 @@ half-life. A stake and an execution in one block both land, in either order.
 A request for the most one may never passes. 64 supporters stake in one block,
 and build what one staking as much would. Stakes and withdrawals in one block
 add up alike in either order. A block pays one proposal, whether two
-transactions or one ask, and a proposal is paid once. An execution and a cancellation conflict. The last of a proposal's room
-goes to one stake, and two withdrawals of more than was staked leave one. A
-stake left on a closed proposal counts until anyone releases it, and is
-released once. Expired and cancelled proposals take no stakes and pay nothing.
-Proposal numbers, the fee and the terms are checked.
+transactions or one ask, and a proposal is paid once. An execution and a
+cancellation conflict. The last of a proposal's room goes to one stake, and two
+withdrawals of more than was staked leave one. A stake left on a closed
+proposal counts until anyone releases it, and is released once. Expired and
+cancelled proposals take no stakes and pay nothing. Proposal numbers, the fee
+and the terms are checked.
 
 Expected exceptions can appear in the output; the final result is what
 determines success.
