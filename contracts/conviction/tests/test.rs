@@ -71,7 +71,7 @@ impl Fixture {
         let creator = addr("creator");
 
         env.advance_block_at(start() - SECOND * 2);
-        let tokens = call_as(&env, &creator, {
+        let (stake_token, funds_token) = call_as(&env, &creator, {
             let token_code = *token_code.as_hash();
             move || {
                 let stake = deploy_contract(&sha256_static!("stake"), &token_code);
@@ -87,7 +87,6 @@ impl Fixture {
                 (stake, funds)
             }
         });
-        let (stake_token, funds_token) = tokens;
         env.advance_block_at(start());
         env.set_block_time_step(Some(SECOND));
 

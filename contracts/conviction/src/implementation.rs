@@ -66,6 +66,7 @@ pub struct Proposal {
     pub amount: i128,
     /// The SHA-256 of the proposal's text, published off the chain.
     pub about: SHA256Hash,
+    /// When it was made: its clock starts here.
     pub created: TimePoint,
 }
 
@@ -77,6 +78,7 @@ pub enum Status {
     Open = 0,
     /// Its lifetime ran out before it passed.
     Expired = 1,
+    /// It passed, and was paid.
     Executed = 2,
     /// Its proposer withdrew it.
     Cancelled = 3,
@@ -87,6 +89,7 @@ pub enum Status {
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_arch = "riscv32"), derive(Debug))]
 pub struct Standing {
+    /// Where it is in its life.
     pub status: Status,
     /// What is staked on it.
     pub stake: i128,
@@ -95,6 +98,7 @@ pub struct Standing {
     /// The conviction it needs now. `None` if no stake could reach it: it asks for too much of
     /// the treasury.
     pub threshold: Option<i128>,
+    /// When its lifetime runs out.
     pub expires: TimePoint,
 }
 
@@ -185,7 +189,7 @@ pub struct Conviction {
     earnings: Map<ProposalId, Balance>,
     stakes: Map<ProposalId, Map<ContractAddress, Balance>>,
     // The stake held on every proposal: the effective supply, above the terms' floor.
-    staked: Balance,
+    total_staked: Balance,
     // The block of the last payout, written exclusively, so that a block pays one proposal.
     last_payout: Value<BlockHeight>,
 }
@@ -242,19 +246,19 @@ impl Conviction {
         MAX_STAKE - self.room.at(id).get_remaining_capacity()
     }
 
-    // The proposal's clock at `now`. It stops when the proposal expires, so that the conviction it
+    // The proposal's clock reading at `now`. The clock stops when the proposal expires, so that the conviction it
     // expired with stays as it was while its stakes go home.
-    fn clock_at(proposal: &Proposal, terms: &Terms, now: TimePoint) -> i128 {
+    fn reading_at(proposal: &Proposal, terms: &Terms, now: TimePoint) -> i128 {
         let elapsed = now - proposal.created;
         growth::clock(elapsed.min(terms.lifetime), terms.half_life)
     }
 
-    fn conviction_of(&self, id: &ProposalId, stake: i128, clock: i128) -> i128 {
-        growth::conviction(stake, self.earnings.at(id).get(), clock)
+    fn conviction_of(&self, id: &ProposalId, stake: i128, reading: i128) -> i128 {
+        growth::conviction(stake, self.earnings.at(id).get(), reading)
     }
 
     fn effective_supply_for(&self, terms: &Terms) -> i128 {
-        self.staked.get().max(terms.min_effective_supply)
+        self.total_staked.get().max(terms.min_effective_supply)
     }
 
     fn threshold_of(&self, proposal: &Proposal, terms: &Terms) -> Option<i128> {
@@ -289,12 +293,12 @@ impl Conviction {
             .at_mut(supporter)
             .try_decrease(amount)
             .or_throw(ConvictionError::NotEnoughStaked);
-        self.staked.decrease(amount);
+        self.total_staked.decrease(amount);
         self.room.at_mut(id).consume_capacity(-amount);
-        let clock = Self::clock_at(proposal, terms, get_block_timepoint());
+        let reading = Self::reading_at(proposal, terms, get_block_timepoint());
         self.earnings
             .at_mut(id)
-            .decrease(growth::earnings_to_end(amount, clock));
+            .decrease(growth::earnings_to_end(amount, reading));
 
         terms.stake_token.client().transfer(supporter, amount);
         log_event(&Withdrawn {
@@ -389,12 +393,12 @@ impl Conviction {
             .transfer_from(&supporter, &get_current_address(), amount);
 
         // The rest only add, so a crowd stakes on one proposal in one block.
-        let clock = Self::clock_at(&proposal, &terms, now);
+        let reading = Self::reading_at(&proposal, &terms, now);
         self.earnings
             .at_mut(&id)
-            .increase(growth::earnings_to_end(amount, clock));
+            .increase(growth::earnings_to_end(amount, reading));
         self.stakes.at_mut(&id).at_mut(&supporter).increase(amount);
-        self.staked.increase(amount);
+        self.total_staked.increase(amount);
         log_event(&Staked {
             supporter,
             proposal: id,
@@ -440,8 +444,8 @@ impl Conviction {
         let needed = self
             .threshold_of(&proposal, &terms)
             .or_throw(ConvictionError::Unreachable);
-        let clock = Self::clock_at(&proposal, &terms, now);
-        let conviction = self.conviction_of(&id, self.stake_on(&id), clock);
+        let reading = Self::reading_at(&proposal, &terms, now);
+        let conviction = self.conviction_of(&id, self.stake_on(&id), reading);
         ensure(conviction >= needed, ConvictionError::NotEnoughConviction);
         // The lock below holds against other transactions; this, against a second call in this one.
         let height = get_block_height();
@@ -504,7 +508,7 @@ impl Conviction {
         Standing {
             status: self.status(&id, &proposal, &terms, now),
             stake,
-            conviction: self.conviction_of(&id, stake, Self::clock_at(&proposal, &terms, now)),
+            conviction: self.conviction_of(&id, stake, Self::reading_at(&proposal, &terms, now)),
             threshold: self.threshold_of(&proposal, &terms),
             expires: proposal.created + terms.lifetime,
         }
