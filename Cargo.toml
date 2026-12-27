@@ -27,6 +27,7 @@ members = [
     "contracts/prediction-market/batch",
     "contracts/prediction-market/orderbook",
     "contracts/speedex",
+    "contracts/stable-match",
     "contracts/voting",
     "contracts/erc20/integration-test",
     "contracts/commitments/*",

@@ -1,0 +1,30 @@
+[package]
+name = "stable-match"
+version = "0.1.0"
+description = "A residency match by deferred acceptance, sealed rank lists, and mailboxes anyone may crank in any order"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "stable_match"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+
+[dev-dependencies]
+stable-match = { path = ".", features = ["dev"] }
+sha2.workspace = true
