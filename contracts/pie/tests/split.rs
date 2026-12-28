@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Rng, Wish, fractions, index, solve, solve_counting, split};
+use common::{Rng, Wish, fractions, index, solve, solve_counting, split_of};
 use pie::split::{MAX_RECIPIENTS, MIN_RECIPIENTS, PERCENT, Shares, Slice, Split};
 use std::cmp::Ordering;
 use thruput_sdk::U256;
@@ -162,16 +162,19 @@ fn assert_no_better(recipients: usize, gifts: &[Wish], who: usize, lie: &Split) 
 #[test]
 fn the_circle_in_the_readme() {
     let gifts = [
-        (400, split(&[30, 20, 50])),
-        (200, split(&[50, 0, 50])),
-        (600, split(&[0, 30, 70])),
+        (400, split_of(&[30, 20, 50])),
+        (200, split_of(&[50, 0, 50])),
+        (600, split_of(&[0, 30, 70])),
     ];
     let shares = solve(3, &gifts);
     assert_eq!(
         shares.slices.as_slice(),
         [Slice::Rising(600), Slice::Rising(600), Slice::Rising(1_200)]
     );
-    assert_eq!((shares.spare, shares.rising), (100, U256::from(2_400)));
+    assert_eq!(
+        (shares.spare, shares.rising_demand),
+        (100, U256::from(2_400))
+    );
     let (nums, den) = fractions(&shares);
     assert_eq!(nums, [25 * den, 25 * den, 50 * den]);
 }
@@ -195,7 +198,7 @@ fn solve_matches_the_definition() {
 // The split is Independent Markets exactly, with each token given as a voter. For `n` voters the
 // paper adds `n + 1` phantoms at `min(t · (n − k), 1)`, for `k` from 0 to `n`, and gives each
 // recipient the median of the voters' asks and the phantoms, at the `t` where the medians add up
-// to the whole. In percent, `t` is the split's rate `spare / rising`. On 300 random pools of up to
+// to the whole. In percent, `t` is the split's rate `spare / rising_demand`. On 300 random pools of up to
 // 180 tokens, every share is that median.
 #[test]
 fn it_is_independent_markets_with_a_voter_per_token() {
@@ -207,7 +210,7 @@ fn it_is_independent_markets_with_a_voter_per_token() {
         let shares = solve(recipients, &gifts);
         let rate = (
             u128::from(shares.spare),
-            u128::try_from(shares.rising).unwrap(),
+            u128::try_from(shares.rising_demand).unwrap(),
         );
         let (nums, den) = fractions(&shares);
         for (k, &num) in nums.iter().enumerate() {
@@ -263,7 +266,7 @@ fn solving_reads_at_most_a_hundred_counts() {
 fn nothing_given_is_nothing_split() {
     let shares = solve(3, &[]);
     assert_eq!(shares.slices.as_slice(), [Slice::Level(0); 3]);
-    assert_eq!(shares.rising, U256::ZERO);
+    assert_eq!(shares.rising_demand, U256::ZERO);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////
@@ -320,9 +323,9 @@ fn no_lie_helps_on_two_or_three_recipients() {
     let mut rng = Rng(0x5eed_0005);
     let every_split = |recipients: usize| -> Vec<Split> {
         match recipients {
-            2 => (0..=PERCENT).map(|a| split(&[a, PERCENT - a])).collect(),
+            2 => (0..=PERCENT).map(|a| split_of(&[a, PERCENT - a])).collect(),
             _ => (0..=PERCENT)
-                .flat_map(|a| (0..=PERCENT - a).map(move |b| split(&[a, b, PERCENT - a - b])))
+                .flat_map(|a| (0..=PERCENT - a).map(move |b| split_of(&[a, b, PERCENT - a - b])))
                 .collect(),
         }
     };
@@ -359,9 +362,9 @@ fn naming_your_ideal_is_your_best_move() {
 // 25/25/50 to 30/30/40, twice as far from what she wants.
 #[test]
 fn the_mean_pays_to_overstate_and_this_does_not() {
-    let others = [(200, split(&[50, 0, 50])), (600, split(&[0, 30, 70]))];
-    let ana = split(&[30, 20, 50]);
-    let lie = split(&[65, 15, 20]);
+    let others = [(200, split_of(&[50, 0, 50])), (600, split_of(&[0, 30, 70]))];
+    let ana = split_of(&[30, 20, 50]);
+    let lie = split_of(&[65, 15, 20]);
     let with = |said: &Split| {
         let mut gifts = vec![(400, said.clone())];
         gifts.extend(others.iter().cloned());

@@ -58,7 +58,7 @@ pub enum PieError {
     /// A split gives each recipient a whole percent, and adds up to 100.
     InvalidSplit = 4,
     /// The gift is less than the terms' `min_gift`.
-    TooSmall = 5,
+    GiftTooSmall = 5,
     /// Giving has closed.
     Closed = 6,
     /// Giving is still open.
@@ -123,11 +123,17 @@ fn to_amount(payout: U256) -> i128 {
 // each exact payment rounded down, then a unit more to each of those rounding shorted most, the
 // first of them on a tie, until the payments add up to the pot.
 fn amounts(shares: &Shares, pot: i128) -> Amounts {
+    // A payment rounded down, and what rounding left of it, over `whole`.
+    struct Payment {
+        paid: i128,
+        remainder: U256,
+    }
+
     // Each share as a fraction of `whole`, a denominator common to them all.
-    let rising = shares.rising.max(U256::ONE);
+    let rising = shares.rising_demand.max(U256::ONE);
     let whole = rising * U256::from_u32(PERCENT);
     let units = U256::from(pot.unsigned_abs());
-    let mut payments: heapless::Vec<(i128, U256), MAX_RECIPIENTS> = shares
+    let mut payments: heapless::Vec<Payment, MAX_RECIPIENTS> = shares
         .slices
         .iter()
         .map(|slice| {
@@ -135,22 +141,28 @@ fn amounts(shares: &Shares, pot: i128) -> Amounts {
                 Slice::Level(level) => rising * U256::from_u32(level),
                 Slice::Rising(demand) => U256::from_u32(shares.spare) * U256::from(demand),
             };
-            let paid = to_amount(U256::mul_div(units, share, whole));
-            (paid, U256::mul_mod(units, share, whole))
+            Payment {
+                paid: to_amount(U256::mul_div(units, share, whole)),
+                remainder: U256::mul_mod(units, share, whole),
+            }
         })
         .collect();
-    let mut rest = pot - payments.iter().map(|(paid, _)| paid).sum::<i128>();
+    let mut rest = pot - payments.iter().map(|payment| payment.paid).sum::<i128>();
     while rest > 0 {
-        let shorted = payments
-            .iter_mut()
-            .reduce(|most, other| if other.1 > most.1 { other } else { most });
-        if let Some((paid, remainder)) = shorted {
-            *paid += 1;
-            *remainder = U256::ZERO;
+        let shorted = payments.iter_mut().reduce(|most, other| {
+            if other.remainder > most.remainder {
+                other
+            } else {
+                most
+            }
+        });
+        if let Some(payment) = shorted {
+            payment.paid += 1;
+            payment.remainder = U256::ZERO;
         }
         rest -= 1;
     }
-    payments.iter().map(|&(paid, _)| paid).collect()
+    payments.iter().map(|payment| payment.paid).collect()
 }
 
 impl Pie {
@@ -255,7 +267,7 @@ impl Pie {
             split::is_valid(&split, terms.recipients.len()),
             PieError::InvalidSplit,
         );
-        ensure(amount >= terms.min_gift, PieError::TooSmall);
+        ensure(amount >= terms.min_gift, PieError::GiftTooSmall);
         let giver = get_caller();
         terms
             .token

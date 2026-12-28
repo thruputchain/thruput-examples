@@ -23,19 +23,16 @@ pub fn giver(k: u32) -> ContractAddress {
     addr(&giver_name(k))
 }
 
-pub fn split(percents: &[u32]) -> Split {
+pub fn split_of(percents: &[u32]) -> Split {
     Split::from_slice(percents).unwrap()
 }
 
 /// A giver's weight and the split they wish for.
 pub type Wish = (u128, Split);
 
-pub fn index(k: u32) -> usize {
-    usize::try_from(k).unwrap()
-}
-
-fn index_of(k: u64) -> usize {
-    usize::try_from(k).unwrap()
+/// `k` as an index, from any unsigned width.
+pub fn index<T: TryInto<usize, Error: std::fmt::Debug>>(k: T) -> usize {
+    k.try_into().unwrap()
 }
 
 /// `split::solve` on `gifts`, also returning how many counts it asked for.
@@ -63,7 +60,7 @@ pub fn solve(recipients: usize, gifts: &[Wish]) -> Shares {
 
 /// Each recipient's share in percent, as numerators over one denominator.
 pub fn fractions(shares: &Shares) -> (Vec<u128>, u128) {
-    let den = match shares.rising {
+    let den = match shares.rising_demand {
         U256::ZERO => 1,
         rising => u128::try_from(rising).unwrap(),
     };
@@ -119,7 +116,7 @@ impl Rng {
 
     /// An index below `len`.
     pub fn index_below(&mut self, len: usize) -> usize {
-        index_of(self.below(u64::try_from(len).unwrap()))
+        index(self.below(u64::try_from(len).unwrap()))
     }
 
     /// A count from `low` to `high`, both included.

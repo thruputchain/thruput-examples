@@ -54,11 +54,12 @@ pub enum Slice {
 pub struct Shares {
     /// Each recipient's share, in the order [`solve`] was given them.
     pub slices: heapless::Vec<Slice, MAX_RECIPIENTS>,
-    /// The percents the whole levels leave, which the rising slices split.
+    /// The percents the whole levels leave, which the rising slices split in proportion to their
+    /// demand.
     pub spare: u32,
     /// The demand of the rising slices, added up: a rising slice with demand `d` gets
-    /// `spare · d / rising` percent. Zero only when nobody gave anything.
-    pub rising: U256,
+    /// `spare · d / rising_demand` percent. Zero only when nobody gave anything.
+    pub rising_demand: U256,
 }
 
 /// Split the pot among up to [`MAX_RECIPIENTS`]. `backing[j]` is recipient `j`'s demand at zero:
@@ -102,7 +103,7 @@ pub fn solve(backing: &[u128], mut count: impl FnMut(u32, u32) -> u128) -> Share
         track.advance(&mut count);
     }
 
-    let (whole, rising) = sums(&tracks);
+    let (whole, rising_demand) = sums(&tracks);
     Shares {
         slices: tracks
             .iter()
@@ -115,7 +116,7 @@ pub fn solve(backing: &[u128], mut count: impl FnMut(u32, u32) -> u128) -> Share
             })
             .collect(),
         spare: PERCENT - whole,
-        rising,
+        rising_demand,
     }
 }
 

@@ -2,7 +2,9 @@
 
 mod common;
 
-use common::{Rng, Wish, addr, call_as, fractions, giver, giver_name, solve, split, start};
+use common::{
+    Rng, Wish, addr, call_as, fractions, giver, giver_name, index, solve, split_of, start,
+};
 use erc20::ERC20Client;
 use pie::split::{MAX_RECIPIENTS, MIN_RECIPIENTS, Split};
 use pie::*;
@@ -144,14 +146,14 @@ impl Fixture {
 
     // `giver` gives `amount` and backs `percents`, and the block ends.
     fn give(&self, giver: &str, amount: i128, percents: &[u32]) {
-        let percents = split(percents);
+        let percents = split_of(percents);
         self.call(giver, move |c| c.give(amount, percents));
         self.env.advance_block();
     }
 
     // `giver` backs `percents` instead, and the block ends.
     fn resplit(&self, giver: &str, percents: &[u32]) {
-        let percents = split(percents);
+        let percents = split_of(percents);
         self.call(giver, move |c| c.resplit(percents));
         self.env.advance_block();
     }
@@ -214,7 +216,7 @@ fn the_circle_in_the_readme() {
         f.gift_of("ana"),
         Some(Gift {
             amount: 400,
-            split: split(&[30, 20, 50]),
+            split: split_of(&[30, 20, 50]),
         })
     );
     assert_eq!(f.call("viewer", |c| c.pot()), 1_200);
@@ -288,11 +290,11 @@ fn a_crowd_gives_and_resplits_in_one_block_in_any_order() {
     let first: Vec<u32> = (0..half).collect();
     let second: Vec<u32> = (half..GIVERS).collect();
     let gift = |f: &Fixture, k: u32| {
-        let (amount, split, _) = crowd[usize::try_from(k).unwrap()].clone();
+        let (amount, split, _) = crowd[index(k)].clone();
         f.pending(&giver_name(k), move |c| c.give(amount, split))
     };
     let resplit = |f: &Fixture, k: u32| {
-        let (_, _, split) = crowd[usize::try_from(k).unwrap()].clone();
+        let (_, _, split) = crowd[index(k)].clone();
         f.pending(&giver_name(k), move |c| c.resplit(split))
     };
 
@@ -358,7 +360,7 @@ fn giving_again_moves_everything_given() {
         f.gift_of("ana"),
         Some(Gift {
             amount: 600,
-            split: split(&[0, 0, 100]),
+            split: split_of(&[0, 0, 100]),
         })
     );
 
@@ -383,7 +385,7 @@ fn a_resplit_moves_the_weight() {
     assert_eq!(f.balance(f.pie), 1_200);
 
     f.refused("dee", PieError::NoGift, |c| {
-        c.try_resplit(split(&[100, 0, 0])).unwrap_err()
+        c.try_resplit(split_of(&[100, 0, 0])).unwrap_err()
     });
 }
 
@@ -394,8 +396,8 @@ fn a_giver_gives_once_a_block() {
     for second in [[30, 20, 50], [100, 0, 0]] {
         let f = Fixture::new(&CIRCLE);
         f.give("ana", 400, &[30, 20, 50]);
-        let mut one = f.pending("ana", |c| c.give(100, split(&[30, 20, 50])));
-        let mut two = f.pending("ana", move |c| c.give(100, split(&second)));
+        let mut one = f.pending("ana", |c| c.give(100, split_of(&[30, 20, 50])));
+        let mut two = f.pending("ana", move |c| c.give(100, split_of(&second)));
         assert_eq!(one.try_commit_transaction(), TryCommitResult::Ok);
         assert!(
             conflicts(two.try_commit_transaction()).contains(&DbConflictCode::ExclusiveLockDenied)
@@ -412,15 +414,15 @@ fn a_giver_gives_once_a_block() {
 fn two_gifts_in_one_transaction() {
     let f = Fixture::new(&CIRCLE);
     f.call("ana", |c| {
-        c.give(100, split(&[100, 0, 0]));
-        c.give(100, split(&[0, 100, 0]));
+        c.give(100, split_of(&[100, 0, 0]));
+        c.give(100, split_of(&[0, 100, 0]));
     });
     f.env.advance_block();
     assert_eq!(
         f.gift_of("ana"),
         Some(Gift {
             amount: 200,
-            split: split(&[0, 100, 0]),
+            split: split_of(&[0, 100, 0]),
         })
     );
     assert_eq!(f.quote().paid, amounts(&[0, 200, 0]));
@@ -442,10 +444,10 @@ fn settling_opens_as_giving_closes() {
 
     f.close();
     f.refused("ana", PieError::Closed, |c| {
-        c.try_give(100, split(&[30, 20, 50])).unwrap_err()
+        c.try_give(100, split_of(&[30, 20, 50])).unwrap_err()
     });
     f.refused("ana", PieError::Closed, |c| {
-        c.try_resplit(split(&[100, 0, 0])).unwrap_err()
+        c.try_resplit(split_of(&[100, 0, 0])).unwrap_err()
     });
     assert_eq!(f.settle().pot, 1_300);
 }
@@ -587,19 +589,19 @@ fn splits_and_gifts_are_checked() {
         &[30, 20, 51],
         &[30, 20, 50, 0],
     ] {
-        let percents = split(percents);
+        let percents = split_of(percents);
         f.refused("ana", PieError::InvalidSplit, move |c| {
             c.try_give(10, percents).unwrap_err()
         });
     }
     for amount in [-1, 0, 9] {
-        f.refused("ana", PieError::TooSmall, move |c| {
-            c.try_give(amount, split(&[30, 20, 50])).unwrap_err()
+        f.refused("ana", PieError::GiftTooSmall, move |c| {
+            c.try_give(amount, split_of(&[30, 20, 50])).unwrap_err()
         });
     }
     f.give("ana", 10, &[30, 20, 50]);
     f.refused("ana", PieError::InvalidSplit, |c| {
-        c.try_resplit(split(&[30, 20])).unwrap_err()
+        c.try_resplit(split_of(&[30, 20])).unwrap_err()
     });
 }
 
