@@ -53,7 +53,7 @@ fn full_split(rng: &mut Rng) -> Split {
     let recipients = u32::try_from(MAX_RECIPIENTS).unwrap();
     let mut split = Split::from_slice(&[1; MAX_RECIPIENTS]).unwrap();
     for _ in 0..PERCENT - recipients {
-        split[usize::try_from(rng.below(8)).unwrap()] += 1;
+        split[rng.index_below(MAX_RECIPIENTS)] += 1;
     }
     split
 }

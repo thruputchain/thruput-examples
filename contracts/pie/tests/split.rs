@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Rng, Wish, fractions, index, solve, solve_counting, split};
-use pie::split::{MAX_RECIPIENTS, PERCENT, Shares, Slice, Split};
+use pie::split::{MAX_RECIPIENTS, MIN_RECIPIENTS, PERCENT, Shares, Slice, Split};
 use std::cmp::Ordering;
 use thruput_sdk::U256;
 
@@ -69,7 +69,7 @@ fn by_definition(recipients: usize, gifts: &[Wish]) -> Vec<(u128, u128)> {
         .iter()
         .position(|&(num, den)| total((num, den)) >= u128::from(PERCENT) * den)
         .unwrap();
-    let (high, low) = (rates[at], rates[at.saturating_sub(1)]);
+    let (low, high) = (rates[at.saturating_sub(1)], rates[at]);
     // Halfway between, where each share is on the course it keeps all the way between them.
     let mid = (low.0 * high.1 + high.0 * low.1, 2 * low.1 * high.1);
     let courses: Vec<(u128, Option<u128>)> = demand
@@ -86,8 +86,11 @@ fn by_definition(recipients: usize, gifts: &[Wish]) -> Vec<(u128, u128)> {
             }
         })
         .collect();
-    let whole: u128 = courses.iter().filter(|c| c.1.is_none()).map(|c| c.0).sum();
-    let rising: u128 = courses.iter().filter_map(|c| c.1).sum();
+    let whole: u128 = courses
+        .iter()
+        .filter_map(|&(level, demand)| demand.is_none().then_some(level))
+        .sum();
+    let rising: u128 = courses.iter().filter_map(|&(_, demand)| demand).sum();
     courses
         .iter()
         .map(|&(level, d)| match d {
@@ -104,9 +107,10 @@ fn random_gifts(rng: &mut Rng, recipients: usize, givers: u64, most: u64) -> Vec
 }
 
 fn random_pool(rng: &mut Rng) -> (usize, Vec<Wish>) {
-    let recipients = usize::try_from(rng.between(2, 8)).unwrap();
+    let recipients = rng.count_between(MIN_RECIPIENTS, MAX_RECIPIENTS);
     let givers = rng.between(1, 10);
-    let most = [1, 3, 100, 1_000_000][usize::try_from(rng.below(4)).unwrap()];
+    let sizes = [1, 3, 100, 1_000_000];
+    let most = sizes[rng.index_below(sizes.len())];
     (recipients, random_gifts(rng, recipients, givers, most))
 }
 
@@ -197,7 +201,7 @@ fn solve_matches_the_definition() {
 fn it_is_independent_markets_with_a_voter_per_token() {
     let mut rng = Rng(0x5eed_0008);
     for _ in 0..300 {
-        let recipients = usize::try_from(rng.between(2, 8)).unwrap();
+        let recipients = rng.count_between(MIN_RECIPIENTS, MAX_RECIPIENTS);
         let givers = rng.between(1, 6);
         let gifts = random_gifts(&mut rng, recipients, givers, 30);
         let shares = solve(recipients, &gifts);
@@ -271,7 +275,7 @@ fn nothing_given_is_nothing_split() {
 fn givers_who_agree_get_their_split() {
     let mut rng = Rng(0x5eed_0003);
     for _ in 0..200 {
-        let recipients = usize::try_from(rng.between(2, 8)).unwrap();
+        let recipients = rng.count_between(MIN_RECIPIENTS, MAX_RECIPIENTS);
         let agreed = rng.split(recipients);
         let gifts: Vec<Wish> = (0..rng.between(1, 10))
             .map(|_| (u128::from(rng.between(1, 1_000)), agreed.clone()))
@@ -288,12 +292,11 @@ fn givers_who_agree_get_their_split() {
 fn one_cause_each_gets_what_was_given_for_it() {
     let mut rng = Rng(0x5eed_0004);
     for _ in 0..500 {
-        let recipients = usize::try_from(rng.between(2, 8)).unwrap();
+        let recipients = rng.count_between(MIN_RECIPIENTS, MAX_RECIPIENTS);
         let gifts: Vec<Wish> = (0..rng.between(1, 12))
             .map(|_| {
                 let mut only = Split::from_slice(&vec![0; recipients]).unwrap();
-                only[usize::try_from(rng.below(u64::try_from(recipients).unwrap())).unwrap()] =
-                    PERCENT;
+                only[rng.index_below(recipients)] = PERCENT;
                 (u128::from(rng.between(1, 1_000_000)), only)
             })
             .collect();
@@ -328,7 +331,7 @@ fn no_lie_helps_on_two_or_three_recipients() {
         for _ in 0..pools {
             let givers = rng.between(1, 6);
             let gifts = random_gifts(&mut rng, recipients, givers, 1_000);
-            let who = usize::try_from(rng.below(u64::try_from(gifts.len()).unwrap())).unwrap();
+            let who = rng.index_below(gifts.len());
             for lie in &splits {
                 assert_no_better(recipients, &gifts, who, lie);
             }
@@ -343,7 +346,7 @@ fn naming_your_ideal_is_your_best_move() {
     let mut rng = Rng(0x5eed_0006);
     for _ in 0..300 {
         let (recipients, gifts) = random_pool(&mut rng);
-        let who = usize::try_from(rng.below(u64::try_from(gifts.len()).unwrap())).unwrap();
+        let who = rng.index_below(gifts.len());
         for lie in lies(&mut rng, &gifts[who].1) {
             assert_no_better(recipients, &gifts, who, &lie);
         }
@@ -394,7 +397,7 @@ fn giving_to_yourself_returns_at_most_the_gift() {
     for _ in 0..2_000 {
         let (recipients, gifts) = random_pool(&mut rng);
         let total: u128 = gifts.iter().map(|g| g.0).sum();
-        let me = usize::try_from(rng.below(u64::try_from(recipients).unwrap())).unwrap();
+        let me = rng.index_below(recipients);
         let gift = u128::from(rng.between(1, u64::try_from(3 * total).unwrap()));
         let said = match rng.below(2) {
             0 => {

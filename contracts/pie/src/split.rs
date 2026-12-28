@@ -20,6 +20,9 @@ use thruput_sdk::U256;
 /// What a split adds up to: a split is in whole percents.
 pub const PERCENT: u32 = 100;
 
+/// The fewest recipients a pot may have.
+pub const MIN_RECIPIENTS: usize = 2;
+
 /// The most recipients a pot may have.
 pub const MAX_RECIPIENTS: usize = 8;
 
@@ -30,7 +33,10 @@ pub type Split = heapless::Vec<u32, MAX_RECIPIENTS>;
 /// Whether `split` gives each of `recipients` a share, and adds up to [`PERCENT`].
 pub fn is_valid(split: &Split, recipients: usize) -> bool {
     split.len() == recipients
-        && split.iter().try_fold(0u32, |sum, &p| sum.checked_add(p)) == Some(PERCENT)
+        && split
+            .iter()
+            .try_fold(0u32, |sum, &percent| sum.checked_add(percent))
+            == Some(PERCENT)
 }
 
 /// One recipient's share of the pot.

@@ -1,4 +1,4 @@
-use crate::split::{self, MAX_RECIPIENTS, PERCENT, Shares, Slice, Split};
+use crate::split::{self, MAX_RECIPIENTS, MIN_RECIPIENTS, PERCENT, Shares, Slice, Split};
 use thruput_erc20_if::ERC20Client;
 use thruput_sdk::storage::{Array, Balance, Map, Value};
 use thruput_sdk::*;
@@ -20,7 +20,7 @@ const COUNT_SLOTS: usize = PERCENT as usize + 1;
 pub struct Terms {
     /// What givers give, and what the pot pays out.
     pub token: Address<ERC20Client>,
-    /// Who the pot is split among: from 2 to [`MAX_RECIPIENTS`] different addresses.
+    /// Who the pot is split among: from [`MIN_RECIPIENTS`] to [`MAX_RECIPIENTS`] different addresses.
     pub recipients: Recipients,
     /// When giving ends, and the pot can be settled.
     pub closes: TimePoint,
@@ -171,9 +171,11 @@ impl Pie {
             .all(|(k, recipient)| !recipients[..k].contains(recipient));
         terms.token != unset
             && terms.token != here
-            && (2..=MAX_RECIPIENTS).contains(&recipients.len())
+            && (MIN_RECIPIENTS..=MAX_RECIPIENTS).contains(&recipients.len())
             && distinct
-            && !recipients.iter().any(|r| *r == unset || *r == here)
+            && !recipients
+                .iter()
+                .any(|recipient| *recipient == unset || *recipient == here)
             && terms.closes > get_block_timepoint()
             && terms.min_gift >= 1
     }

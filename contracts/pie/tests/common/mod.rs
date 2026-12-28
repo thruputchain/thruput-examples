@@ -34,6 +34,10 @@ pub fn index(k: u32) -> usize {
     usize::try_from(k).unwrap()
 }
 
+fn index_of(k: u64) -> usize {
+    usize::try_from(k).unwrap()
+}
+
 /// `split::solve` on `gifts`, also returning how many counts it asked for.
 pub fn solve_counting(recipients: usize, gifts: &[Wish]) -> (Shares, u32) {
     let mut counts = vec![vec![0u128; index(PERCENT) + 1]; recipients];
@@ -113,6 +117,16 @@ impl Rng {
         low + self.below(high - low + 1)
     }
 
+    /// An index below `len`.
+    pub fn index_below(&mut self, len: usize) -> usize {
+        index_of(self.below(u64::try_from(len).unwrap()))
+    }
+
+    /// A count from `low` to `high`, both included.
+    pub fn count_between(&mut self, low: usize, high: usize) -> usize {
+        low + self.index_below(high - low + 1)
+    }
+
     /// A split of the pot among `recipients`: cuts at random places, so that some get nothing.
     pub fn split(&mut self, recipients: usize) -> Split {
         assert!((1..=MAX_RECIPIENTS).contains(&recipients));
@@ -129,7 +143,7 @@ impl Rng {
         }
         // Shuffle, so that the last recipient is not the one most often given the most.
         for k in (1..out.len()).rev() {
-            let other = usize::try_from(self.below(u64::try_from(k + 1).unwrap())).unwrap();
+            let other = self.index_below(k + 1);
             out.swap(k, other);
         }
         out

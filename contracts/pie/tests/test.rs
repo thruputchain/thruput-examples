@@ -4,7 +4,7 @@ mod common;
 
 use common::{Rng, Wish, addr, call_as, fractions, giver, giver_name, solve, split, start};
 use erc20::ERC20Client;
-use pie::split::{MAX_RECIPIENTS, Split};
+use pie::split::{MAX_RECIPIENTS, MIN_RECIPIENTS, Split};
 use pie::*;
 use std::panic::AssertUnwindSafe;
 use thruput_sdk::*;
@@ -511,8 +511,8 @@ fn rounding_is_all_a_lie_can_win() {
 
     let mut rng = Rng(0x5eed_1002);
     for _ in 0..12 {
-        let recipients = usize::try_from(rng.between(2, 3)).unwrap();
-        let givers = usize::try_from(rng.between(1, 3)).unwrap();
+        let recipients = rng.count_between(MIN_RECIPIENTS, CIRCLE.len());
+        let givers = rng.count_between(1, 3);
         let f = Fixture::new(&CIRCLE[..recipients]);
         let gifts: Vec<Wish> = ["ana", "ben", "cy"][..givers]
             .iter()
@@ -622,7 +622,9 @@ fn the_terms_are_checked() {
         deploy_contract(&sha256_static!("fresh"), &code)
     });
     f.env.advance_block();
-    let eight: Vec<ContractAddress> = (0..8).map(|k| addr(&format!("cause-{k}"))).collect();
+    let most: Vec<ContractAddress> = (0..MAX_RECIPIENTS)
+        .map(|k| addr(&format!("cause-{k}")))
+        .collect();
     let with = |change: &dyn Fn(&mut Terms)| {
         let mut terms = good.clone();
         change(&mut terms);
@@ -631,11 +633,11 @@ fn the_terms_are_checked() {
     let bad = [
         with(&|t| t.token = Address::new(ContractAddress::default())),
         with(&|t| t.token = Address::new(fresh)),
-        with(&|t| t.recipients.truncate(1)),
+        with(&|t| t.recipients.truncate(MIN_RECIPIENTS - 1)),
         with(&|t| t.recipients = Recipients::new()),
         with(&|t| {
-            t.recipients = Recipients::from_slice(&eight).unwrap();
-            t.recipients[7] = t.recipients[0];
+            t.recipients = Recipients::from_slice(&most).unwrap();
+            t.recipients[MAX_RECIPIENTS - 1] = t.recipients[0];
         }),
         with(&|t| t.recipients[1] = ContractAddress::default()),
         with(&|t| t.recipients[2] = fresh),
