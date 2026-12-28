@@ -24,6 +24,7 @@ members = [
     "contracts/multi-impl-if",
     "contracts/multi-throws",
     "contracts/oracle-consumer",
+    "contracts/pie",
     "contracts/prediction-market/batch",
     "contracts/prediction-market/orderbook",
     "contracts/speedex",
