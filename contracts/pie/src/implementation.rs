@@ -119,33 +119,38 @@ fn to_amount(payout: U256) -> i128 {
     i128::try_from(payout).or_throw(PieError::Overflow)
 }
 
-// What `shares` pay each recipient out of `pot`, rounded down. What rounding leaves goes to the
-// recipient paid the most, the first of them on a tie, so that the payments add up to the pot.
+// What `shares` pay each recipient out of `pot`, in whole units, by the largest remainder method:
+// each exact payment rounded down, then a unit more to each of those rounding shorted most, the
+// first of them on a tie, until the payments add up to the pot.
 fn amounts(shares: &Shares, pot: i128) -> Amounts {
-    let pot_weight = U256::from(pot.unsigned_abs());
-    let whole = U256::from_u32(PERCENT);
-    let mut paid: Amounts = shares
+    // Each share as a fraction of `whole`, a denominator common to them all.
+    let rising = shares.rising.max(U256::ONE);
+    let whole = rising * U256::from_u32(PERCENT);
+    let units = U256::from(pot.unsigned_abs());
+    let mut payments: heapless::Vec<(i128, U256), MAX_RECIPIENTS> = shares
         .slices
         .iter()
         .map(|slice| {
-            to_amount(match *slice {
-                Slice::Level(level) => U256::mul_div(pot_weight, U256::from_u32(level), whole),
-                Slice::Rising(demand) => U256::mul_div(
-                    pot_weight * U256::from_u32(shares.spare),
-                    U256::from(demand),
-                    shares.rising * whole,
-                ),
-            })
+            let share = match *slice {
+                Slice::Level(level) => rising * U256::from_u32(level),
+                Slice::Rising(demand) => U256::from_u32(shares.spare) * U256::from(demand),
+            };
+            let paid = to_amount(U256::mul_div(units, share, whole));
+            (paid, U256::mul_mod(units, share, whole))
         })
         .collect();
-    let rest = pot - paid.iter().sum::<i128>();
-    if let Some(most) = paid
-        .iter_mut()
-        .reduce(|most, other| if *other > *most { other } else { most })
-    {
-        *most += rest;
+    let mut rest = pot - payments.iter().map(|(paid, _)| paid).sum::<i128>();
+    while rest > 0 {
+        let shorted = payments
+            .iter_mut()
+            .reduce(|most, other| if other.1 > most.1 { other } else { most });
+        if let Some((paid, remainder)) = shorted {
+            *paid += 1;
+            *remainder = U256::ZERO;
+        }
+        rest -= 1;
     }
-    paid
+    payments.iter().map(|&(paid, _)| paid).collect()
 }
 
 impl Pie {

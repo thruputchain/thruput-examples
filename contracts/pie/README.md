@@ -19,9 +19,11 @@ paid out:
 
 - **Saying what you want is your best move.** Measure a split by how far it
   is from yours: how many percent would have to move to turn one into the
-  other. No answer but your own ever brings the pot nearer yours, whatever the
-  others say. The tests check every split in whole percents on small pots, and
-  hundreds of exaggerations and other lies on large ones.
+  other. No answer but your own ever brings the split nearer yours, whatever
+  the others say. The tests check every split in whole percents on small pots,
+  and hundreds of exaggerations and other lies on large ones. Payments are
+  whole units of the token, so in tokens a lie can come out nearer, but by
+  under two units a recipient.
 - **One cause each is fair.** When every giver backs a single cause, each cause
   gets exactly what was given for it, as if each had given to it directly.
 - **Agreement is respected.** Givers who agree get the split they agree on.
@@ -73,7 +75,7 @@ a node or npm:
 cargo test -p pie --locked
 ```
 
-Expected: **28 tests pass**, and 1 RV32 test is ignored. It takes about half a
+Expected: **29 tests pass**, and 1 RV32 test is ignored. It takes about half a
 minute, most of it in the tests that try every lie.
 
 [`tests/split.rs`](tests/split.rs) (11) checks the split on its own. On 2,000
@@ -89,17 +91,18 @@ random pools, no recipient that gives to the pot gets back more than it gave.
 The README's circle is solved, and the mean of the same splits pays Ana to lie.
 However many gave, a settlement reads at most 100 counts.
 
-[`tests/test.rs`](tests/test.rs) (17) runs the pot with an ERC20. The README's
+[`tests/test.rs`](tests/test.rs) (18) runs the pot with an ERC20. The README's
 circle is paid 300, 300 and 600, and Ana's lie moves the pot away from her.
-Three accounts giving 200 each weigh what one giving 600 does. Half of 64
-givers change their splits while the other half give, in one block, committed
-in either order, and the pot comes out as one transaction a block would leave
-it. A second gift moves everything given, and so does a resplit.
-Two gifts from one giver in one block conflict, while two in one transaction
-add up. Giving closes, and settling opens, on the second. A pot is settled
-once, whether two transactions or one ask. The payments add up to the pot, an
-empty pot settles to nothing, and tokens sent without `give` stay unpaid.
-Splits, gifts and terms are checked.
+Three accounts giving 200 each weigh what one giving 600 does. Half of 64 givers
+change their splits while the other half give, in one block, committed in either
+order, and the pot comes out as one transaction a block would leave it. A second
+gift moves everything given, and so does a resplit. Two gifts from one giver in
+one block conflict, while two in one transaction add up. Giving closes, and
+settling opens, on the second. A pot is settled once, whether two transactions
+or one ask. The payments add up to the pot, each within a unit of its exact
+share, so that rounding wins a lie under two units a recipient. An empty pot
+settles to nothing, and tokens sent without `give` stay unpaid. Splits, gifts
+and terms are checked.
 
 Expected exceptions can appear in the output; the final result is what
 determines success.
@@ -123,8 +126,8 @@ each call:
 | `give`, first | 0.82M |
 | `resplit` | 0.91M to 1.02M |
 | `give`, again | 1.03M to 1.14M |
-| `quote` | 4.80M |
-| `settle` | 4.92M |
+| `quote` | 4.81M |
+| `settle` | 4.93M |
 
 A gift that changes a recipient's percent writes two of its counts, and one
 that leaves it alone writes the same count twice, which is why a resplit's
@@ -204,7 +207,7 @@ so the tests check givers of every weight directly.
 | A gift and a settlement at the close | A block has one timepoint: a gift needs it before the close, a settlement at or after | `settling_opens_as_giving_closes` |
 | A settlement too costly | At most 100 counts and eight backings read, and eight transfers, however many gave | `solving_reads_at_most_a_hundred_counts`, guest test |
 | Spam | `min_gift`; a gift writes at most four cells a recipient, at the giver's cost, and makes no other call cost more | guest test |
-| Rounding | The shares are exact. Payments round down, and the rest, under a unit a recipient, goes to the one paid most | `the_payments_add_up_to_the_pot` |
+| Rounding | The shares are exact. Payments are whole units by the largest remainder method, each within a unit of its share, so a lie gains under two units a recipient | `rounding_is_all_a_lie_can_win`, `the_payments_add_up_to_the_pot` |
 
 Removing any of these locks or guards fails the test beside it.
 
@@ -218,6 +221,9 @@ What Pie does not protect against:
 - **Money is weight.** One token, one vote: who gives more weighs more.
 - **The recipients.** They are fixed at the start, and Pie does not vet them.
 - **Whole percents.** A split cannot ask for 2.5%.
+- **Rounding.** Payments are whole units, so in a pot of a few units a lie
+  can move a unit the liar's way. Use a token whose unit is worth little, and
+  a `min_gift` of many units.
 - **Tokens sent without `give`.** They stay in the contract for good. Paying
   them out would let a recipient give a little to steer a lot.
 - **The token.** It must behave as an ERC20.

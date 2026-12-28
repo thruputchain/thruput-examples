@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Rng, addr, call_as, giver, giver_name, split, start};
+use common::{Rng, Wish, addr, call_as, fractions, giver, giver_name, solve, split, start};
 use erc20::ERC20Client;
 use pie::split::{MAX_RECIPIENTS, Split};
 use pie::*;
@@ -487,8 +487,8 @@ fn one_transaction_settles_once() {
     assert_eq!(f.received(), [300, 300, 600]);
 }
 
-// With the circle's gifts at 2, 1 and 3, the shares are 1.5, 1.5 and 3 tokens. Each is
-// rounded down, and the token left over goes to the park, paid the most.
+// With the circle's gifts at 2, 1 and 3, the shares are 1.5, 1.5 and 3 tokens. Each is rounded
+// down, and the token left over goes to the food bank, the first of the two rounding shorted most.
 #[test]
 fn the_payments_add_up_to_the_pot() {
     let f = Fixture::new(&CIRCLE);
@@ -496,8 +496,53 @@ fn the_payments_add_up_to_the_pot() {
     f.give("ben", 1, &[50, 0, 50]);
     f.give("cy", 3, &[0, 30, 70]);
     f.close();
-    assert_eq!(f.settle().paid, amounts(&[1, 1, 4]));
+    assert_eq!(f.settle().paid, amounts(&[2, 1, 3]));
     assert_eq!(f.balance(f.pie), 0);
+}
+
+// Payments are whole units, each within a unit of its exact share, so a lie can come out nearer
+// the giver's ideal by under two units a recipient, and no more. One token for 0/50/50 goes to the
+// library, as 0/100/0 would send it.
+#[test]
+fn rounding_is_all_a_lie_can_win() {
+    let f = Fixture::new(&CIRCLE);
+    f.give("ana", 1, &[0, 50, 50]);
+    assert_eq!(f.quote().paid, amounts(&[0, 1, 0]));
+
+    let mut rng = Rng(0x5eed_1002);
+    for _ in 0..12 {
+        let recipients = usize::try_from(rng.between(2, 3)).unwrap();
+        let givers = usize::try_from(rng.between(1, 3)).unwrap();
+        let f = Fixture::new(&CIRCLE[..recipients]);
+        let gifts: Vec<Wish> = ["ana", "ben", "cy"][..givers]
+            .iter()
+            .map(|name| {
+                let gift = (u128::from(rng.between(1, 12)), rng.split(recipients));
+                f.give(name, i128::try_from(gift.0).unwrap(), &gift.1);
+                gift
+            })
+            .collect();
+        let pot: u128 = gifts.iter().map(|g| g.0).sum();
+        let honest: Vec<u128> = f.quote().paid.iter().map(|&p| p.unsigned_abs()).collect();
+
+        let (nums, den) = fractions(&solve(recipients, &gifts));
+        for (&paid, &num) in honest.iter().zip(&nums) {
+            assert!((100 * den * paid).abs_diff(pot * num) < 100 * den);
+        }
+        // How far payments are from Ana's ideal, in hundredths of a unit.
+        let ideal = gifts[0].1.clone();
+        let off = |paid: &[u128]| -> u128 {
+            paid.iter()
+                .zip(&ideal)
+                .map(|(&p, &want)| (100 * p).abs_diff(pot * u128::from(want)))
+                .sum()
+        };
+        for _ in 0..10 {
+            f.resplit("ana", &rng.split(recipients));
+            let lied: Vec<u128> = f.quote().paid.iter().map(|&p| p.unsigned_abs()).collect();
+            assert!(off(&lied) + 200 * u128::try_from(recipients).unwrap() > off(&honest));
+        }
+    }
 }
 
 #[test]

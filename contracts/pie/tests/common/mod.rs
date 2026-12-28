@@ -1,7 +1,7 @@
 //! Helpers the test files share. Each file uses some of them.
 #![allow(dead_code)]
 
-use pie::split::{MAX_RECIPIENTS, PERCENT, Split};
+use pie::split::{self, MAX_RECIPIENTS, PERCENT, Shares, Slice, Split};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 use thruput_sdk::*;
@@ -25,6 +25,53 @@ pub fn giver(k: u32) -> ContractAddress {
 
 pub fn split(percents: &[u32]) -> Split {
     Split::from_slice(percents).unwrap()
+}
+
+/// A giver's weight and the split they wish for.
+pub type Wish = (u128, Split);
+
+pub fn index(k: u32) -> usize {
+    usize::try_from(k).unwrap()
+}
+
+/// `split::solve` on `gifts`, also returning how many counts it asked for.
+pub fn solve_counting(recipients: usize, gifts: &[Wish]) -> (Shares, u32) {
+    let mut counts = vec![vec![0u128; index(PERCENT) + 1]; recipients];
+    for (weight, split) in gifts {
+        for (row, &percent) in counts.iter_mut().zip(split) {
+            if percent > 0 {
+                row[index(percent)] += weight;
+            }
+        }
+    }
+    let backing: Vec<u128> = counts.iter().map(|row| row.iter().sum()).collect();
+    let mut asked = 0;
+    let shares = split::solve(&backing, |recipient, percent| {
+        asked += 1;
+        counts[index(recipient)][index(percent)]
+    });
+    (shares, asked)
+}
+
+pub fn solve(recipients: usize, gifts: &[Wish]) -> Shares {
+    solve_counting(recipients, gifts).0
+}
+
+/// Each recipient's share in percent, as numerators over one denominator.
+pub fn fractions(shares: &Shares) -> (Vec<u128>, u128) {
+    let den = match shares.rising {
+        U256::ZERO => 1,
+        rising => u128::try_from(rising).unwrap(),
+    };
+    let nums = shares
+        .slices
+        .iter()
+        .map(|slice| match *slice {
+            Slice::Level(level) => u128::from(level) * den,
+            Slice::Rising(demand) => u128::from(shares.spare) * demand,
+        })
+        .collect();
+    (nums, den)
 }
 
 /// Run `f` as `caller` in the current block of `env`, require it to succeed, and return what it

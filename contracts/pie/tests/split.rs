@@ -2,20 +2,13 @@
 
 mod common;
 
-use common::{Rng, split};
-use pie::split::{self, MAX_RECIPIENTS, PERCENT, Shares, Slice, Split};
+use common::{Rng, Wish, fractions, index, solve, solve_counting, split};
+use pie::split::{MAX_RECIPIENTS, PERCENT, Shares, Slice, Split};
 use std::cmp::Ordering;
 use thruput_sdk::U256;
 
-// A giver's weight and the split they back.
-type Gift = (u128, Split);
-
-fn index(k: u32) -> usize {
-    usize::try_from(k).unwrap()
-}
-
 // Each recipient's demand at every level: the weight of the givers who ask for more than that.
-fn demand(recipients: usize, gifts: &[Gift]) -> Vec<Vec<u128>> {
+fn demand(recipients: usize, gifts: &[Wish]) -> Vec<Vec<u128>> {
     let mut demand = vec![vec![0; index(PERCENT) + 1]; recipients];
     for (weight, split) in gifts {
         for (row, &percent) in demand.iter_mut().zip(split) {
@@ -25,46 +18,6 @@ fn demand(recipients: usize, gifts: &[Gift]) -> Vec<Vec<u128>> {
         }
     }
     demand
-}
-
-// `split::solve` on `gifts`, also returning how many counts it asked for.
-fn solve_counting(recipients: usize, gifts: &[Gift]) -> (Shares, u32) {
-    let mut counts = vec![vec![0u128; index(PERCENT) + 1]; recipients];
-    for (weight, split) in gifts {
-        for (row, &percent) in counts.iter_mut().zip(split) {
-            if percent > 0 {
-                row[index(percent)] += weight;
-            }
-        }
-    }
-    let backing: Vec<u128> = counts.iter().map(|row| row.iter().sum()).collect();
-    let mut asked = 0;
-    let shares = split::solve(&backing, |recipient, percent| {
-        asked += 1;
-        counts[index(recipient)][index(percent)]
-    });
-    (shares, asked)
-}
-
-fn solve(recipients: usize, gifts: &[Gift]) -> Shares {
-    solve_counting(recipients, gifts).0
-}
-
-// Each recipient's share in percent, as numerators over one denominator.
-fn fractions(shares: &Shares) -> (Vec<u128>, u128) {
-    let den = match shares.rising {
-        U256::ZERO => 1,
-        rising => u128::try_from(rising).unwrap(),
-    };
-    let nums = shares
-        .slices
-        .iter()
-        .map(|slice| match *slice {
-            Slice::Level(level) => u128::from(level) * den,
-            Slice::Rising(demand) => u128::from(shares.spare) * demand,
-        })
-        .collect();
-    (nums, den)
 }
 
 // How far `shares` are from `ideal`: the percents that would have to move, as a fraction.
@@ -86,7 +39,7 @@ fn compare((a, b): (u128, u128), (c, d): (u128, u128)) -> Ordering {
 // recipient gets the least, over levels `g`, of `max(g, r · demand(g))`. The shares add up to 100
 // at a rate between two rates where some share changes course, and between those every share is
 // either a level or `r` times a demand.
-fn by_definition(recipients: usize, gifts: &[Gift]) -> Vec<(u128, u128)> {
+fn by_definition(recipients: usize, gifts: &[Wish]) -> Vec<(u128, u128)> {
     let demand = demand(recipients, gifts);
     // Every rate `num / den` where some share changes course.
     let mut rates: Vec<(u128, u128)> = vec![(0, 1)];
@@ -144,13 +97,13 @@ fn by_definition(recipients: usize, gifts: &[Gift]) -> Vec<(u128, u128)> {
         .collect()
 }
 
-fn random_gifts(rng: &mut Rng, recipients: usize, givers: u64, most: u64) -> Vec<Gift> {
+fn random_gifts(rng: &mut Rng, recipients: usize, givers: u64, most: u64) -> Vec<Wish> {
     (0..givers)
         .map(|_| (u128::from(rng.between(1, most)), rng.split(recipients)))
         .collect()
 }
 
-fn random_pool(rng: &mut Rng) -> (usize, Vec<Gift>) {
+fn random_pool(rng: &mut Rng) -> (usize, Vec<Wish>) {
     let recipients = usize::try_from(rng.between(2, 8)).unwrap();
     let givers = rng.between(1, 10);
     let most = [1, 3, 100, 1_000_000][usize::try_from(rng.below(4)).unwrap()];
@@ -182,7 +135,7 @@ fn lies(rng: &mut Rng, ideal: &Split) -> Vec<Split> {
 }
 
 // The giver at `who` says `lie`, and the pot is no nearer their ideal for it.
-fn assert_no_better(recipients: usize, gifts: &[Gift], who: usize, lie: &Split) {
+fn assert_no_better(recipients: usize, gifts: &[Wish], who: usize, lie: &Split) {
     let ideal = &gifts[who].1;
     let honest = distance(&solve(recipients, gifts), ideal);
     let mut lied = gifts.to_vec();
@@ -262,7 +215,7 @@ fn it_is_independent_markets_with_a_voter_per_token() {
 
 // The paper's median for recipient `k`, in percent: the `(n + 1)`th smallest of the `n` voters'
 // asks and the `n + 1` phantoms at `min(rate · i, 100)`, for `i` from 0 to `n`.
-fn paper_median(gifts: &[Gift], k: usize, (spare, rising): (u128, u128)) -> (u128, u128) {
+fn paper_median(gifts: &[Wish], k: usize, (spare, rising): (u128, u128)) -> (u128, u128) {
     let voters: u128 = gifts.iter().map(|g| g.0).sum();
     // How many of the `2n + 1` points are at or below `num / den`.
     let at_or_below = |(num, den): (u128, u128)| -> u128 {
@@ -320,7 +273,7 @@ fn givers_who_agree_get_their_split() {
     for _ in 0..200 {
         let recipients = usize::try_from(rng.between(2, 8)).unwrap();
         let agreed = rng.split(recipients);
-        let gifts: Vec<Gift> = (0..rng.between(1, 10))
+        let gifts: Vec<Wish> = (0..rng.between(1, 10))
             .map(|_| (u128::from(rng.between(1, 1_000)), agreed.clone()))
             .collect();
         let (nums, den) = fractions(&solve(recipients, &gifts));
@@ -336,7 +289,7 @@ fn one_cause_each_gets_what_was_given_for_it() {
     let mut rng = Rng(0x5eed_0004);
     for _ in 0..500 {
         let recipients = usize::try_from(rng.between(2, 8)).unwrap();
-        let gifts: Vec<Gift> = (0..rng.between(1, 12))
+        let gifts: Vec<Wish> = (0..rng.between(1, 12))
             .map(|_| {
                 let mut only = Split::from_slice(&vec![0; recipients]).unwrap();
                 only[usize::try_from(rng.below(u64::try_from(recipients).unwrap())).unwrap()] =
