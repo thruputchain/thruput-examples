@@ -20,7 +20,8 @@ const COUNT_SLOTS: usize = PERCENT as usize + 1;
 pub struct Terms {
     /// What givers give, and what the pot pays out.
     pub token: Address<ERC20Client>,
-    /// Who the pot is split among: from [`MIN_RECIPIENTS`] to [`MAX_RECIPIENTS`] different addresses.
+    /// Who the pot is split among: from [`MIN_RECIPIENTS`] to [`MAX_RECIPIENTS`] different
+    /// addresses.
     pub recipients: Recipients,
     /// When giving ends, and the pot can be settled.
     pub closes: TimePoint,
@@ -64,7 +65,7 @@ pub enum PieError {
     /// Giving is still open.
     StillOpen = 7,
     /// The pot has been settled.
-    Settled = 8,
+    AlreadySettled = 8,
     /// The caller has given nothing, so has no split to change.
     NoGift = 9,
     /// An amount does not fit in 128 bits.
@@ -181,13 +182,14 @@ impl Pie {
             .iter()
             .enumerate()
             .all(|(k, recipient)| !recipients[..k].contains(recipient));
+        let addressable = !recipients
+            .iter()
+            .any(|recipient| *recipient == unset || *recipient == here);
         terms.token != unset
             && terms.token != here
             && (MIN_RECIPIENTS..=MAX_RECIPIENTS).contains(&recipients.len())
             && distinct
-            && !recipients
-                .iter()
-                .any(|recipient| *recipient == unset || *recipient == here)
+            && addressable
             && terms.closes > get_block_timepoint()
             && terms.min_gift >= 1
     }
@@ -230,8 +232,8 @@ impl Pie {
     // What settling the pot now would pay.
     fn reckon(&self, terms: &Terms) -> Settlement {
         let backing: heapless::Vec<u128, MAX_RECIPIENTS> = (0..)
-            .take(terms.recipients.len())
-            .map(|recipient| weight(&self.backing.at(recipient)))
+            .zip(&terms.recipients)
+            .map(|(recipient, _)| weight(&self.backing.at(recipient)))
             .collect();
         let shares = split::solve(&backing, |recipient, percent| {
             weight(&self.counts.at(recipient).at(percent))
@@ -328,7 +330,7 @@ impl Pie {
         // The lock below holds against other transactions; this, against a second call in this one.
         ensure(
             self.settlement.try_get().none_if_missing().is_none(),
-            PieError::Settled,
+            PieError::AlreadySettled,
         );
         let settlement = self.reckon(&terms);
         // Exclusive: two settlements in one block would each find the pot unpaid, and pay it twice.

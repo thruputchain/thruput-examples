@@ -114,6 +114,34 @@ fn random_pool(rng: &mut Rng) -> (usize, Vec<Wish>) {
     (recipients, random_gifts(rng, recipients, givers, most))
 }
 
+// The paper's median for recipient `k`, in percent: the `(n + 1)`th smallest of the `n` voters'
+// asks and the `n + 1` phantoms at `min(rate · i, 100)`, for `i` from 0 to `n`.
+fn paper_median(gifts: &[Wish], k: usize, (spare, rising): (u128, u128)) -> (u128, u128) {
+    let voters: u128 = gifts.iter().map(|g| g.0).sum();
+    // How many of the `2n + 1` points are at or below `num / den`.
+    let at_or_below = |(num, den): (u128, u128)| -> u128 {
+        let asks: u128 = gifts
+            .iter()
+            .filter(|(_, split)| u128::from(split[k]) * den <= num)
+            .map(|(weight, _)| weight)
+            .sum();
+        let phantoms = if num >= u128::from(PERCENT) * den {
+            voters + 1
+        } else {
+            (num * rising / (den * spare)).min(voters) + 1
+        };
+        asks + phantoms
+    };
+    // The median is an ask or a phantom: the least of them with `n + 1` points at or below.
+    let asks = (0..=u128::from(PERCENT)).map(|x| (x, 1));
+    let phantoms = (0..=voters).map(|i| (spare * i, rising));
+    asks.chain(phantoms)
+        .filter(|&point| compare(point, (u128::from(PERCENT), 1)) != Ordering::Greater)
+        .filter(|&point| at_or_below(point) > voters)
+        .min_by(|&a, &b| compare(a, b))
+        .unwrap()
+}
+
 // What a giver might say instead of `ideal`: everything on one recipient, a little or a lot
 // moved from one to another, and some splits at random.
 fn lies(rng: &mut Rng, ideal: &Split) -> Vec<Split> {
@@ -198,8 +226,8 @@ fn solve_matches_the_definition() {
 // The split is Independent Markets exactly, with each token given as a voter. For `n` voters the
 // paper adds `n + 1` phantoms at `min(t · (n − k), 1)`, for `k` from 0 to `n`, and gives each
 // recipient the median of the voters' asks and the phantoms, at the `t` where the medians add up
-// to the whole. In percent, `t` is the split's rate `spare / rising_demand`. On 300 random pools of up to
-// 180 tokens, every share is that median.
+// to the whole. In percent, `t` is the split's rate `spare / rising_demand`. On 300 random pools
+// of up to 180 tokens, every share is that median.
 #[test]
 fn it_is_independent_markets_with_a_voter_per_token() {
     let mut rng = Rng(0x5eed_0008);
@@ -218,34 +246,6 @@ fn it_is_independent_markets_with_a_voter_per_token() {
             assert_eq!(compare(median, (num, den)), Ordering::Equal, "{gifts:?}");
         }
     }
-}
-
-// The paper's median for recipient `k`, in percent: the `(n + 1)`th smallest of the `n` voters'
-// asks and the `n + 1` phantoms at `min(rate · i, 100)`, for `i` from 0 to `n`.
-fn paper_median(gifts: &[Wish], k: usize, (spare, rising): (u128, u128)) -> (u128, u128) {
-    let voters: u128 = gifts.iter().map(|g| g.0).sum();
-    // How many of the `2n + 1` points are at or below `num / den`.
-    let at_or_below = |(num, den): (u128, u128)| -> u128 {
-        let asks: u128 = gifts
-            .iter()
-            .filter(|(_, split)| u128::from(split[k]) * den <= num)
-            .map(|(weight, _)| weight)
-            .sum();
-        let phantoms = if num >= u128::from(PERCENT) * den {
-            voters + 1
-        } else {
-            (num * rising / (den * spare)).min(voters) + 1
-        };
-        asks + phantoms
-    };
-    // The median is an ask or a phantom: the least of them with `n + 1` points at or below.
-    let asks = (0..=u128::from(PERCENT)).map(|x| (x, 1));
-    let phantoms = (0..=voters).map(|i| (spare * i, rising));
-    asks.chain(phantoms)
-        .filter(|&point| compare(point, (u128::from(PERCENT), 1)) != Ordering::Greater)
-        .filter(|&point| at_or_below(point) > voters)
-        .min_by(|&a, &b| compare(a, b))
-        .unwrap()
 }
 
 // Asking for each recipient's counts only up to the level it reaches, `solve` reads at most 100 of

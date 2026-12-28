@@ -41,7 +41,7 @@ fn amounts(paid: &[i128]) -> Amounts {
 struct Fixture {
     env: TestEnvironmentHandle,
     // Kept so that the contracts stay registered.
-    _code: MockContract,
+    code: MockContract,
     _token_code: MockContract,
     pie: ContractAddress,
     token: ContractAddress,
@@ -107,7 +107,7 @@ impl Fixture {
 
         Self {
             env,
-            _code: code,
+            code,
             _token_code: token_code,
             pie,
             token,
@@ -468,7 +468,7 @@ fn a_pot_is_settled_once() {
     assert!(conflicts(two.try_commit_transaction()).contains(&DbConflictCode::ExclusiveLockDenied));
     drop((one, two));
     f.env.advance_block();
-    f.refused("settler", PieError::Settled, |c| {
+    f.refused("settler", PieError::AlreadySettled, |c| {
         c.try_settle().unwrap_err()
     });
     assert_eq!(f.received(), [300, 300, 600]);
@@ -482,7 +482,7 @@ fn one_transaction_settles_once() {
         c.settle();
         assert_eq!(
             c.try_settle().unwrap_err().try_as::<PieError>(),
-            Some(PieError::Settled)
+            Some(PieError::AlreadySettled)
         );
     });
     f.env.advance_block();
@@ -619,7 +619,7 @@ fn the_terms_are_checked() {
         move |c| c.try_initialize(good).unwrap_err()
     });
 
-    let code = *f._code.as_hash();
+    let code = *f.code.as_hash();
     let fresh = call_as(&f.env, &addr("creator"), move || {
         deploy_contract(&sha256_static!("fresh"), &code)
     });
