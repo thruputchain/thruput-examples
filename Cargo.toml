@@ -2,6 +2,7 @@ cargo-features = ["trim-paths"] #unstable
 
 [workspace]
 resolver = "3"
+exclude = ["contracts/commitments/hash-payment"]
 
 # A folder in `contracts/` is one example crate or a project folder of related
 # crates. A `contracts/*` glob fails on project folders, which have no

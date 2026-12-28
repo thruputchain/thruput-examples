@@ -1,0 +1,46 @@
+// Seven public IDs: network, contract, payer and four suppliers. Each ID is
+// eight u32 words. The verifier reconstructs these IDs and the six digests.
+read_io 4 pop 4 read_io 4 pop 4
+read_io 4 pop 4 read_io 4 pop 4
+read_io 4 pop 4 read_io 4 pop 4
+read_io 4 pop 4 read_io 4 pop 4
+read_io 4 pop 4 read_io 4 pop 4
+read_io 4 pop 4 read_io 4 pop 4
+read_io 4 pop 4 read_io 4 pop 4
+
+// The note routine checks both limbs and
+// writes the commitment to public output. Keep input_hi and input_lo.
+call note
+push 0 push 0
+// Accumulate four supplier amounts followed by change.
+call add_output call add_output call add_output call add_output call add_output
+
+// Stack: input_hi, input_lo, sum_hi, sum_lo. Each sum is at most 5*(2^32-1),
+// so field addition is ordinary integer addition. split gives carry, low.
+split dup 3 eq assert
+// Check the full upper sum including the carry against the u32 input high
+// limb. A sum that exceeds u64 cannot pass.
+add dup 2 eq assert
+pop 2 halt
+
+add_output:
+    // Below the top four words are the input limbs. Arrange
+    // sum_hi, sum_lo, out_hi, out_lo into independent high and low sums.
+    call note
+    swap 1 swap 2 add swap 2 add swap 1
+    return
+
+
+note:
+    divine 1 call u32
+    divine 1 call u32
+    // Witness salts arrive in reverse order for the stack-based hash.
+    divine 5 divine 2
+    dup 8 dup 8
+    // Fixed-length Tip5 preimage: domain, low limb, high limb, seven salt words.
+    push 20261203 hash write_io 5
+    return
+
+u32:
+    dup 0 split pop 1 push 0 eq assert error_id 32
+    return
