@@ -9,7 +9,7 @@ pub type Recipients = heapless::Vec<ContractAddress, MAX_RECIPIENTS>;
 /// What each recipient is paid, in the order of the terms' recipients.
 pub type Amounts = heapless::Vec<i128, MAX_RECIPIENTS>;
 
-// A count for each percent a split can give a recipient, from 0 to `PERCENT`. Nothing counts gifts
+// A count for each percent a split can give a recipient, from 0 to `PERCENT`. No count tracks gifts
 // that give a recipient nothing, so slot 0 is never written.
 const COUNT_SLOTS: usize = PERCENT as usize + 1;
 
@@ -124,15 +124,15 @@ fn to_amount(payout: U256) -> i128 {
 // each exact payment rounded down, then a unit more to each of those rounding shorted most, the
 // first of them on a tie, until the payments add up to the pot.
 fn amounts(shares: &Shares, pot: i128) -> Amounts {
-    // A payment rounded down, and what rounding left of it, over `whole`.
+    // A payment rounded down, and what rounding left of it, over `denominator`.
     struct Payment {
         paid: i128,
         remainder: U256,
     }
 
-    // Each share as a fraction of `whole`, a denominator common to them all.
+    // Each share as a fraction of `denominator`, common to them all.
     let rising = shares.rising_demand.max(U256::ONE);
-    let whole = rising * U256::from_u32(PERCENT);
+    let denominator = rising * U256::from_u32(PERCENT);
     let units = U256::from(pot.unsigned_abs());
     let mut payments: heapless::Vec<Payment, MAX_RECIPIENTS> = shares
         .slices
@@ -143,8 +143,8 @@ fn amounts(shares: &Shares, pot: i128) -> Amounts {
                 Slice::Rising(demand) => U256::from_u32(shares.spare) * U256::from(demand),
             };
             Payment {
-                paid: to_amount(U256::mul_div(units, share, whole)),
-                remainder: U256::mul_mod(units, share, whole),
+                paid: to_amount(U256::mul_div(units, share, denominator)),
+                remainder: U256::mul_mod(units, share, denominator),
             }
         })
         .collect();
@@ -231,6 +231,7 @@ impl Pie {
 
     // What settling the pot now would pay.
     fn reckon(&self, terms: &Terms) -> Settlement {
+        // Each recipient's backing, by its number in the terms.
         let backing: heapless::Vec<u128, MAX_RECIPIENTS> = (0..)
             .zip(&terms.recipients)
             .map(|(recipient, _)| weight(&self.backing.at(recipient)))

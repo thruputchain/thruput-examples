@@ -79,7 +79,7 @@ pub fn solve(backing: &[u128], mut count: impl FnMut(u32, u32) -> u128) -> Share
         })
         .collect();
     loop {
-        let (whole, rising) = sums(&tracks);
+        let (whole, rising_demand) = sums(&tracks);
         // The track that changes first as the rate rises, and the rate it changes at.
         let first = tracks
             .iter_mut()
@@ -95,9 +95,9 @@ pub fn solve(backing: &[u128], mut count: impl FnMut(u32, u32) -> u128) -> Share
             // Every share rests for good: nobody gave anything.
             break;
         };
-        // Between changes the shares add up to `whole + rate · rising`, so if that reaches the
-        // whole pot by this change, the rate that fills it exactly is on this stretch.
-        if rate.fills(whole, rising) {
+        // Between changes the shares add up to `whole + rate · rising_demand`, so if that reaches
+        // the whole pot by this change, the rate that fills it exactly is on this stretch.
+        if rate.fills(whole, rising_demand) {
             break;
         }
         track.advance(&mut count);
