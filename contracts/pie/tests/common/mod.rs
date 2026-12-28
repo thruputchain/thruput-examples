@@ -31,17 +31,17 @@ pub fn split_of(percents: &[u32]) -> Split {
 pub type Wish = (u128, Split);
 
 /// `k` as an index, from any unsigned width.
-pub fn index<T: TryInto<usize, Error: std::fmt::Debug>>(k: T) -> usize {
+pub fn to_index<T: TryInto<usize, Error: std::fmt::Debug>>(k: T) -> usize {
     k.try_into().unwrap()
 }
 
 /// `split::solve` on `gifts`, also returning how many counts it asked for.
 pub fn solve_counting(recipients: usize, gifts: &[Wish]) -> (Shares, u32) {
-    let mut counts = vec![vec![0u128; index(PERCENT) + 1]; recipients];
+    let mut counts = vec![vec![0u128; to_index(PERCENT) + 1]; recipients];
     for (weight, split) in gifts {
         for (row, &percent) in counts.iter_mut().zip(split) {
             if percent > 0 {
-                row[index(percent)] += weight;
+                row[to_index(percent)] += weight;
             }
         }
     }
@@ -49,7 +49,7 @@ pub fn solve_counting(recipients: usize, gifts: &[Wish]) -> (Shares, u32) {
     let mut asked = 0;
     let shares = split::solve(&backing, |recipient, percent| {
         asked += 1;
-        counts[index(recipient)][index(percent)]
+        counts[to_index(recipient)][to_index(percent)]
     });
     (shares, asked)
 }
@@ -116,7 +116,7 @@ impl Rng {
 
     /// An index below `len`.
     pub fn index_below(&mut self, len: usize) -> usize {
-        index(self.below(u64::try_from(len).unwrap()))
+        to_index(self.below(u64::try_from(len).unwrap()))
     }
 
     /// A count from `low` to `high`, both included.

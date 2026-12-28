@@ -3,7 +3,7 @@
 mod common;
 
 use common::{
-    Rng, Wish, addr, call_as, fractions, giver, giver_name, index, solve, split_of, start,
+    Rng, Wish, addr, call_as, fractions, giver, giver_name, solve, split_of, start, to_index,
 };
 use erc20::ERC20Client;
 use pie::split::{MAX_RECIPIENTS, MIN_RECIPIENTS, Split};
@@ -268,13 +268,21 @@ fn splitting_a_gift_among_accounts_changes_nothing() {
 // A crowd gives at once
 /////////////////////////////////////////////////////////////////////////////////////////////////
 
-// What giver `k` gives, and the split they back first and then instead, in the crowd tests.
-fn crowd(recipients: usize) -> Vec<(i128, Split, Split)> {
+// What a giver in the crowd gives, the split they back first, and the one they back instead.
+#[derive(Clone)]
+struct Plan {
+    amount: i128,
+    split: Split,
+    new_split: Split,
+}
+
+fn crowd(recipients: usize) -> Vec<Plan> {
     let mut rng = Rng(0x5eed_1001);
     (0..GIVERS)
-        .map(|_| {
-            let amount = i128::from(rng.between(1, 100_000));
-            (amount, rng.split(recipients), rng.split(recipients))
+        .map(|_| Plan {
+            amount: i128::from(rng.between(1, 100_000)),
+            split: rng.split(recipients),
+            new_split: rng.split(recipients),
         })
         .collect()
 }
@@ -290,12 +298,12 @@ fn a_crowd_gives_and_resplits_in_one_block_in_any_order() {
     let first: Vec<u32> = (0..half).collect();
     let second: Vec<u32> = (half..GIVERS).collect();
     let gift = |f: &Fixture, k: u32| {
-        let (amount, split, _) = crowd[index(k)].clone();
-        f.pending(&giver_name(k), move |c| c.give(amount, split))
+        let plan = crowd[to_index(k)].clone();
+        f.pending(&giver_name(k), move |c| c.give(plan.amount, plan.split))
     };
     let resplit = |f: &Fixture, k: u32| {
-        let (_, _, split) = crowd[index(k)].clone();
-        f.pending(&giver_name(k), move |c| c.resplit(split))
+        let plan = crowd[to_index(k)].clone();
+        f.pending(&giver_name(k), move |c| c.resplit(plan.new_split))
     };
 
     // One at a time, a block each.
@@ -313,7 +321,10 @@ fn a_crowd_gives_and_resplits_in_one_block_in_any_order() {
         commit_alone(gift(&one_by_one, other));
     }
     let expected = one_by_one.quote();
-    assert_eq!(expected.pot, crowd.iter().map(|g| g.0).sum::<i128>());
+    assert_eq!(
+        expected.pot,
+        crowd.iter().map(|plan| plan.amount).sum::<i128>()
+    );
 
     for reversed in [false, true] {
         let f = Fixture::new(&names);

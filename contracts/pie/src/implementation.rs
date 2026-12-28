@@ -201,7 +201,7 @@ impl Pie {
     }
 
     // Move `giver`'s weight from the split of their `old` gift, if any, to that of their `new` one.
-    fn place(&mut self, giver: &ContractAddress, old: Option<&Gift>, new: &Gift) {
+    fn move_weight(&mut self, giver: &ContractAddress, old: Option<&Gift>, new: &Gift) {
         // Each giver takes out only what they put in, in an earlier block or this transaction, so
         // the counts stay at or above zero, and the givers in one block merge in any order.
         if let Some(old) = old {
@@ -282,7 +282,7 @@ impl Pie {
             .map_or(0, |old| old.amount)
             .checked_add(amount)
             .or_throw(PieError::Overflow);
-        self.place(
+        self.move_weight(
             &giver,
             old.as_ref(),
             &Gift {
@@ -312,7 +312,7 @@ impl Pie {
             .try_get()
             .none_if_missing()
             .or_throw(PieError::NoGift);
-        self.place(
+        self.move_weight(
             &giver,
             Some(&old),
             &Gift {

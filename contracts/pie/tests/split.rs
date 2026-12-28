@@ -2,22 +2,22 @@
 
 mod common;
 
-use common::{Rng, Wish, fractions, index, solve, solve_counting, split_of};
+use common::{Rng, Wish, fractions, solve, solve_counting, split_of, to_index};
 use pie::split::{MAX_RECIPIENTS, MIN_RECIPIENTS, PERCENT, Shares, Slice, Split};
 use std::cmp::Ordering;
 use thruput_sdk::U256;
 
 // Each recipient's demand at every level: the weight of the givers who ask for more than that.
 fn demand(recipients: usize, gifts: &[Wish]) -> Vec<Vec<u128>> {
-    let mut demand = vec![vec![0; index(PERCENT) + 1]; recipients];
+    let mut by_level = vec![vec![0; to_index(PERCENT) + 1]; recipients];
     for (weight, split) in gifts {
-        for (row, &percent) in demand.iter_mut().zip(split) {
-            for level in &mut row[..index(percent)] {
+        for (row, &percent) in by_level.iter_mut().zip(split) {
+            for level in &mut row[..to_index(percent)] {
                 *level += weight;
             }
         }
     }
-    demand
+    by_level
 }
 
 // How far `shares` are from `ideal`: the percents that would have to move, as a fraction.
@@ -31,8 +31,8 @@ fn distance(shares: &Shares, ideal: &Split) -> (u128, u128) {
     (moved, den)
 }
 
-fn compare((a, b): (u128, u128), (c, d): (u128, u128)) -> Ordering {
-    (a * d).cmp(&(c * b))
+fn compare_fractions((num, den): (u128, u128), (other_num, other_den): (u128, u128)) -> Ordering {
+    (num * other_den).cmp(&(other_num * den))
 }
 
 // The shares by their definition, by a route that shares nothing with `solve`. At a rate `r`, a
@@ -40,10 +40,10 @@ fn compare((a, b): (u128, u128), (c, d): (u128, u128)) -> Ordering {
 // at a rate between two rates where some share changes course, and between those every share is
 // either a level or `r` times a demand.
 fn by_definition(recipients: usize, gifts: &[Wish]) -> Vec<(u128, u128)> {
-    let demand = demand(recipients, gifts);
+    let demands = demand(recipients, gifts);
     // Every rate `num / den` where some share changes course.
     let mut rates: Vec<(u128, u128)> = vec![(0, 1)];
-    for row in &demand {
+    for row in &demands {
         for (level, &d) in (0..).zip(row) {
             if d > 0 {
                 rates.push((level, d));
@@ -51,10 +51,10 @@ fn by_definition(recipients: usize, gifts: &[Wish]) -> Vec<(u128, u128)> {
             }
         }
     }
-    rates.sort_by(|&a, &b| compare(a, b));
+    rates.sort_by(|&a, &b| compare_fractions(a, b));
     // What the shares add up to at `num / den`, times `den`.
     let total = |(num, den): (u128, u128)| -> u128 {
-        demand
+        demands
             .iter()
             .map(|row| {
                 (0..)
@@ -72,7 +72,7 @@ fn by_definition(recipients: usize, gifts: &[Wish]) -> Vec<(u128, u128)> {
     let (low, high) = (rates[at.saturating_sub(1)], rates[at]);
     // Halfway between, where each share is on the course it keeps all the way between them.
     let mid = (low.0 * high.1 + high.0 * low.1, 2 * low.1 * high.1);
-    let courses: Vec<(u128, Option<u128>)> = demand
+    let courses: Vec<(u128, Option<u128>)> = demands
         .iter()
         .map(|row| {
             let (level, d) = (0..)
@@ -136,9 +136,9 @@ fn paper_median(gifts: &[Wish], k: usize, (spare, rising): (u128, u128)) -> (u12
     let asks = (0..=u128::from(PERCENT)).map(|x| (x, 1));
     let phantoms = (0..=voters).map(|i| (spare * i, rising));
     asks.chain(phantoms)
-        .filter(|&point| compare(point, (u128::from(PERCENT), 1)) != Ordering::Greater)
+        .filter(|&point| compare_fractions(point, (u128::from(PERCENT), 1)) != Ordering::Greater)
         .filter(|&point| at_or_below(point) > voters)
-        .min_by(|&a, &b| compare(a, b))
+        .min_by(|&a, &b| compare_fractions(a, b))
         .unwrap()
 }
 
@@ -174,7 +174,7 @@ fn assert_no_better(recipients: usize, gifts: &[Wish], who: usize, lie: &Split) 
     lied[who].1 = lie.clone();
     let after = distance(&solve(recipients, &lied), ideal);
     assert_ne!(
-        compare(after, honest),
+        compare_fractions(after, honest),
         Ordering::Less,
         "{gifts:?}: giver {who} saying {lie:?} gets nearer their ideal"
     );
@@ -218,7 +218,11 @@ fn solve_matches_the_definition() {
         assert_eq!(nums.iter().sum::<u128>(), u128::from(PERCENT) * den);
         let expected = by_definition(recipients, &gifts);
         for (&num, &share) in nums.iter().zip(&expected) {
-            assert_eq!(compare((num, den), share), Ordering::Equal, "{gifts:?}");
+            assert_eq!(
+                compare_fractions((num, den), share),
+                Ordering::Equal,
+                "{gifts:?}"
+            );
         }
     }
 }
@@ -243,7 +247,11 @@ fn it_is_independent_markets_with_a_voter_per_token() {
         let (nums, den) = fractions(&shares);
         for (k, &num) in nums.iter().enumerate() {
             let median = paper_median(&gifts, k, rate);
-            assert_eq!(compare(median, (num, den)), Ordering::Equal, "{gifts:?}");
+            assert_eq!(
+                compare_fractions(median, (num, den)),
+                Ordering::Equal,
+                "{gifts:?}"
+            );
         }
     }
 }
@@ -387,8 +395,14 @@ fn the_mean_pays_to_overstate_and_this_does_not() {
     };
     assert_eq!(percents(&honest), [25, 25, 50]);
     assert_eq!(percents(&lied), [30, 30, 40]);
-    assert_eq!(compare(distance(&honest, &ana), (10, 1)), Ordering::Equal);
-    assert_eq!(compare(distance(&lied, &ana), (20, 1)), Ordering::Equal);
+    assert_eq!(
+        compare_fractions(distance(&honest, &ana), (10, 1)),
+        Ordering::Equal
+    );
+    assert_eq!(
+        compare_fractions(distance(&lied, &ana), (20, 1)),
+        Ordering::Equal
+    );
 }
 
 // A recipient that gives to the pot and backs itself with all of it, or with any split, gets back
