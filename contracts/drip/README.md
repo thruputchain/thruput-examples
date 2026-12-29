@@ -130,7 +130,7 @@ pool an allowance before any call that pays it.
 
 | Call | What it does |
 | --- | --- |
-| `deposit(most, min_shares)` | Add liquidity in the pool's proportions. The first deposit sets the price and locks 1,000 shares. |
+| `deposit(max_amounts, min_shares)` | Add liquidity in the pool's proportions. The first deposit sets the price and locks 1,000 shares. |
 | `place(id, side, amount, intervals)` | Sell `amount` of token `side` until the boundary `intervals` (1 to 64) from now. |
 | `withdraw(id)` | Collect what the order has earned. Once it has ended, also get back its leftover, and close it. |
 | `cancel(id)` | Stop the order: collect what it earned and get back what it did not sell. |
@@ -164,7 +164,7 @@ From the guest test, with an hour between boundaries:
 | The first call after a year, across 64 boundaries where orders end | 8.0M |
 
 Each includes the catch-up of its block, and any token transfers. The artifact is
-61,681 bytes of the 64 KiB cap, built with `opt-level = "z"`.
+61,633 bytes of the 64 KiB cap, built with `opt-level = "z"`.
 
 ## Incentives, DoS and limits
 

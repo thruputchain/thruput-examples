@@ -277,6 +277,7 @@ fn other(side: usize) -> usize {
     1 - side
 }
 
+// A side's index, 0 or 1; throws on anything else.
 fn side_index(side: u32) -> usize {
     ensure(side < 2, DripError::InvalidSide);
     usize::from(side == 1)
@@ -317,6 +318,17 @@ fn scale(amount: i128, numerator: i128, denominator: i128, rounding: Rounding) -
         U256::from(to_unsigned(numerator)),
         U256::from(to_unsigned(denominator)),
         rounding,
+    ))
+}
+
+// What a swap of `amount_in` of token `side` gets from a pool in `state`, less a fee of `fee_bps`:
+// UniswapV2's constant-product formula.
+fn swap_output(state: &State, side: usize, amount_in: i128, fee_bps: u32) -> i128 {
+    let with_fee = U256::from(to_unsigned(amount_in)) * U256::from_u32(BPS - fee_bps);
+    wide_to_amount(U256::mul_div(
+        with_fee,
+        U256::from(state.reserves[other(side)]),
+        U256::from(state.reserves[side]) * U256::from_u32(BPS) + with_fee,
     ))
 }
 
@@ -483,14 +495,14 @@ impl Drip {
             wanted,
             found: None,
         };
-        let forward = forward(
+        let brought = forward(
             self.stored_state(),
             self.leaving.get(),
             now(),
             terms,
             &mut looking,
         );
-        (forward, looking.found)
+        (brought, looking.found)
     }
 
     fn require_liquidity(state: &State) {
@@ -723,14 +735,7 @@ impl Drip {
         Self::require_liquidity(&state);
         ensure(amount_in > 0, DripError::TooSmall);
 
-        let reserve_in = U256::from(state.reserves[side]);
-        let reserve_out = U256::from(state.reserves[other(side)]);
-        let with_fee = U256::from(to_unsigned(amount_in)) * U256::from_u32(BPS - terms.fee_bps);
-        let amount_out = wide_to_amount(U256::mul_div(
-            with_fee,
-            reserve_out,
-            reserve_in * U256::from_u32(BPS) + with_fee,
-        ));
+        let amount_out = swap_output(&state, side, amount_in, terms.fee_bps);
         ensure(amount_out > 0 && amount_out >= min_out, DripError::Slippage);
 
         // Exclusive: a second swap in the block would price against the same reserves.
@@ -753,17 +758,20 @@ impl Drip {
         amount_out
     }
 
-    /// Deposit up to `most` of each token, in the pool's proportions, for at least `min_shares`
+    /// Deposit up to `max_amounts` of each token, in the pool's proportions, for at least `min_shares`
     /// shares. The caller grants the pool allowances first. The first deposit sets the price, and
     /// locks [`LOCKED_SHARES`] of its shares in the pool. Returns what was deposited, and the
     /// shares.
     ///
     /// Deposits share a block with each other, and with a swap: a deposit at the price the block
     /// started with, beside a swap priced against the smaller pool, only grows `x·y`.
-    pub fn deposit(&mut self, most: [i128; 2], min_shares: i128) -> ([i128; 2], i128) {
+    pub fn deposit(&mut self, max_amounts: [i128; 2], min_shares: i128) -> ([i128; 2], i128) {
         let terms = self.require_terms();
         let state = self.catch_up(&terms);
-        ensure(most.iter().all(|&amount| amount > 0), DripError::TooSmall);
+        ensure(
+            max_amounts.iter().all(|&amount| amount > 0),
+            DripError::TooSmall,
+        );
         let total = self.total_shares.get();
         let provider = get_caller();
         // Fees the provider's shares have earned so far are theirs; the new shares earn from here.
@@ -771,7 +779,8 @@ impl Drip {
 
         let (amounts, shares) = if total == 0 {
             let root =
-                U256::widening_mul_u128(to_unsigned(most[0]), to_unsigned(most[1])).integer_sqrt();
+                U256::widening_mul_u128(to_unsigned(max_amounts[0]), to_unsigned(max_amounts[1]))
+                    .integer_sqrt();
             let shares = wide_to_amount(root) - LOCKED_SHARES;
             ensure(shares > 0, DripError::TooSmall);
             // Exclusive: two first deposits in a block would each set a price.
@@ -780,11 +789,11 @@ impl Drip {
                 .at_mut(&get_current_address())
                 .increase(LOCKED_SHARES);
             self.total_shares.inc(LOCKED_SHARES);
-            (most, shares)
+            (max_amounts, shares)
         } else {
             let reserves = state.reserves.map(to_amount);
-            let shares = scale(most[0], total, reserves[0], Rounding::Floor).min(scale(
-                most[1],
+            let shares = scale(max_amounts[0], total, reserves[0], Rounding::Floor).min(scale(
+                max_amounts[1],
                 total,
                 reserves[1],
                 Rounding::Floor,
@@ -926,12 +935,7 @@ impl Drip {
         ensure(amount_in > 0, DripError::TooSmall);
         let (Forward { state, .. }, _) = self.look(&terms, None);
         Self::require_liquidity(&state);
-        let with_fee = U256::from(to_unsigned(amount_in)) * U256::from_u32(BPS - terms.fee_bps);
-        wide_to_amount(U256::mul_div(
-            with_fee,
-            U256::from(state.reserves[other(side)]),
-            U256::from(state.reserves[side]) * U256::from_u32(BPS) + with_fee,
-        ))
+        swap_output(&state, side, amount_in, terms.fee_bps)
     }
 
     /// `owner`'s shares.

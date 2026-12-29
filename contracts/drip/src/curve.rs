@@ -67,6 +67,9 @@ const SATURATED: u128 = 64 << 64;
 // together, so that every product below fits 256 bits.
 const ROOT_BITS: u32 = 94;
 
+// `D = 1 - e^-s`, from 0 to 1, is kept times 2^`D_BITS`.
+const D_BITS: u32 = 160;
+
 /// What a stretch of time did to a pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trade {
@@ -318,11 +321,11 @@ fn flows_in_balance(reserves: [u128; 2], rates: [u128; 2]) -> Flows {
 fn closed_form(reserves: [u128; 2], rates: [u128; 2], seconds: u64, u: U256, v: U256) -> u128 {
     let x = reserves[0];
     let d = one_minus_exp_neg(exponent(reserves, rates, seconds));
-    // `2u + D·(v - u)` and `2v + D·(u - v)`, both times 2^160: `u` and `v` have at most 94 bits,
-    // so `2u·2^160` has at most 255, and `D·|v - u|·2^160` at most 254. Neither goes negative, as
-    // `D` is at most 1.
+    // `2u + D·(v - u)` and `2v + D·(u - v)`, both times 2^`D_BITS`: `u` and `v` have at most
+    // `ROOT_BITS` bits, so `2u·2^D_BITS` has at most 255, and `D·|v - u|·2^D_BITS` at most 254.
+    // Neither goes negative, as `D` is at most 1.
     let spread = |from: U256, to: U256| -> U256 {
-        let base = from << 161;
+        let base = from << (D_BITS + 1);
         if to >= from {
             base + d * (to - from)
         } else {
@@ -389,15 +392,15 @@ fn exponent(reserves: [u128; 2], rates: [u128; 2], seconds: u64) -> Float {
     }
 }
 
-// `D = 1 - e^-s`, times 2^160. Below `s = 1/4` it is `s · (1 - e^-s)/s`, the second factor by its
+// `D = 1 - e^-s`, times 2^`D_BITS`. Below `s = 1/4` it is `s · (1 - e^-s)/s`, the second factor by its
 // own series, so that `D` keeps its significant bits however small `s` is.
 fn one_minus_exp_neg(s: Float) -> U256 {
     const QUARTER: u128 = ONE >> 2;
     let Some(fixed) = s.to_fixed() else {
-        return U256::ONE << 160;
+        return U256::ONE << D_BITS;
     };
     if fixed >= QUARTER {
-        return U256::from(ONE - exp_neg(fixed)) << 96;
+        return U256::from(ONE - exp_neg(fixed)) << (D_BITS - 64);
     }
     // `(1 - e^-s)/s = 1 - s/2 + s²/6 - s³/24 + ...`, in 64.64: the terms shrink by `s/(k + 1)`.
     let (mut positive, mut negative) = (ONE, 0u128);
@@ -413,11 +416,11 @@ fn one_minus_exp_neg(s: Float) -> U256 {
         k += 1;
     }
     let ratio = U256::from(positive.saturating_sub(negative));
-    // `D · 2^160 = s · (ratio / 2^64) · 2^160 = top · ratio · 2^(dropped - shift + 96)`, with
-    // `top` the mantissa's leading 128 bits, so that its product with `ratio` fits.
+    // `D · 2^D_BITS = s · (ratio / 2^64) · 2^D_BITS = top · ratio · 2^(dropped - shift + D_BITS - 64)`,
+    // with `top` the mantissa's leading 128 bits, so that its product with `ratio` fits.
     let dropped = s.mantissa.bit_len().saturating_sub(128);
     let product = (s.mantissa >> dropped) * ratio;
-    let lift = i64::from(dropped) - s.shift + 96;
+    let lift = i64::from(dropped) - s.shift + i64::from(D_BITS - 64);
     let shifted = if lift >= 0 {
         u32::try_from(lift)
             .ok()
@@ -430,7 +433,7 @@ fn one_minus_exp_neg(s: Float) -> U256 {
     // Past 256 bits either way: a shift right that far leaves nothing, and one left cannot happen
     // below `s = 1/4`.
     shifted.unwrap_or(if lift >= 0 {
-        U256::ONE << 160
+        U256::ONE << D_BITS
     } else {
         U256::ZERO
     })

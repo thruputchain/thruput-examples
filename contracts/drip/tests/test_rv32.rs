@@ -18,7 +18,7 @@ use thruput_sdk::*;
 const HOURLY: u32 = 3_600;
 
 // The guest's stack: 30 KiB of its 64, by default.
-const STACK: u32 = 30 * 1024;
+const MOST_STACK: u32 = 30 * 1024;
 
 // What any one call may cost here: a hundredth of a transaction's default budget.
 const MOST_GAS: u64 = 10_000_000;
@@ -48,7 +48,7 @@ fn run<T: Send + 'static>(env: &TestEnvironmentHandle, who: &str, f: impl Fn() -
             let before = stats::gas_remaining();
             let value = (*f)();
             let used = before - stats::gas_remaining();
-            *Arc::clone(&out).lock().unwrap() = Some((value, used));
+            *out.lock().unwrap() = Some((value, used));
         })
     });
     result.assert_success();
@@ -220,7 +220,7 @@ fn the_guest_comes_out_as_the_native_build_does() {
     for (call, cost) in &costs {
         println!("{call}: {cost:?}");
         assert!(
-            cost.gas < MOST_GAS && cost.stack < STACK,
+            cost.gas < MOST_GAS && cost.stack < MOST_STACK,
             "{call}: {cost:?}"
         );
     }
