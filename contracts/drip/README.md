@@ -164,7 +164,7 @@ From the guest test, with an hour between boundaries:
 | The first call after a year, across 64 boundaries where orders end | 8.0M |
 
 Each includes the catch-up of its block, and any token transfers. The artifact is
-61,601 bytes of the 64 KiB cap (56,880 of code), built with `opt-level = "z"`.
+61,645 bytes of the 64 KiB cap, built with `opt-level = "z"`.
 
 ## Incentives, DoS and limits
 
