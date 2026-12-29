@@ -15,12 +15,6 @@ pub const INTERVAL: u32 = 10;
 
 pub const SECOND: TimeSpan = TimeSpan::from_secs(1);
 
-/// When every pool starts: a fixed time well clear of the epoch, on a boundary, so that tests
-/// replay alike.
-pub fn start() -> TimePoint {
-    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
-}
-
 /// The pool's fee: 0.3%.
 pub const FEE_BPS: u32 = 30;
 
@@ -35,6 +29,12 @@ pub const NAMED: [&str; 5] = ["provider", "arb", "ana", "ben", "cy"];
 
 /// How many numbered traders each fixture funds.
 pub const CROWD: u32 = 64;
+
+/// When every pool starts: a fixed time well clear of the epoch, on a boundary, so that tests
+/// replay alike.
+pub fn start() -> TimePoint {
+    TimePoint::UNIX_EPOCH + TimeSpan::from_secs(4_000_000_000)
+}
 
 pub fn addr(name: &str) -> ContractAddress {
     ContractAddress::named(name)

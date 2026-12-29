@@ -279,7 +279,7 @@ fn other(side: usize) -> usize {
 
 fn side_index(side: u32) -> usize {
     ensure(side < 2, DripError::InvalidSide);
-    if side == 0 { 0 } else { 1 }
+    usize::from(side == 1)
 }
 
 fn to_amount(n: u128) -> i128 {

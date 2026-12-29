@@ -104,17 +104,17 @@ pub fn trade(reserves: [u128; 2], rates: [u128; 2], seconds: u64) -> Trade {
         // Only token 1: the pool keeps the reserve of token 0 that `k` allows it.
         [0, _] => ceil_div(k, most[1]),
         _ => match flows_in_balance(reserves, rates) {
-            Balance::Both(u, v) => closed_form([x, y], rates, seconds, u, v),
+            Flows::Both(u, v) => closed_form([x, y], rates, seconds, u, v),
             // One side's flow is worth less than 2^-188 of the other's. It is not worth pricing,
             // and is kept by the pool, so that rounding the other cannot make it a windfall.
-            Balance::OnlyToken1 => {
+            Flows::OnlyToken1 => {
                 let x_after = ceil_div(k, most[1]).saturating_add(came_in[0]).min(most[0]);
                 return Trade {
                     reserves: [x_after, most[1]],
                     paid: [most[0] - x_after, 0],
                 };
             }
-            Balance::OnlyToken0 => {
+            Flows::OnlyToken0 => {
                 let y_after = ceil_div(k, most[0]).saturating_add(came_in[1]).min(most[1]);
                 return Trade {
                     reserves: [most[0], y_after],
@@ -159,10 +159,10 @@ pub fn exp_neg(s: u128) -> u128 {
     let mut k = 1u128;
     while term > 0 {
         term = ((term * r) >> 64) / k;
-        if !k.is_multiple_of(2) {
-            negative += term;
-        } else {
+        if k.is_multiple_of(2) {
             positive += term;
+        } else {
+            negative += term;
         }
         k += 1;
     }
@@ -283,7 +283,7 @@ pub fn earnings(units: u128, from: U256, to: U256) -> u128 {
 }
 
 // Whether both sides' flows are worth pricing, and if so `u` and `v`, scaled alike.
-enum Balance {
+enum Flows {
     Both(U256, U256),
     OnlyToken0,
     OnlyToken1,
@@ -291,7 +291,7 @@ enum Balance {
 
 // `u = √(x·b)` and `v = √(y·a)`, both scaled by one power of two so the larger has `ROOT_BITS`
 // bits: only their ratio matters.
-fn flows_in_balance(reserves: [u128; 2], rates: [u128; 2]) -> Balance {
+fn flows_in_balance(reserves: [u128; 2], rates: [u128; 2]) -> Flows {
     let u_squared = U256::widening_mul_u128(reserves[0], rates[1]);
     let v_squared = U256::widening_mul_u128(reserves[1], rates[0]);
     // Scale both squares up by the same even power of two, to keep the roots' low bits.
@@ -301,9 +301,9 @@ fn flows_in_balance(reserves: [u128; 2], rates: [u128; 2]) -> Balance {
     let excess = u.max(v).bit_len().saturating_sub(ROOT_BITS);
     let (u, v) = (u >> excess, v >> excess);
     match (u.is_zero(), v.is_zero()) {
-        (false, false) => Balance::Both(u, v),
-        (true, _) => Balance::OnlyToken0,
-        (_, true) => Balance::OnlyToken1,
+        (false, false) => Flows::Both(u, v),
+        (true, _) => Flows::OnlyToken0,
+        (_, true) => Flows::OnlyToken1,
     }
 }
 

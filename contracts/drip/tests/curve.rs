@@ -23,7 +23,7 @@ fn float(n: u128) -> f64 {
 }
 
 // The flow `dx/dt = a - b·x/y`, `dy/dt = b - a·y/x`, by fourth-order Runge–Kutta in `steps`
-// steps: the reserves after `t` blocks, with `a` and `b` in units a block. It knows nothing of the
+// steps: the reserves after `t` seconds, with `a` and `b` in units a second. It knows nothing of the
 // closed form.
 fn simulate(x: f64, y: f64, a: f64, b: f64, t: f64, steps: u32) -> (f64, f64) {
     let k = x * y;
@@ -45,14 +45,14 @@ fn close(got: u128, want: f64, relative: f64) -> bool {
     (float(got) - want).abs() <= want.abs() * relative + 2.0
 }
 
-// A rate of `per_block` units a block.
+// A rate of `per_second` units a second.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "test rates are positive and far below 2^128"
 )]
-fn rate(per_block: f64) -> u128 {
-    (per_block * f64::from(1u32 << 16) * f64::from(1u32 << 16)) as u128
+fn rate(per_second: f64) -> u128 {
+    (per_second * f64::from(1u32 << 16) * f64::from(1u32 << 16)) as u128
 }
 
 // `e^-s` agrees with the floating-point exponential as far as a double can tell, and with
@@ -94,7 +94,7 @@ fn exp_neg_matches_the_exponential() {
 }
 
 // The closed form follows the flow: on pools from a thousand units to 10^30, rates from a
-// millionth of the pool a block to as much as the pool, and stretches from one block to a
+// millionth of the pool a second to as much as the pool, and stretches from one second to a
 // million, the reserves agree with a step-by-step simulation to a part in 10^9.
 #[test]
 fn the_closed_form_follows_the_flow() {
@@ -104,20 +104,20 @@ fn the_closed_form_follows_the_flow() {
             let x = rng.spread(1_000, 10u128.pow(30));
             let y = rng.spread(1_000, 10u128.pow(30));
             let (fx, fy) = (float(x), float(y));
-            // Rates as fractions of each reserve a block, from 10^-6 to 1.
+            // Rates as fractions of each reserve a second, from 10^-6 to 1.
             let fraction = |rng: &mut Rng| {
                 10f64.powf(-6.0 + 6.0 * float(rng.between(0, 1_000).into()) / 1_000.0)
             };
             let (a, b) = (fx * fraction(&mut rng), fy * fraction(&mut rng));
-            let blocks = rng.between(1, 1_000_000);
+            let seconds = rng.between(1, 1_000_000);
             let rates = [rate(a), rate(b)];
-            let Trade { reserves, paid } = trade([x, y], rates, blocks);
+            let Trade { reserves, paid } = trade([x, y], rates, seconds);
 
             // What actually came in, for the rates as kept.
             let a = float(rates[0]) / f64::from(1u32 << 16) / f64::from(1u32 << 16);
             let b = float(rates[1]) / f64::from(1u32 << 16) / f64::from(1u32 << 16);
             #[expect(clippy::cast_precision_loss)]
-            let t = blocks as f64;
+            let t = seconds as f64;
             // Enough steps that each moves the pool a small fraction of the way to where it settles.
             let s = 2.0 * t * (a * b / (fx * fy)).sqrt();
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -126,7 +126,7 @@ fn the_closed_form_follows_the_flow() {
             assert!(
                 // A reserve of whole units moves the other by up to a unit in its own size.
                 close(reserves[0], sx, 1e-9 + 4.0 / sy) && close(reserves[1], sy, 1e-9 + 4.0 / sx),
-                "x {x} y {y} a {a} b {b} t {blocks}: got {reserves:?}, simulated ({sx}, {sy}); paid {paid:?}"
+                "x {x} y {y} a {a} b {b} t {seconds}: got {reserves:?}, simulated ({sx}, {sy}); paid {paid:?}"
             );
         }
     });
@@ -152,19 +152,20 @@ fn what_comes_in_is_kept_or_paid() {
                     rng.spread(1, 1u128 << 120)
                 },
             ];
-            let blocks = rng.between(1, 1 << 40);
+            let seconds = rng.between(1, 1 << 40);
             let Trade {
                 reserves: after,
                 paid,
-            } = trade(reserves, rates, blocks);
+            } = trade(reserves, rates, seconds);
             for side in 0..2 {
-                let came_in =
-                    u128::try_from((U256::from(rates[side]) * U256::from_u64(blocks)) >> RATE_BITS)
-                        .unwrap_or(u128::MAX);
+                let came_in = u128::try_from(
+                    (U256::from(rates[side]) * U256::from_u64(seconds)) >> RATE_BITS,
+                )
+                .unwrap_or(u128::MAX);
                 assert_eq!(
                     after[side] + paid[side],
                     reserves[side].saturating_add(came_in),
-                    "{reserves:?} {rates:?} {blocks}"
+                    "{reserves:?} {rates:?} {seconds}"
                 );
                 // A side is paid only if there are orders on the other side to pay.
                 if rates[1 - side] == 0 {
@@ -176,14 +177,14 @@ fn what_comes_in_is_kept_or_paid() {
             let product = U256::widening_mul_u128(after[0], after[1]);
             assert!(
                 product >= before,
-                "{reserves:?} {rates:?} {blocks}: {after:?}"
+                "{reserves:?} {rates:?} {seconds}: {after:?}"
             );
         }
     });
 }
 
 // One stretch or two: filling a stretch in two parts comes out within a part in 10^12 of filling
-// it at once, for rates up to the pool's size a block. So how often the pool is touched hardly
+// it at once, for rates up to the pool's size a second. So how often the pool is touched hardly
 // matters.
 #[test]
 fn a_stretch_split_in_two_comes_out_the_same() {
@@ -191,13 +192,13 @@ fn a_stretch_split_in_two_comes_out_the_same() {
         let mut rng = Rng(0xfeed);
         for _ in 0..400 {
             let reserves = [rng.spread(1 << 30, 1 << 100), rng.spread(1 << 30, 1 << 100)];
-            // Up to a whole reserve a block, as a rate.
+            // Up to a whole reserve a second, as a rate.
             let rates = reserves.map(|reserve| rng.spread(1, reserve) << RATE_BITS);
-            let blocks = rng.between(2, 100_000);
-            let first = rng.between(1, blocks - 1);
-            let once = trade(reserves, rates, blocks);
+            let seconds = rng.between(2, 100_000);
+            let first = rng.between(1, seconds - 1);
+            let once = trade(reserves, rates, seconds);
             let half = trade(reserves, rates, first);
-            let twice = trade(half.reserves, rates, blocks - first);
+            let twice = trade(half.reserves, rates, seconds - first);
             for side in 0..2 {
                 // As above, a unit of one reserve moves the other by a unit in its size.
                 let rounding = 4.0 / float(once.reserves[1 - side]);
@@ -207,7 +208,7 @@ fn a_stretch_split_in_two_comes_out_the_same() {
                         float(once.reserves[side]),
                         1e-12 + rounding
                     ),
-                    "{reserves:?} {rates:?} {blocks} at {first}: {once:?} {twice:?}"
+                    "{reserves:?} {rates:?} {seconds} at {first}: {once:?} {twice:?}"
                 );
             }
         }
@@ -220,7 +221,7 @@ fn a_stretch_split_in_two_comes_out_the_same() {
 fn one_way_is_a_constant_product_swap() {
     in_tx(|| {
         let reserves = [1_000_000, 4_000_000];
-        // 1,000 units a block, for 1,000 blocks.
+        // 1,000 units a second, for 1,000 seconds.
         let rates = [1_000 << RATE_BITS, 0];
         let Trade {
             reserves: after,

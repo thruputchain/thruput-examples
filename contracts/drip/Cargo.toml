@@ -1,7 +1,7 @@
 [package]
 name = "drip"
 version = "0.1.0"
-description = "A pool that fills long orders a sliver every block, in closed form, for any number of traders at once"
+description = "A pool that fills long orders a sliver every second, in closed form, for any number of traders at once"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

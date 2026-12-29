@@ -638,8 +638,9 @@ fn a_long_idle_pool_catches_up_in_one_call() {
 /////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Whatever happens, the pool holds its reserves, all that its orders have not sold and have earned,
-// and the fees its provider has earned, none of it collected. When every order is closed and every share redeemed, what is
-// left is dust: the fractions of a unit rates could not sell or earn, and the locked shares.
+// and the fees its provider has earned, none of it collected. When every order is closed and
+// every share redeemed, what is left is dust: the fractions of a unit rates could not sell or
+// earn, and the locked shares.
 #[test]
 fn the_pool_always_holds_what_it_owes() {
     let f = Fixture::new();
