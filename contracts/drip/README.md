@@ -28,12 +28,12 @@ of 256-bit arithmetic. Here neither is a problem:
   multiply-divide and square root. Orders end only at boundaries, multiples of an
   interval the pool sets, and no order runs more than 64 intervals. So a catch-up
   visits at most 65 boundaries, however long the pool sat idle. In the guest, the
-  worst case, 64 orders ending at 64 boundaries a year back, costs 7.8 million gas,
+  worst case, 64 orders ending at 64 boundaries a year back, costs 8.0 million gas,
   under 1% of a transaction's default budget.
 - **Locks only where a merge would be wrong.** A swap prices against the reserves its
   block started with, so a block takes one swap: one is all arbitrage needs. An order's
-  record and the first deposit take exclusive locks. Nothing else does, and nothing but
-  another swap can take a swap's block.
+  record, a provider's fee account and the first deposit take exclusive locks. Nothing
+  else does, and nothing but another swap can take a swap's block.
 
 Read [Counter](../counter/README.md) and [Waitlist](../waitlist/README.md) first.
 
@@ -46,7 +46,7 @@ npm:
 cargo test -p drip --locked
 ```
 
-Expected: **31 tests pass** (9 in `tests/curve.rs`, 22 in `tests/test.rs`), in about
+Expected: **35 tests pass** (10 in `tests/curve.rs`, 25 in `tests/test.rs`), in about
 40 seconds, and 1 RV32 test is ignored. Expected exceptions can appear in the output;
 the final result is what determines success.
 
@@ -69,11 +69,12 @@ prints what each call costs.
 
 From [`an_order_sells_a_sliver_every_block`](tests/test.rs): the pool holds a billion of
 each token, a price of 1, and charges 0.3%. Ana sells 10 million of token 0 over four
-10-second intervals. Her order sells a sliver every second until the boundary, the
-fee comes off each sliver and stays in the pool, and when it ends she has 9,871,578
-of token 1. One swap of all of it would have paid 9,871,580. Selling one way only, a
-constant-product pool's price depends only on its reserves, so time spreads the sale
-without changing its price; the two units are rounding, which always favours the pool.
+10-second intervals. Her order sells a sliver every second until the boundary, the fee
+comes off each sliver and goes to the pool's providers, and when it ends she has
+9,871,578 of token 1. One swap of all of it would have paid 9,871,580. Selling one way
+only, a constant-product pool's price depends only on its reserves, so time spreads
+the sale without changing its price; the two units are rounding, which always favours
+the pool.
 
 From [`opposite_orders_meet_at_the_price`](tests/test.rs): Ana sells 10 million of
 token 0 and Ben 10 million of token 1, in the same block, over the same time. Their
@@ -101,7 +102,25 @@ since it last collected. An order never needs to be visited while it runs.
 The tests check the closed form against a fourth-order Runge–Kutta simulation of the
 flow, on pools from a thousand units to 10^30 and stretches from a second to 12 days.
 The two agree to a part in 10^9. A stretch filled in two parts agrees with one filled
-at once to a part in 10^12, so how often the pool is touched hardly matters.
+at once to a part in 10^12, so how often the pool is touched does not matter.
+
+## Fees
+
+An order pays the pool's fee on each sliver as it sells: the rest of the sliver trades.
+The fee does not join the reserves, as a swap's fee does in UniswapV2. A flow that put
+its fee back into the reserves as it went has no closed form, and adding it at the end
+of each stretch would make the price an order gets depend on how often someone touches
+the pool. Instead the fee is paid to the shares, through a counter of what a share has
+earned, like an order's. Every deposit and redemption first catches the pool up and
+pays the provider what their shares have earned, so new shares earn only from then on.
+A swap's fee stays in the reserves, as usual: a swap is one trade, at one moment.
+
+From [`a_provider_earns_the_fee_only_while_in`](tests/test.rs): Ben deposits halfway
+through Ana's order, and earns his part of the second half's fees, to the unit. Cy
+deposits after it ends, and earns nothing. From
+[`how_often_the_pool_is_touched_does_not_matter`](tests/test.rs): at a 1% fee, an order
+selling the pool's whole depth in 100 seconds comes out within 100 units whether the
+pool is caught up every second or only at the end.
 
 ## Use the pool
 
@@ -118,11 +137,16 @@ pool an allowance before any call that pays it.
 | `swap(side_in, amount_in, min_out)` | An instant swap. One a block. |
 | `redeem(shares)` | Queue shares to leave. Returns the batch they leave with. |
 | `claim(batch)` | Collect the batch's payout, once a later second has paid it. |
+| `collect_fees()` | Collect the fees the caller's shares have earned. A deposit or a redemption collects them too. |
 | `poke()` | Catch the pool up. Every call above does it first. |
 
-Views bring the pool forward without writing anything: `pool()`, `payout(owner, id)`,
-`quote(side_in, amount_in)`, `order(owner, id)`, `shares_of(owner)`,
-`redemption(owner, batch)` and `batch()`.
+A provider's deposits, redemptions and fee collections take one a block each: they settle
+the provider's fees, under an exclusive lock.
+
+Views bring the pool forward without writing anything, a batch of redemptions waiting
+included: `pool()`, `payout(owner, id)`, `quote(side_in, amount_in)`,
+`order(owner, id)`, `shares_of(owner)`, `fees_of(owner)` and
+`redemption(owner, batch)`.
 
 ## What it costs
 
@@ -130,16 +154,17 @@ From the guest test, with an hour between boundaries:
 
 | Call | Gas |
 | --- | ---: |
-| `place` | 0.46–0.50M |
-| `withdraw` | 0.42–0.50M |
-| `cancel` | 0.54M |
-| `swap` | 0.58M |
-| `deposit`, the first | 0.58M |
-| `redeem`, `claim` | 0.41M, 0.50M |
-| The first call after a year, across 64 boundaries where orders end | 7.8M |
+| `place` | 0.50–0.54M |
+| `withdraw` | 0.46–0.51M |
+| `cancel` | 0.59M |
+| `swap` | 0.63M |
+| `deposit`, the first | 0.63M |
+| `redeem`, `claim` | 0.59M, 0.54M |
+| `collect_fees` | 0.51M |
+| The first call after a year, across 64 boundaries where orders end | 8.0M |
 
-Each includes the catch-up of its block, and any token transfers. The contract is
-58,641 bytes of the 64 KiB cap, built with `opt-level = "z"`.
+Each includes the catch-up of its block, and any token transfers. The artifact is
+61,601 bytes of the 64 KiB cap (56,880 of code), built with `opt-level = "z"`.
 
 ## Incentives, DoS and limits
 
@@ -152,13 +177,16 @@ Each includes the catch-up of its block, and any token transfers. The contract i
 | Collecting an order twice | Its record is written with an exclusive lock | `an_order_is_collected_once_a_block` |
 | Claiming a redemption twice | Each claim takes the whole redemption out of a `Balance`; the runtime commits one | `a_redemption_is_claimed_once` |
 | Two first deposits, each setting a price | Exclusive | `an_empty_pool_waits_for_liquidity` |
-| Liquidity that arrives for an order's fee and leaves | The fee comes out of each sliver as it sells, so a provider earns it only while in | `a_provider_earns_the_fee_only_while_in` |
-| A pool left idle | The walk stops at the last boundary an order ends at: at most 65, 7.8M gas | `a_long_idle_pool_catches_up_in_one_call`, guest test |
+| Liquidity that arrives for an order's fee and leaves | The fee is paid to the shares as each sliver sells, and a provider's fees are settled before their shares change | `a_provider_earns_the_fee_only_while_in` |
+| Collecting fees twice | A provider's fee mark is written with an exclusive lock | `fees_are_collected_once_a_block` |
+| Poking the pool to change what an order gets | The fee never joins the reserves, and the closed form composes | `how_often_the_pool_is_touched_does_not_matter`, `a_fee_does_not_make_the_walk_depend_on_its_steps` |
+| A quote the next swap does not honour | Views pay the batch of redemptions waiting, as the next call will | `views_include_the_batch_waiting` |
+| A pool left idle | The walk stops at the last boundary an order ends at: at most 65, 8.0M gas | `a_long_idle_pool_catches_up_in_one_call`, guest test |
 | Spam orders | `min_order`; an order pays for its own storage and adds to one boundary. The walk's length depends on boundaries, not orders. | `a_crowd_in_one_block_matches_the_walk` |
-| Rounding | Reserves round up, payments down, `x·y` never shrinks, and the pool always holds its reserves, what its orders have not sold and what they have earned | `what_comes_in_is_kept_or_paid`, `the_pool_always_holds_what_it_owes` |
+| Rounding | Reserves round up, payments down, `x·y` never shrinks, and the pool always holds its reserves, what its orders have not sold and have earned, and its providers' fees | `what_comes_in_is_kept_or_paid`, `the_pool_always_holds_what_it_owes` |
 | A clock that cannot move | Nothing in the walk can fail: a value that would not fit is clamped | `what_comes_in_is_kept_or_paid` (pools to 2^100, rates to 2^120) |
 
-Weakening any of the four locks fails the test beside it. I checked each by mutation.
+Weakening any of the five locks fails the test beside it. I checked each by mutation.
 
 What it does not protect against:
 

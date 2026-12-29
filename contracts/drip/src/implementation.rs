@@ -24,7 +24,8 @@ pub struct Terms {
     /// Seconds between boundaries, the only times at which orders end. At least 1.
     pub interval: u32,
     /// What a swap pays on what it puts in, and an order on each sliver it sells, in basis
-    /// points. It goes to the pool, so to its liquidity providers. At most [`MAX_FEE_BPS`].
+    /// points, at most [`MAX_FEE_BPS`]. A swap's fee stays in the reserves; an order's is paid
+    /// to the shares.
     pub fee_bps: u32,
     /// The least an order may sell, at least 1.
     pub min_order: i128,
@@ -80,14 +81,21 @@ pub struct Batch {
     pub amounts: [i128; 2],
 }
 
-// How far the long orders have been filled: to second `time`. What a unit of each side's rate has
-// earned since the pool began. And the batch that redemptions now join.
+// How far the long orders have been filled: to second `time`. What a unit of each side's rate,
+// and a share, have earned since the pool began. And the batch that redemptions now join.
 #[contract_type(mint = false)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Clock {
     time: u64,
     earned: [U256; 2],
+    fees_per_share: [U256; 2],
     batch: u64,
+}
+
+// The pool brought to this block's time, with the batch of redemptions it paid on the way, if any.
+struct Forward {
+    state: State,
+    paid: Option<Batch>,
 }
 
 /// Why a call to the pool was refused.
@@ -117,6 +125,13 @@ pub enum DripError {
     NothingToClaim = 12,
     /// The batch has not been paid yet: it will be by the first call in a later second.
     NotSettled = 13,
+}
+
+#[derive(Event, Clone, Debug)]
+pub struct FeesCollected {
+    #[topic]
+    pub provider: ContractAddress,
+    pub amounts: [i128; 2],
 }
 
 #[derive(Event, Clone, Debug)]
@@ -191,6 +206,8 @@ pub struct Drip {
     marks: Map<u64, Value<[U256; 2]>>,
     orders: Map<ContractAddress, Map<u64, Value<Order>>>,
     shares: Map<ContractAddress, Balance>,
+    // For each provider, what a share had been paid in fees when they last collected.
+    fee_marks: Map<ContractAddress, Value<[U256; 2]>>,
     // All the shares, set and added to like the reserves.
     total_shares: NNInt,
     // Shares redeemed since the last batch was paid, set and added to like the reserves.
@@ -302,6 +319,49 @@ fn scale(amount: i128, numerator: i128, denominator: i128, rounding: Rounding) -
     ))
 }
 
+// `state` brought to second `now`, writing nothing: its orders filled, and the `leaving` shares,
+// redeemed in earlier blocks, paid their part of the reserves as they then stand. This block's
+// swap, if any, has not happened yet, and the last block's has. `boundaries` sees each boundary the
+// walk crosses.
+fn forward(
+    mut state: State,
+    leaving: i128,
+    now: u64,
+    terms: &Terms,
+    boundaries: &mut dyn Boundaries,
+) -> Forward {
+    if state.time >= now {
+        return Forward { state, paid: None };
+    }
+    curve::advance(
+        &mut state,
+        now,
+        u64::from(terms.interval),
+        terms.fee_bps,
+        boundaries,
+    );
+    let paid = (leaving > 0).then(|| {
+        let total = to_amount(state.shares);
+        let amounts = [0, 1].map(|side| {
+            scale(
+                leaving,
+                to_amount(state.reserves[side]),
+                total,
+                Rounding::Floor,
+            )
+        });
+        for (reserve, amount) in state.reserves.iter_mut().zip(amounts) {
+            *reserve -= to_unsigned(amount);
+        }
+        state.shares -= to_unsigned(leaving);
+        Batch {
+            shares: leaving,
+            amounts,
+        }
+    });
+    Forward { state, paid }
+}
+
 impl Drip {
     fn require_terms(&self) -> Terms {
         self.terms
@@ -332,61 +392,38 @@ impl Drip {
             reserves: [0, 1].map(|side| to_unsigned(self.reserves.at(slot(side)).get())),
             rates: [0, 1].map(|side| to_unsigned(self.rates.at(slot(side)).get())),
             earned: clock.earned,
+            shares: to_unsigned(self.total_shares.get()),
+            fees_per_share: clock.fees_per_share,
         }
     }
 
-    // Fill the long orders up to this block's time, pay the batch of redemptions waiting, and
-    // record it all. Every transaction in a block computes the same state from the same snapshot,
-    // so they all write the same values, and do not conflict; whatever they then add merges on
-    // top. A second call in one transaction, or a call in a block in the same second as the last,
-    // finds the pool caught up, and changes nothing.
+    // Bring the pool to this block's time, and record it. Every transaction in a block computes the
+    // same state from the same snapshot, so they all write the same values, and do not conflict;
+    // whatever they then add merges on top. A second call in one transaction, or a call in a block
+    // in the same second as the last, finds the pool caught up, and changes nothing.
     fn catch_up(&mut self, terms: &Terms) -> State {
-        let mut state = self.stored_state();
+        let stored = self.stored_state();
         let now = now();
-        if state.time >= now {
-            return state;
+        if stored.time >= now {
+            return stored;
         }
+        let leaving = self.leaving.get();
         let mut recording = Recording {
             ending: &self.ending,
             marks: &mut self.marks,
         };
-        curve::advance(
-            &mut state,
-            now,
-            u64::from(terms.interval),
-            terms.fee_bps,
-            &mut recording,
-        );
+        let Forward { state, paid } = forward(stored, leaving, now, terms, &mut recording);
 
-        // The shares redeemed in earlier blocks leave now, with their part of the reserves as they
-        // stand: this block's swap, if any, has not happened yet, and the last block's has.
         let mut batch = self.clock.get().batch;
-        let leaving = self.leaving.get();
-        if leaving > 0 {
-            let total = self.total_shares.get();
-            let amounts = [0, 1].map(|side| {
-                scale(
-                    leaving,
-                    to_amount(state.reserves[side]),
-                    total,
-                    Rounding::Floor,
-                )
-            });
-            for (reserve, amount) in state.reserves.iter_mut().zip(amounts) {
-                *reserve -= to_unsigned(amount);
-            }
-            self.batches.at_mut(&batch).set(&Batch {
-                shares: leaving,
-                amounts,
-            });
-            self.total_shares.set(total - leaving);
+        if let Some(paid) = paid {
+            self.batches.at_mut(&batch).set(&paid);
             self.leaving.set(0);
             batch += 1;
         }
-
         self.clock.set(&Clock {
             time: state.time,
             earned: state.earned,
+            fees_per_share: state.fees_per_share,
             batch,
         });
         for side in 0..2 {
@@ -397,27 +434,62 @@ impl Drip {
                 .at_mut(slot(side))
                 .set(to_amount(state.rates[side]));
         }
+        self.total_shares.set(to_amount(state.shares));
         state
     }
 
-    // The pool's orders filled up to this block's time, without writing anything, and the mark at
-    // boundary `wanted` if the walk crossed it.
-    fn look(&self, terms: &Terms, wanted: u64) -> (State, Option<[U256; 2]>) {
-        let mut state = self.stored_state();
+    // Pay `provider` the fees their shares have earned since they last collected, as of `state`.
+    fn collect_fees_of(
+        &mut self,
+        terms: &Terms,
+        provider: ContractAddress,
+        state: &State,
+    ) -> [i128; 2] {
+        let shares = to_unsigned(self.shares.at(&provider).get());
+        let mark = self
+            .fee_marks
+            .at(&provider)
+            .try_get()
+            .none_if_missing()
+            .unwrap_or(state.fees_per_share);
+        // Exclusive: two collections in a block would each pay from the same mark.
+        self.fee_marks
+            .at_mut(&provider)
+            .set_exclusive(&state.fees_per_share);
+        let amounts = [0, 1].map(|side| {
+            to_amount(curve::earnings(
+                shares,
+                mark[side],
+                state.fees_per_share[side],
+            ))
+        });
+        for (token, &amount) in terms.tokens.iter().zip(&amounts) {
+            if amount > 0 {
+                token.client().transfer(&provider, amount);
+            }
+        }
+        if amounts != [0, 0] {
+            log_event(&FeesCollected { provider, amounts });
+        }
+        amounts
+    }
+
+    // The pool as of this block's time, without writing anything, the mark at boundary `wanted` if
+    // the walk crossed it, and the batch of redemptions it would pay.
+    fn look(&self, terms: &Terms, wanted: u64) -> (Forward, Option<[U256; 2]>) {
         let mut looking = Looking {
             ending: &self.ending,
             wanted,
             found: None,
         };
-        let now = now();
-        curve::advance(
-            &mut state,
-            now,
-            u64::from(terms.interval),
-            terms.fee_bps,
+        let forward = forward(
+            self.stored_state(),
+            self.leaving.get(),
+            now(),
+            terms,
             &mut looking,
         );
-        (state, looking.found)
+        (forward, looking.found)
     }
 
     fn require_liquidity(state: &State) {
@@ -496,7 +568,15 @@ impl Drip {
 
 #[contract(
     throws(DripError, thruput_erc20_if::ERC20Error),
-    emits(Placed, Collected, Swapped, Deposited, Redeemed, Claimed)
+    emits(
+        Placed,
+        Collected,
+        Swapped,
+        Deposited,
+        Redeemed,
+        Claimed,
+        FeesCollected
+    )
 )]
 impl Drip {
     /// Start a pool on `terms`, empty, in the transaction that deploys the contract.
@@ -510,6 +590,7 @@ impl Drip {
         self.clock.set_exclusive(&Clock {
             time: now(),
             earned: [U256::ZERO; 2],
+            fees_per_share: [U256::ZERO; 2],
             batch: 0,
         });
         for side in 0..2 {
@@ -684,6 +765,8 @@ impl Drip {
         ensure(most.iter().all(|&amount| amount > 0), DripError::TooSmall);
         let total = self.total_shares.get();
         let provider = get_caller();
+        // Fees the provider's shares have earned so far are theirs; the new shares earn from here.
+        self.collect_fees_of(&terms, provider, &state);
 
         let (amounts, shares) = if total == 0 {
             let root =
@@ -737,9 +820,10 @@ impl Drip {
     /// of the swap too, and redemptions share a block with swaps and with each other.
     pub fn redeem(&mut self, shares: i128) -> u64 {
         let terms = self.require_terms();
-        self.catch_up(&terms);
+        let state = self.catch_up(&terms);
         ensure(shares > 0, DripError::TooSmall);
         let provider = get_caller();
+        self.collect_fees_of(&terms, provider, &state);
         let batch = self.clock.get().batch;
         self.shares.at_mut(&provider).decrease(shares);
         self.leaving.inc(shares);
@@ -790,6 +874,14 @@ impl Drip {
         amounts
     }
 
+    /// Collect the fees the caller's shares have earned from orders since they last collected.
+    /// Deposits and redemptions collect them too.
+    pub fn collect_fees(&mut self) -> [i128; 2] {
+        let terms = self.require_terms();
+        let state = self.catch_up(&terms);
+        self.collect_fees_of(&terms, get_caller(), &state)
+    }
+
     /// Fill the long orders up to this block's time, and pay the batch of redemptions waiting.
     /// Anyone may call it; every other call does it too.
     pub fn poke(&mut self) {
@@ -804,11 +896,11 @@ impl Drip {
     /// The pool as of this block, its long orders filled up to its time.
     pub fn pool(&self) -> Pool {
         let terms = self.require_terms();
-        let (state, _) = self.look(&terms, 0);
+        let (Forward { state, .. }, _) = self.look(&terms, 0);
         Pool {
             reserves: state.reserves.map(to_amount),
             rates: state.rates,
-            shares: self.total_shares.get(),
+            shares: to_amount(state.shares),
         }
     }
 
@@ -821,7 +913,7 @@ impl Drip {
     pub fn payout(&self, owner: ContractAddress, id: u64) -> Payout {
         let terms = self.require_terms();
         let order = self.require_order(&owner, id);
-        let (state, found) = self.look(&terms, order.end);
+        let (Forward { state, .. }, found) = self.look(&terms, order.end);
         let mark = found.or_else(|| self.marks.at(&order.end).try_get().none_if_missing());
         Self::payout_of(&order, &state, mark)
     }
@@ -831,7 +923,7 @@ impl Drip {
         let terms = self.require_terms();
         let side = side_index(side_in);
         ensure(amount_in > 0, DripError::TooSmall);
-        let (state, _) = self.look(&terms, 0);
+        let (Forward { state, .. }, _) = self.look(&terms, 0);
         Self::require_liquidity(&state);
         let with_fee = U256::from(to_unsigned(amount_in)) * U256::from_u32(BPS - terms.fee_bps);
         wide_to_amount(U256::mul_div(
@@ -846,10 +938,36 @@ impl Drip {
         self.shares.at(&owner).get()
     }
 
-    /// What `owner`'s redemption in `batch` was paid, once it has been: `None` before.
+    /// The fees `owner`'s shares have earned as of this block, and not collected.
+    pub fn fees_of(&self, owner: ContractAddress) -> [i128; 2] {
+        let terms = self.require_terms();
+        let (Forward { state, .. }, _) = self.look(&terms, 0);
+        let shares = to_unsigned(self.shares.at(&owner).get());
+        let mark = self
+            .fee_marks
+            .at(&owner)
+            .try_get()
+            .none_if_missing()
+            .unwrap_or(state.fees_per_share);
+        [0, 1].map(|side| {
+            to_amount(curve::earnings(
+                shares,
+                mark[side],
+                state.fees_per_share[side],
+            ))
+        })
+    }
+
+    /// What `owner`'s redemption in `batch` is paid, once it has been or would be by the next call:
+    /// `None` before.
     pub fn redemption(&self, owner: ContractAddress, batch: u64) -> Option<[i128; 2]> {
+        let terms = self.require_terms();
         let shares = self.redemptions.at(&owner).at(&batch).get();
-        let paid = self.batches.at(&batch).try_get().none_if_missing()?;
+        let paid = match self.batches.at(&batch).try_get().none_if_missing() {
+            Some(paid) => paid,
+            None if batch == self.clock.get().batch => self.look(&terms, 0).0.paid?,
+            None => return None,
+        };
         (shares > 0).then(|| {
             paid.amounts
                 .map(|amount| scale(amount, shares, paid.shares, Rounding::Floor))

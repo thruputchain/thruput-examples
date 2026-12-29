@@ -75,13 +75,14 @@ struct Outcome {
     payouts: Vec<Payout>,
     swapped: i128,
     claimed: [i128; 2],
+    fees: [i128; 2],
     held: [i128; 2],
 }
 
 // The same run on `code`: a provider's deposit, 64 orders ending at each of the next 64
 // boundaries, a swap, a redemption, a withdrawal and a cancel along the way, then nobody for a
-// year, and the call that catches the pool up across all 64 boundaries. Returns what it came to,
-// and what each call cost.
+// year, the call that catches the pool up across all 64 boundaries, and the provider collecting
+// its fees. Returns what it came to, and what each call cost.
 fn scenario(
     env: &TestEnvironmentHandle,
     code: ContractHash<DripClient>,
@@ -178,6 +179,8 @@ fn scenario(
             costs.push(("withdraw, ended".to_string(), cost));
         }
     }
+    let (fees, collection) = run(env, "provider", || client().collect_fees());
+    costs.push(("collect fees".to_string(), collection));
     let (pool_view, _) = run(env, "viewer", || client().pool());
     let (held, _) = run(env, "viewer", || {
         tokens.map(|token| ERC20Client::new(&token).get_balance_of(&pool))
@@ -187,6 +190,7 @@ fn scenario(
         payouts,
         swapped,
         claimed,
+        fees,
         held,
     };
     (outcome, costs)

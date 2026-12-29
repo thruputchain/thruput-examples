@@ -76,6 +76,8 @@ fn an_order_sells_a_sliver_every_block() {
             reserves: [DEPTH.unsigned_abs(); 2],
             rates: [order.rate, 0],
             earned: [U256::ZERO; 2],
+            shares: DEPTH.unsigned_abs(),
+            fees_per_share: [U256::ZERO; 2],
         };
         let mut model = Model {
             ending: BTreeMap::from([(end, [order.rate, 0])]),
@@ -195,10 +197,14 @@ fn opposite_orders_meet_at_the_price() {
     for payout in [ana, ben] {
         assert_eq!(payout.proceeds, 9_969_998);
     }
+    // The price never moved, and the fee went to the provider, whose shares are all but the locked
+    // ones.
     let reserves = f.pool().reserves;
     assert_eq!(reserves[0], reserves[1]);
-    // The fee stayed in the pool.
-    assert!(reserves[0] >= 1_000_000_000 + 30_000 - 2);
+    let fees = f.call("viewer", |c| c.fees_of(addr("provider")));
+    for fee in fees {
+        assert!((29_990..=30_000).contains(&fee), "{fees:?}");
+    }
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////
@@ -352,6 +358,8 @@ fn a_crowd_in_one_block_matches_the_walk() {
             reserves: [DEPTH.unsigned_abs(); 2],
             rates,
             earned: [U256::ZERO; 2],
+            shares: DEPTH.unsigned_abs(),
+            fees_per_share: [U256::ZERO; 2],
         };
         let mut model = Model {
             ending,
@@ -561,6 +569,23 @@ fn an_order_is_collected_once_a_block() {
     }
 }
 
+// Two collections of one provider's fees in a block would each pay from the same mark. The second
+// fails at commit.
+#[test]
+fn fees_are_collected_once_a_block() {
+    let f = Fixture::new();
+    f.place("ana", 1, 0, 50_000_000, 2);
+    f.wait(30);
+    let mut one = f.pending("provider", |c| {
+        c.collect_fees();
+    });
+    let mut two = f.pending("provider", |c| {
+        c.collect_fees();
+    });
+    assert_eq!(one.try_commit_transaction(), TryCommitResult::Ok);
+    assert!(conflicts(two.try_commit_transaction()).contains(&DbConflictCode::ExclusiveLockDenied));
+}
+
 // Two orders with one id in a block would each find the id free.
 #[test]
 fn an_id_is_taken_once_a_block() {
@@ -612,8 +637,8 @@ fn a_long_idle_pool_catches_up_in_one_call() {
 // Money
 /////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Whatever happens, the pool holds its reserves, all that its orders have not sold, and all they
-// have earned and not collected. When every order is closed and every share redeemed, what is
+// Whatever happens, the pool holds its reserves, all that its orders have not sold and have earned,
+// and the fees its provider has earned, none of it collected. When every order is closed and every share redeemed, what is
 // left is dust: the fractions of a unit rates could not sell or earn, and the locked shares.
 #[test]
 fn the_pool_always_holds_what_it_owes() {
@@ -665,10 +690,11 @@ fn the_pool_always_holds_what_it_owes() {
             owed[1 - side] += payout.proceeds;
             owed
         });
+        let fees = f.call("viewer", |c| c.fees_of(addr("provider")));
         let held = f.held();
         for side in 0..2 {
             assert!(
-                held[side] >= pool.reserves[side] + owed[side],
+                held[side] >= pool.reserves[side] + owed[side] + fees[side],
                 "round {round}: held {held:?}, reserves {:?}, owed {owed:?}",
                 pool.reserves
             );
@@ -692,36 +718,88 @@ fn the_pool_always_holds_what_it_owes() {
     }
 }
 
-// The fee joins the pool as each sliver sells, so a provider who deposits after an order has run
-// gets none of it, and one who was in all along gets it all.
+// An order's fee is paid to the shares as each sliver sells, so a provider earns it only while in.
+// Ben deposits halfway through Ana's order, and earns his part of the second half's fees. Cy
+// deposits after it ends, and earns none.
 #[test]
 fn a_provider_earns_the_fee_only_while_in() {
     let f = Fixture::new();
-    f.place("ana", 1, 0, 100_000_000, 4);
-    f.wait(60);
-    f.withdraw("ana", 1);
+    let placed_at = f.now();
+    let order = f.place("ana", 1, 0, 100_000_000, 4);
+    let halfway = placed_at + (order.end - placed_at) / 2;
+    f.wait_until(halfway);
+    let (_, bens) = f.call("ben", |c| c.deposit([DEPTH; 2], 0));
+    f.wait_until(order.end + 5);
+    f.call("cy", |c| c.deposit([DEPTH; 2], 0));
+    f.wait(100);
 
-    // Ben deposits now, and leaves at once: he gets back what he put in, within rounding.
-    let before = f.holdings("ben");
-    let (amounts, shares) = f.call("ben", |c| c.deposit([5_000_000, 5_000_000], 0));
-    f.wait(1);
-    let back = f.leave("ben", shares);
-    for side in 0..2 {
-        assert!(amounts[side] - back[side] <= 1);
-    }
-    let after = f.holdings("ben");
-    assert!(after[0] + after[1] >= before[0] + before[1] - 2);
-
-    // The provider, in all along, takes the fee: their shares hold more than the product they
-    // put in.
-    let pool = f.pool();
-    let k = U256::widening_mul_u128(
-        pool.reserves[0].unsigned_abs(),
-        pool.reserves[1].unsigned_abs(),
+    let fees_of = |name: &str| {
+        let owner = addr(name);
+        f.call("viewer", move |c| c.fees_of(owner))
+    };
+    // 0.3% of 100 million, in token 0, the token Ana sells.
+    let all = 300_000;
+    let (provider, ben, cy) = (fees_of("provider"), fees_of("ben"), fees_of("cy"));
+    assert_eq!(cy, [0, 0]);
+    assert_eq!([provider[1], ben[1]], [0, 0]);
+    assert!(
+        (provider[0] + ben[0] - all).abs() <= 2,
+        "{provider:?} {ben:?}"
     );
-    let root = f.call("viewer", move |_| k.integer_sqrt());
-    let per_share = U256::from(pool.shares.unsigned_abs());
-    assert!(root > per_share, "{root:?} {per_share:?}");
+    // Ben earns his part of the shares' fees from halfway on, to within the rounding of the
+    // slivers.
+    let total = DEPTH + bens;
+    let after_halfway = i128::from(order.end - halfway) * all / i128::from(order.end - placed_at);
+    let expected = after_halfway * bens / total;
+    assert!((ben[0] - expected).abs() <= 2, "{ben:?} {expected}");
+
+    // Collecting pays it, and leaves nothing to collect.
+    let before = f.holdings("ben");
+    assert_eq!(f.call("ben", |c| c.collect_fees()), ben);
+    f.env.advance_block();
+    assert_eq!(f.holdings("ben"), [before[0] + ben[0], before[1]]);
+    assert_eq!(fees_of("ben"), [0, 0]);
+}
+
+// How often the pool is touched does not change what an order gets, or what the shares earn,
+// fee and all: one pool is caught up every second, the other only at the end.
+#[test]
+fn how_often_the_pool_is_touched_does_not_matter() {
+    let mut outcomes = Vec::new();
+    for every_second in [false, true] {
+        // A 1% fee, and an order selling the pool's depth over 100 seconds.
+        let f = Fixture::with(INTERVAL, 100, [DEPTH; 2]);
+        let order = f.place("ana", 1, 0, DEPTH, 10);
+        if every_second {
+            while f.now() < order.end {
+                f.call("poker", |c| c.poke());
+                f.wait(1);
+            }
+        } else {
+            f.wait_until(order.end);
+        }
+        let payout = f.payout("ana", 1);
+        let fees = f.call("viewer", |c| c.fees_of(addr("provider")));
+        outcomes.push((payout.proceeds, fees[0], f.pool().reserves));
+    }
+    let [
+        (once, once_fees, once_pool),
+        (often, often_fees, often_pool),
+    ] = outcomes[..]
+    else {
+        unreachable!();
+    };
+    assert!((once - often).abs() <= 100, "{once} {often}");
+    assert!(
+        (once_fees - often_fees).abs() <= 100,
+        "{once_fees} {often_fees}"
+    );
+    for side in 0..2 {
+        assert!(
+            (once_pool[side] - often_pool[side]).abs() <= 100,
+            "{once_pool:?} {often_pool:?}"
+        );
+    }
 }
 
 // Ana's selling pushes the pool's price away from the market's. In the block where she stops, an
@@ -907,6 +985,20 @@ fn bad_terms_are_refused() {
             assert_eq!(refused.try_as::<DripError>(), Some(DripError::InvalidTerms));
         });
     }
+}
+
+// While a batch of redemptions waits, the views see the pool as the next call will leave it: a
+// quote is what the swap gets, and the redemption shows what it will be paid.
+#[test]
+fn views_include_the_batch_waiting() {
+    let f = Fixture::new();
+    let shares = f.call("viewer", |c| c.shares_of(addr("provider")));
+    let batch = f.call("provider", move |c| c.redeem(shares / 2));
+    f.wait(1);
+    let quote = f.call("viewer", |c| c.quote(0, 100_000_000));
+    let due = f.call("viewer", move |c| c.redemption(addr("provider"), batch));
+    assert_eq!(f.swap("arb", 0, 100_000_000), quote);
+    assert_eq!(f.call("provider", move |c| c.claim(batch)), due.unwrap());
 }
 
 // A view that reads the payout and the pool brings them forward without writing anything.

@@ -25,8 +25,9 @@
 //! So a stretch costs the same to compute whether it is a second or a month: three square roots
 //! and an exponential. [`advance`] walks a pool forward across the boundaries where orders end, one
 //! closed-form stretch per change of rates. The pool's fee comes out of each sliver as it is sold:
-//! the rest of the sliver trades, and the fee joins the reserves, so liquidity providers earn it
-//! only while their liquidity is in the pool.
+//! the rest of the sliver trades, and the fee is paid to the pool's shares as it accrues. It does
+//! not join the reserves, where it would make the price an order gets depend on how often someone
+//! touches the pool; there is no closed form for a flow that reinvests its fee.
 //!
 //! # Numbers
 //!
@@ -172,21 +173,24 @@ pub fn exp_neg(s: u128) -> u128 {
 }
 
 /// The pool's state, for walking it forward: the second it is as of, its reserves, the rates of
-/// the orders selling each token, and what a unit of each side's rate has earned so far.
+/// the orders selling each token, what a unit of each side's rate has earned so far, its shares,
+/// and what a share has been paid in fees so far, of each token, times 2^[`EARN_BITS`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub time: u64,
     pub reserves: [u128; 2],
     pub rates: [u128; 2],
     pub earned: [U256; 2],
+    pub shares: u128,
+    pub fees_per_share: [U256; 2],
 }
 
 /// The basis points in a whole: fees are counted in them.
 pub const BPS: u32 = 10_000;
 
 impl State {
-    // Trade `seconds` seconds at the current rates, less a fee of `fee_bps`, and credit each side
-    // what it was paid. The fee joins the reserves after the stretch.
+    // Trade `seconds` seconds at the current rates, less a fee of `fee_bps`, credit each side what
+    // it was paid, and pay the fee to the shares.
     fn trade(&mut self, seconds: u64, fee_bps: u32) {
         let priced = self.rates.map(|rate| {
             clamp(U256::mul_div(
@@ -197,10 +201,15 @@ impl State {
         });
         let trade = trade(self.reserves, priced, seconds);
         let sold = |rate: u128| clamp((U256::from(rate) * U256::from_u64(seconds)) >> RATE_BITS);
-        self.reserves = [0, 1].map(|side| {
-            let fee = sold(self.rates[side]).saturating_sub(sold(priced[side]));
-            trade.reserves[side].saturating_add(fee)
-        });
+        self.reserves = trade.reserves;
+        if self.shares > 0 {
+            let rates = self.rates.iter().zip(priced);
+            for (paid, (&rate, priced)) in self.fees_per_share.iter_mut().zip(rates) {
+                let fee = sold(rate).saturating_sub(sold(priced));
+                let per_share = (U256::from(fee) << EARN_BITS) / U256::from(self.shares);
+                *paid = paid.wrapping_add(per_share);
+            }
+        }
         // The orders selling token 0 earn token 1, and those selling token 1 earn token 0.
         for side in 0..2 {
             let rate = self.rates[side];
@@ -236,7 +245,7 @@ pub fn advance(
     now: u64,
     interval: u64,
     fee_bps: u32,
-    boundaries: &mut impl Boundaries,
+    boundaries: &mut dyn Boundaries,
 ) {
     let mut from = state.time;
     let mut cursor = from;
@@ -262,10 +271,11 @@ pub fn advance(
     state.time = state.time.max(now);
 }
 
-/// What `rate` earned between `from` and `to`, two readings of its side's `earned`.
-pub fn earnings(rate: u128, from: U256, to: U256) -> u128 {
+/// What `units` (of an order's rate, or of shares) earned between `from` and `to`, two readings of
+/// a counter of what one unit has earned, times 2^[`EARN_BITS`].
+pub fn earnings(units: u128, from: U256, to: U256) -> u128 {
     clamp(
-        U256::checked_mul_shr(U256::from(rate), to.wrapping_sub(from), EARN_BITS)
+        U256::checked_mul_shr(U256::from(units), to.wrapping_sub(from), EARN_BITS)
             .unwrap_or(U256::MAX),
     )
 }

@@ -301,6 +301,8 @@ fn state(rates: [u128; 2]) -> State {
         reserves: [1_000_000_000, 1_000_000_000],
         rates,
         earned: [U256::ZERO; 2],
+        shares: 1_000_000_000,
+        fees_per_share: [U256::ZERO; 2],
     }
 }
 
@@ -363,5 +365,47 @@ fn an_idle_pool_walks_nowhere() {
         assert_eq!(walked.reserves, state([0, 0]).reserves);
         assert_eq!(walked.time, u64::MAX);
         assert_eq!(boundaries.asked.get(), 0);
+    });
+}
+
+// With a fee, a walk in one step and a walk a second at a time come out alike: the fee is paid to
+// the shares and never joins the reserves, so it cannot change the price the rest of the stretch
+// gets. They differ only by rounding, which favours the pool by at most a unit a step.
+#[test]
+fn a_fee_does_not_make_the_walk_depend_on_its_steps() {
+    in_tx(|| {
+        let none = || Recorded {
+            ending: Vec::new(),
+            marks: Vec::new(),
+            asked: std::cell::Cell::new(0),
+        };
+        // A tenth of the pool a second one way and 3% the other, at 1%, for 100 seconds.
+        let rates = [100_000_000 << RATE_BITS, 30_000_000 << RATE_BITS];
+        let steps = 100;
+        let mut once = state(rates);
+        curve::advance(&mut once, 3 + steps, 1_000, 100, &mut none());
+        let mut often = state(rates);
+        for now in 4..=3 + steps {
+            curve::advance(&mut often, now, 1_000, 100, &mut none());
+        }
+        let per_step = 2 * u128::from(steps);
+        for (side, &rate) in rates.iter().enumerate() {
+            assert!(
+                once.reserves[side].abs_diff(often.reserves[side]) <= per_step,
+                "{once:?} {often:?}"
+            );
+            let per_rate = |s: &State| curve::earnings(rate, U256::ZERO, s.earned[side]);
+            assert!(
+                per_rate(&once).abs_diff(per_rate(&often)) <= per_step,
+                "{once:?} {often:?}"
+            );
+            let per_share =
+                |s: &State| curve::earnings(s.shares, U256::ZERO, s.fees_per_share[side]);
+            assert!(
+                per_share(&once).abs_diff(per_share(&often)) <= per_step,
+                "{once:?} {often:?}"
+            );
+            assert!(per_share(&once) > 0);
+        }
     });
 }
