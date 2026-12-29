@@ -13,6 +13,7 @@ members = [
     "contracts/counter-live",
     "contracts/cross-call",
     "contracts/cross-trait-throws",
+    "contracts/drip",
     "contracts/erc20",
     "contracts/error-handling-callee",
     "contracts/error-handling-caller",
@@ -116,3 +117,8 @@ opt-level = "s"
 # Miller–Rabin) is near the 64 KiB cap at opt-level 3, and well under it optimized for size.
 [profile.release.package.canary]
 opt-level = "s"
+
+# Drip's closed form (256-bit arithmetic, an exponential and three square roots, reached from every
+# entry point) is over the 64 KiB cap at opt-level 3, and well under it optimized for size.
+[profile.release.package.drip]
+opt-level = "z"
