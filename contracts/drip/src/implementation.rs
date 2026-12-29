@@ -295,6 +295,7 @@ fn slot(side: usize) -> u32 {
     u32::from(side == 1)
 }
 
+// Amounts, reserves and shares are never negative.
 fn to_unsigned(n: i128) -> u128 {
     n.unsigned_abs()
 }
@@ -608,7 +609,7 @@ impl Drip {
     pub fn place(&mut self, id: u64, side: u32, amount: i128, intervals: u32) -> Order {
         let terms = self.require_terms();
         let state = self.catch_up(&terms);
-        let side_at = side_index(side);
+        let index = side_index(side);
         Self::require_liquidity(&state);
         ensure(amount >= terms.min_order, DripError::TooSmall);
         ensure(
@@ -640,20 +641,20 @@ impl Drip {
         ensure(rate > 0, DripError::TooSmall);
         let leftover = amount - sells(rate, seconds, Rounding::Ceil);
 
-        let token = &terms.tokens[side_at];
+        let token = &terms.tokens[index];
         token
             .client()
             .transfer_from(&owner, &get_current_address(), amount);
-        self.rates.at_mut(slot(side_at)).inc(to_amount(rate));
+        self.rates.at_mut(slot(index)).inc(to_amount(rate));
         self.ending
             .at_mut(&end)
-            .at_mut(slot(side_at))
+            .at_mut(slot(index))
             .increase(to_amount(rate));
         let order = Order {
             side,
             rate,
             end,
-            earned: state.earned[side_at],
+            earned: state.earned[index],
             leftover,
         };
         // Exclusive: two orders with one id in a block would each find it free.

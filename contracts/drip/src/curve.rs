@@ -51,6 +51,9 @@ pub const RATE_BITS: u32 = 32;
 /// or a provider loses to rounding is under a unit a stretch.
 pub const EARN_BITS: u32 = 128;
 
+/// The basis points in a whole: fees are counted in them.
+pub const BPS: u32 = 10_000;
+
 // One, in the 64.64 fixed point that `s` and `e^-s` are kept in.
 const ONE: u128 = 1 << 64;
 
@@ -186,9 +189,6 @@ pub struct State {
     pub shares: u128,
     pub fees_per_share: [U256; 2],
 }
-
-/// The basis points in a whole: fees are counted in them.
-pub const BPS: u32 = 10_000;
 
 impl State {
     // Trade `seconds` seconds at the current rates, less a fee of `fee_bps`, credit each side what
@@ -424,7 +424,7 @@ fn one_minus_exp_neg(s: Float) -> U256 {
     } else {
         u32::try_from(-lift)
             .ok()
-            .and_then(|drop| product.checked_shr(drop))
+            .and_then(|shift| product.checked_shr(shift))
     };
     // Past 256 bits either way: a shift right that far leaves nothing, and one left cannot happen
     // below `s = 1/4`.

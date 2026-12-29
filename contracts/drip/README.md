@@ -187,7 +187,7 @@ Each includes the catch-up of its block, and any token transfers. The artifact i
 | A huge rate whose earnings round away | What a unit of rate or a share earns is kept to 128 bits after the point, and rates and shares are below 2^127, so rounding costs under a unit a stretch | `a_large_rate_is_paid_what_it_earned` |
 | A clock that cannot move | Nothing in the walk can fail: a value that would not fit is clamped | `what_comes_in_is_kept_or_paid` (pools to 2^100, rates to 2^120) |
 
-Weakening any of the five locks fails the test beside it. I checked each by mutation.
+Weakening any of the five locks fails the test beside it. Each was checked by mutation.
 
 What it does not protect against:
 
