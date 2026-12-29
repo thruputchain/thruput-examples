@@ -409,3 +409,31 @@ fn a_fee_does_not_make_the_walk_depend_on_its_steps() {
         }
     });
 }
+
+// However large an order's rate, what it is paid reaches it: a rate of 2^120 units a second, that
+// sells 2^88 of token 0 in a second into a pool holding a million of token 1, earns the half
+// million it buys, but for a unit.
+#[test]
+fn a_large_rate_is_paid_what_it_earned() {
+    in_tx(|| {
+        let rate = 1u128 << 120;
+        let mut boundaries = Recorded {
+            ending: vec![(1, [rate, 0])],
+            marks: Vec::new(),
+            asked: std::cell::Cell::new(0),
+        };
+        let mut walked = State {
+            time: 0,
+            reserves: [1 << 88, 1_000_000],
+            rates: [rate, 0],
+            earned: [U256::ZERO; 2],
+            shares: 1 << 60,
+            fees_per_share: [U256::ZERO; 2],
+        };
+        curve::advance(&mut walked, 1, 1, 0, &mut boundaries);
+        let paid = 1_000_000 - walked.reserves[1];
+        assert_eq!(paid, 500_000);
+        let earned = curve::earnings(rate, U256::ZERO, boundaries.marks[0].1[0]);
+        assert!(paid - earned <= 1, "{paid} {earned}");
+    });
+}

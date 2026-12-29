@@ -46,8 +46,10 @@ use thruput_sdk::{Rounding, U256};
 /// Rates are units a second, times 2^`RATE_BITS`.
 pub const RATE_BITS: u32 = 32;
 
-/// What a unit of rate has earned is kept times 2^`EARN_BITS`.
-pub const EARN_BITS: u32 = 96;
+/// What a unit of rate, or a share, has earned is kept times 2^`EARN_BITS`. Rates and shares are
+/// below 2^127, so a unit's part of a single unit paid out is never rounded away, and what an order
+/// or a provider loses to rounding is under a unit a stretch.
+pub const EARN_BITS: u32 = 128;
 
 // One, in the 64.64 fixed point that `s` and `e^-s` are kept in.
 const ONE: u128 = 1 << 64;
