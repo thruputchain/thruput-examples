@@ -7,9 +7,12 @@ mod common;
 
 use common::{Rng, addr, call_as};
 use drip::curve::{self, Boundaries, EARN_BITS, RATE_BITS, State, Trade, exp_neg, trade};
+use std::cell::Cell;
 use thruput_sdk::*;
 
 const ONE: f64 = 18_446_744_073_709_551_616.0; // 2^64
+
+const RATE_SCALE: f64 = 4_294_967_296.0; // 2^RATE_BITS
 
 // Run `f` inside a transaction, where the 256-bit host operations answer.
 fn in_tx<T: Send + 'static>(f: impl FnOnce() -> T) -> T {
@@ -52,7 +55,7 @@ fn close(got: u128, want: f64, relative: f64) -> bool {
     reason = "test rates are positive and far below 2^128"
 )]
 fn rate(per_second: f64) -> u128 {
-    (per_second * f64::from(1u32 << 16) * f64::from(1u32 << 16)) as u128
+    (per_second * RATE_SCALE) as u128
 }
 
 // `e^-s` agrees with the floating-point exponential as far as a double can tell, and with
@@ -118,8 +121,8 @@ fn the_closed_form_follows_the_flow() {
             let Trade { reserves, paid } = trade([x, y], rates, seconds);
 
             // What actually came in, for the rates as kept.
-            let a = float(rates[0]) / f64::from(1u32 << 16) / f64::from(1u32 << 16);
-            let b = float(rates[1]) / f64::from(1u32 << 16) / f64::from(1u32 << 16);
+            let a = float(rates[0]) / RATE_SCALE;
+            let b = float(rates[1]) / RATE_SCALE;
             #[expect(clippy::cast_precision_loss, reason = "for comparison only")]
             let t = seconds as f64;
             // Enough steps that each moves the pool a small fraction of the way to where it settles.
@@ -148,18 +151,15 @@ fn what_comes_in_is_kept_or_paid() {
         let mut rng = Rng(0xc0ffee);
         for _ in 0..2_000 {
             let reserves = [rng.spread(1, 1u128 << 100), rng.spread(1, 1u128 << 100)];
-            let rates = [
+            // A rate one time in five is none at all.
+            let maybe_rate = |rng: &mut Rng| {
                 if rng.between(0, 4) == 0 {
                     0
                 } else {
                     rng.spread(1, 1u128 << 120)
-                },
-                if rng.between(0, 4) == 0 {
-                    0
-                } else {
-                    rng.spread(1, 1u128 << 120)
-                },
-            ];
+                }
+            };
+            let rates = [maybe_rate(&mut rng), maybe_rate(&mut rng)];
             let seconds = rng.between(1, 1 << 40);
             let Trade {
                 reserves: after,
@@ -287,7 +287,7 @@ fn opposing_flows_settle_where_they_are_worth_the_same() {
 struct Recorded {
     ending: Vec<(u64, [u128; 2])>,
     marks: Vec<(u64, [U256; 2])>,
-    asked: std::cell::Cell<u32>,
+    asked: Cell<u32>,
 }
 
 impl Boundaries for Recorded {
@@ -325,7 +325,7 @@ fn the_walk_stops_where_the_orders_do() {
         let mut boundaries = Recorded {
             ending: vec![(20, [a, 0]), (50, [0, b])],
             marks: Vec::new(),
-            asked: std::cell::Cell::new(0),
+            asked: Cell::new(0),
         };
         let mut walked = state([a, b]);
         curve::advance(&mut walked, 1_000_000, 10, 0, &mut boundaries);
@@ -367,7 +367,7 @@ fn an_idle_pool_walks_nowhere() {
         let mut boundaries = Recorded {
             ending: Vec::new(),
             marks: Vec::new(),
-            asked: std::cell::Cell::new(0),
+            asked: Cell::new(0),
         };
         let mut walked = state([0, 0]);
         curve::advance(&mut walked, u64::MAX, 1, 30, &mut boundaries);
@@ -386,7 +386,7 @@ fn a_fee_does_not_make_the_walk_depend_on_its_steps() {
         let none = || Recorded {
             ending: Vec::new(),
             marks: Vec::new(),
-            asked: std::cell::Cell::new(0),
+            asked: Cell::new(0),
         };
         // A tenth of the pool a second one way and 3% the other, at 1%, for 100 seconds.
         let rates = [100_000_000 << RATE_BITS, 30_000_000 << RATE_BITS];
@@ -429,7 +429,7 @@ fn a_large_rate_is_paid_what_it_earned() {
         let mut boundaries = Recorded {
             ending: vec![(1, [rate, 0])],
             marks: Vec::new(),
-            asked: std::cell::Cell::new(0),
+            asked: Cell::new(0),
         };
         let mut walked = State {
             time: 0,

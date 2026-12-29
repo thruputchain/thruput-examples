@@ -116,15 +116,16 @@ impl Rng {
 /// hold `BALANCE` of both tokens on an allowance to the pool.
 pub struct Fixture {
     pub env: TestEnvironmentHandle,
-    // Kept so that the contracts stay registered.
     code: MockContract,
+    // Kept so that the token contract stays registered.
     _token_code: MockContract,
     pub pool: ContractAddress,
     pub tokens: [ContractAddress; 2],
 }
 
 impl Fixture {
-    /// A pool on `terms`' interval, fee and minimum, with `depth` of each token deposited.
+    /// A pool with `interval` seconds between boundaries, a fee of `fee_bps`, and `depth` of each
+    /// token deposited.
     pub fn with(interval: u32, fee_bps: u32, depth: [i128; 2]) -> Self {
         let env = TestEnvironment::no_cost();
         env.advance_block_at(start() - SECOND * 10);
