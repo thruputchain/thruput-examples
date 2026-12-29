@@ -62,7 +62,11 @@ fn exp_neg_matches_the_exponential() {
     in_tx(|| {
         for k in 0..=6_400u32 {
             let s = f64::from(k) / 100.0;
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "`s` is from 0 to 64, so `s · 2^64` is positive and below 2^71"
+            )]
             let fixed = (s * ONE) as u128;
             let got = float(exp_neg(fixed)) / ONE;
             let want = (-(float(fixed) / ONE)).exp();
@@ -116,11 +120,15 @@ fn the_closed_form_follows_the_flow() {
             // What actually came in, for the rates as kept.
             let a = float(rates[0]) / f64::from(1u32 << 16) / f64::from(1u32 << 16);
             let b = float(rates[1]) / f64::from(1u32 << 16) / f64::from(1u32 << 16);
-            #[expect(clippy::cast_precision_loss)]
+            #[expect(clippy::cast_precision_loss, reason = "for comparison only")]
             let t = seconds as f64;
             // Enough steps that each moves the pool a small fraction of the way to where it settles.
             let s = 2.0 * t * (a * b / (fx * fy)).sqrt();
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a step count; `as` saturates, and the clamp bounds it"
+            )]
             let steps = ((s * 400.0) as u32).clamp(20_000, 2_000_000);
             let (sx, sy) = simulate(fx, fy, a, b, t, steps);
             assert!(

@@ -238,10 +238,10 @@ impl Boundaries for Recording<'_> {
     }
 }
 
-// The boundaries as a view sees them: nothing is written, but the mark at `wanted` is kept.
+// The boundaries as a view sees them: nothing is written, but the mark at `wanted`, if any, is kept.
 struct Looking<'a> {
     ending: &'a Map<u64, Array<Balance, 2>>,
-    wanted: u64,
+    wanted: Option<u64>,
     found: Option<[U256; 2]>,
 }
 
@@ -251,7 +251,7 @@ impl Boundaries for Looking<'_> {
     }
 
     fn mark(&mut self, boundary: u64, earned: [U256; 2]) {
-        if boundary == self.wanted {
+        if Some(boundary) == self.wanted {
             self.found = Some(earned);
         }
     }
@@ -259,7 +259,7 @@ impl Boundaries for Looking<'_> {
 
 fn rates_ending(ending: &Map<u64, Array<Balance, 2>>, boundary: u64) -> [u128; 2] {
     let at = ending.at(&boundary);
-    [0, 1].map(|side| at.at(slot(side)).get().unsigned_abs())
+    [0, 1].map(|side| to_unsigned(at.at(slot(side)).get()))
 }
 
 // This block's time, in whole seconds since the Unix epoch. Every transaction in a block sees the
@@ -477,7 +477,7 @@ impl Drip {
 
     // The pool as of this block's time, without writing anything, the mark at boundary `wanted` if
     // the walk crossed it, and the batch of redemptions it would pay.
-    fn look(&self, terms: &Terms, wanted: u64) -> (Forward, Option<[U256; 2]>) {
+    fn look(&self, terms: &Terms, wanted: Option<u64>) -> (Forward, Option<[U256; 2]>) {
         let mut looking = Looking {
             ending: &self.ending,
             wanted,
@@ -897,7 +897,7 @@ impl Drip {
     /// The pool as of this block, its long orders filled up to its time.
     pub fn pool(&self) -> Pool {
         let terms = self.require_terms();
-        let (Forward { state, .. }, _) = self.look(&terms, 0);
+        let (Forward { state, .. }, _) = self.look(&terms, None);
         Pool {
             reserves: state.reserves.map(to_amount),
             rates: state.rates,
@@ -914,7 +914,7 @@ impl Drip {
     pub fn payout(&self, owner: ContractAddress, id: u64) -> Payout {
         let terms = self.require_terms();
         let order = self.require_order(&owner, id);
-        let (Forward { state, .. }, found) = self.look(&terms, order.end);
+        let (Forward { state, .. }, found) = self.look(&terms, Some(order.end));
         let mark = found.or_else(|| self.marks.at(&order.end).try_get().none_if_missing());
         Self::payout_of(&order, &state, mark)
     }
@@ -924,7 +924,7 @@ impl Drip {
         let terms = self.require_terms();
         let side = side_index(side_in);
         ensure(amount_in > 0, DripError::TooSmall);
-        let (Forward { state, .. }, _) = self.look(&terms, 0);
+        let (Forward { state, .. }, _) = self.look(&terms, None);
         Self::require_liquidity(&state);
         let with_fee = U256::from(to_unsigned(amount_in)) * U256::from_u32(BPS - terms.fee_bps);
         wide_to_amount(U256::mul_div(
@@ -942,7 +942,7 @@ impl Drip {
     /// The fees `owner`'s shares have earned as of this block, and not collected.
     pub fn fees_of(&self, owner: ContractAddress) -> [i128; 2] {
         let terms = self.require_terms();
-        let (Forward { state, .. }, _) = self.look(&terms, 0);
+        let (Forward { state, .. }, _) = self.look(&terms, None);
         let shares = to_unsigned(self.shares.at(&owner).get());
         let mark = self
             .fee_marks
@@ -966,7 +966,7 @@ impl Drip {
         let shares = self.redemptions.at(&owner).at(&batch).get();
         let paid = match self.batches.at(&batch).try_get().none_if_missing() {
             Some(paid) => paid,
-            None if batch == self.clock.get().batch => self.look(&terms, 0).0.paid?,
+            None if batch == self.clock.get().batch => self.look(&terms, None).0.paid?,
             None => return None,
         };
         (shares > 0).then(|| {

@@ -89,8 +89,8 @@ pub fn trade(reserves: [u128; 2], rates: [u128; 2], seconds: u64) -> Trade {
             paid: [0, 0],
         };
     }
-    let came_in =
-        rates.map(|rate| clamp((U256::from(rate) * U256::from_u64(seconds)) >> RATE_BITS));
+    let came_in = rates
+        .map(|rate| saturating_u128((U256::from(rate) * U256::from_u64(seconds)) >> RATE_BITS));
     // The most each reserve can end with: all it had and all that came in.
     let most = [x.saturating_add(came_in[0]), y.saturating_add(came_in[1])];
     let k = U256::widening_mul_u128(x, y);
@@ -195,15 +195,16 @@ impl State {
     // it was paid, and pay the fee to the shares.
     fn trade(&mut self, seconds: u64, fee_bps: u32) {
         let priced = self.rates.map(|rate| {
-            clamp(U256::mul_div(
+            saturating_u128(U256::mul_div(
                 U256::from(rate),
                 U256::from_u32(BPS - fee_bps),
                 U256::from_u32(BPS),
             ))
         });
-        let trade = trade(self.reserves, priced, seconds);
-        let sold = |rate: u128| clamp((U256::from(rate) * U256::from_u64(seconds)) >> RATE_BITS);
-        self.reserves = trade.reserves;
+        let filled = trade(self.reserves, priced, seconds);
+        let sold =
+            |rate: u128| saturating_u128((U256::from(rate) * U256::from_u64(seconds)) >> RATE_BITS);
+        self.reserves = filled.reserves;
         if self.shares > 0 {
             let rates = self.rates.iter().zip(priced);
             for (paid, (&rate, priced)) in self.fees_per_share.iter_mut().zip(rates) {
@@ -216,7 +217,7 @@ impl State {
         for side in 0..2 {
             let rate = self.rates[side];
             if rate > 0 {
-                let per_rate = (U256::from(trade.paid[1 - side]) << EARN_BITS) / U256::from(rate);
+                let per_rate = (U256::from(filled.paid[1 - side]) << EARN_BITS) / U256::from(rate);
                 self.earned[side] = self.earned[side].wrapping_add(per_rate);
             }
         }
@@ -276,7 +277,7 @@ pub fn advance(
 /// What `units` (of an order's rate, or of shares) earned between `from` and `to`, two readings of
 /// a counter of what one unit has earned, times 2^[`EARN_BITS`].
 pub fn earnings(units: u128, from: U256, to: U256) -> u128 {
-    clamp(
+    saturating_u128(
         U256::checked_mul_shr(U256::from(units), to.wrapping_sub(from), EARN_BITS)
             .unwrap_or(U256::MAX),
     )
@@ -333,7 +334,7 @@ fn closed_form(reserves: [u128; 2], rates: [u128; 2], seconds: u64, u: U256, v: 
     // at least 65, as their ratio is at most 2^63.
     let excess = numerator.max(denominator).bit_len().saturating_sub(128);
     let (numerator, denominator) = (numerator >> excess, denominator >> excess);
-    clamp(
+    saturating_u128(
         U256::checked_mul_div_rounding(
             U256::from(x),
             v * numerator,
@@ -445,11 +446,12 @@ fn scaled_root(n: U256) -> (U256, u32) {
     ((n << (2 * scale)).integer_sqrt(), scale)
 }
 
-// `n / d`, rounded up and clamped to a `u128`. `d` is positive.
+// `n / d`, rounded up and saturated to a `u128`. `d` is positive.
 fn ceil_div(n: U256, d: u128) -> u128 {
-    clamp(n.ceil_div(U256::from(d)))
+    saturating_u128(n.ceil_div(U256::from(d)))
 }
 
-fn clamp(n: U256) -> u128 {
+// `n` as a `u128`, or `u128::MAX` if it does not fit.
+fn saturating_u128(n: U256) -> u128 {
     u128::try_from(n).unwrap_or(u128::MAX)
 }
