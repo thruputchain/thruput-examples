@@ -824,6 +824,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "drip"
+version = "0.1.0"
+dependencies = [
+ "drip",
+ "erc20",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "dunce"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

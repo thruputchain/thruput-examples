@@ -57,6 +57,7 @@ README gives its crates in reading order.
 | [Prediction markets](prediction-market/README.md) | Compare caller-selected trades with on-chain price discovery and allocation | [Benchmarks](prediction-market/bench/README.md) |
 | [Speedex](speedex/README.md) | Multi-asset batch exchange and clearing (research) | Benchmarks |
 | [Lending](lending/README.md) | Supply tokens, earn interest and borrow against collateral in a shared market | RV32 contention test |
+| [Drip](drip/README.md) | A time-weighted AMM: long orders sold a sliver a second, with a crowd's orders merging in one block | |
 
 Swap, Prediction markets, and Speedex include benchmarks. See each project's
 `bench/` folder for instructions and results.
