@@ -1,0 +1,34 @@
+[package]
+name = "jukebox"
+version = "0.1.0"
+description = "A music subscription that pays each listener's fee to the artists that listener played"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "jukebox"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+thruput-erc20-if = { workspace = true }
+
+[dev-dependencies]
+jukebox = { path = ".", features = ["dev"] }
+erc20 = { path = "../erc20", features = ["dev"] }
+
+[lints]
+workspace = true

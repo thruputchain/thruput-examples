@@ -1775,6 +1775,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "jukebox"
+version = "0.1.0"
+dependencies = [
+ "erc20",
+ "jukebox",
+ "thruput-erc20-if",
+ "thruput-sdk",
+]
+
+[[package]]
 name = "kasuari"
 version = "0.4.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
