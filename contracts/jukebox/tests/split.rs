@@ -1,3 +1,4 @@
+use jukebox::MAX_ARTISTS;
 use jukebox::split::share;
 
 // Split `fee` over `counts`, in order, as a settlement does.
@@ -32,10 +33,10 @@ fn parts_add_up_to_the_fee_and_each_is_within_a_unit() {
             1 => next() % 1_000_000_000,
             _ => next(),
         };
-        let artists = 1 + usize::try_from(next() % 24).unwrap();
-        // Up to 2^32 / 24 plays an artist, so the total fits a `u32`.
+        let artists = 1 + next() % u64::from(MAX_ARTISTS);
+        // Up to 2^32 / MAX_ARTISTS plays an artist, so the total fits a `u32`.
         let counts: Vec<u32> = (0..artists)
-            .map(|_| u32::try_from(next() % (u64::from(u32::MAX) / 24)).unwrap())
+            .map(|_| u32::try_from(next() % (u64::from(u32::MAX / MAX_ARTISTS))).unwrap())
             .collect();
         if counts.iter().all(|&c| c == 0) {
             continue;

@@ -159,7 +159,7 @@ impl Jukebox {
     ///
     /// The fee is taken on an allowance the caller grants this contract.
     pub fn subscribe(&mut self) -> u64 {
-        let config = self.load();
+        let config = self.config_or_throw();
         let period = Self::current_period(&config);
         let listener = get_caller();
         if let Some(last) = self.ledger(listener) {
@@ -193,7 +193,7 @@ impl Jukebox {
     /// Record that the caller played `count` songs by `artist` in the current period.
     pub fn play(&mut self, artist: ContractAddress, count: u32) {
         ensure(count > 0, JukeboxError::ZeroPlays);
-        let config = self.load();
+        let config = self.config_or_throw();
         let period = Self::current_period(&config);
         let listener = get_caller();
         let mut ledger = self
@@ -233,7 +233,7 @@ impl Jukebox {
     /// Pay out `listener`'s ledger, once its period is over. Anyone may call it: the artists in
     /// it are owed. A listener who renews settles their own, in `subscribe`.
     pub fn settle(&mut self, listener: ContractAddress) {
-        let config = self.load();
+        let config = self.config_or_throw();
         let ledger = self
             .ledger(listener)
             .or_throw(JukeboxError::NothingToSettle);
@@ -252,7 +252,7 @@ impl Jukebox {
     /// Credits from settlements in the same block merge with it. Two withdrawals in one block
     /// would take the same earnings twice; the runtime commits only one.
     pub fn withdraw(&mut self) -> u128 {
-        let config = self.load();
+        let config = self.config_or_throw();
         let artist = get_caller();
         let earned = self.earnings.at(&artist).get();
         if earned > 0 {
@@ -264,12 +264,12 @@ impl Jukebox {
 
     /// The jukebox's terms.
     pub fn config(&self) -> Config {
-        self.load()
+        self.config_or_throw()
     }
 
     /// The period now.
     pub fn period(&self) -> u64 {
-        Self::current_period(&self.load())
+        Self::current_period(&self.config_or_throw())
     }
 
     /// `listener`'s unsettled ledger, if any.
@@ -286,12 +286,12 @@ impl Jukebox {
     /// have paid.
     pub fn tally(&self, period: u64, artist: ContractAddress) -> Tally {
         let totals = self.totals.at(&period);
-        let count = |balance: &Balance| balance.get().unsigned_abs();
-        let (fees, all_plays) = (count(&totals.fees), count(&totals.plays));
-        let plays = count(&totals.artist_plays.at(&artist));
+        let as_u128 = |balance: &Balance| balance.get().unsigned_abs();
+        let (fees, all_plays) = (as_u128(&totals.fees), as_u128(&totals.plays));
+        let plays = as_u128(&totals.artist_plays.at(&artist));
         Tally {
             plays,
-            paid: count(&totals.artist_paid.at(&artist)),
+            paid: as_u128(&totals.artist_paid.at(&artist)),
             // At most `fees`, since `plays ≤ all_plays`; nothing when nobody has played.
             pro_rata: checked_mul_div_u128(fees, plays, all_plays).unwrap_or(0),
         }
@@ -299,7 +299,8 @@ impl Jukebox {
 }
 
 impl Jukebox {
-    fn load(&self) -> Config {
+    // The jukebox's terms, or `NotInitialized` if it has none.
+    fn config_or_throw(&self) -> Config {
         self.config
             .try_get()
             .none_if_missing()

@@ -28,6 +28,9 @@ pub fn time(period: u64, seconds: u64) -> TimePoint {
     start + TimeSpan::from_secs(PERIOD.as_secs() * period + seconds)
 }
 
+/// Registers the jukebox's code in an environment: as a native mock, or the RV32 artifact.
+pub type ContractCode = fn(&TestEnvironmentHandle) -> ContractHash<JukeboxClient>;
+
 #[derive(Clone, Copy)]
 pub struct Setup {
     pub jukebox: Address<JukeboxClient>,
@@ -42,14 +45,11 @@ pub struct Test {
 impl Test {
     /// A jukebox charging `FEE` a period, in the first second of period 0, on the code `code`
     /// registers in the environment.
-    pub fn new(code: fn(&TestEnvironmentHandle) -> ContractHash<JukeboxClient>) -> Self {
+    pub fn new(code: ContractCode) -> Self {
         Self::with_fee(code, FEE)
     }
 
-    pub fn with_fee(
-        code: fn(&TestEnvironmentHandle) -> ContractHash<JukeboxClient>,
-        fee: u64,
-    ) -> Self {
+    pub fn with_fee(code: ContractCode, fee: u64) -> Self {
         let env = TestEnvironment::no_cost();
         env.advance_block_at(time(0, 0));
         let token_code = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
@@ -173,7 +173,7 @@ impl Test {
 /// Twenty fans each pay a fee and play 600 songs by four bands, and a farm of three accounts plays
 /// its artist's songs as often as a period allows. Pooled, the farm would take 96% of every fee;
 /// here, it gets its own three fees back, and each fan's fee goes to the bands the fan played.
-pub fn click_farm(code: fn(&TestEnvironmentHandle) -> ContractHash<JukeboxClient>) {
+pub fn click_farm(code: ContractCode) {
     let t = Test::new(code);
     let fans = people("fan", 20);
     let bots = people("bot", 3);
@@ -224,7 +224,7 @@ pub fn click_farm(code: fn(&TestEnvironmentHandle) -> ContractHash<JukeboxClient
 /// `n` listeners subscribe, and play the same artist, in one block; in the next period, they are
 /// all settled in one block, beside the artist's withdrawal of an earlier listener's fee. Nothing
 /// conflicts: the totals and the artist's earnings take only merging increases.
-pub fn crowd(code: fn(&TestEnvironmentHandle) -> ContractHash<JukeboxClient>, n: u32) {
+pub fn crowd(code: ContractCode, n: u32) {
     let t = Test::new(code);
     let crowd = people("listener", n);
     let star = who("star");

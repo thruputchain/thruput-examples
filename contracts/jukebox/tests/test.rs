@@ -389,12 +389,13 @@ fn the_jukebox_holds_what_it_owes() {
                     0 => t.subscribe(listener),
                     1 | 2 => {
                         let count = u32::try_from(1 + next(500)).unwrap();
-                        t.play(listener, artists[next(5)], count)
+                        t.play(listener, artists[next(artists.len())], count)
                     }
                     3 => t.settle(listener),
-                    _ => t.withdraw(artists[next(5)]),
+                    _ => t.withdraw(artists[next(artists.len())]),
                 };
             }
+            // A new block at the same time, so the reads below see what committed.
             t.at(period, 100 + step);
             let owed: u128 = artists.iter().map(|&a| t.earnings(a)).sum::<u128>()
                 + listeners.iter().filter(|&&l| t.ledger(l).is_some()).count() as u128
