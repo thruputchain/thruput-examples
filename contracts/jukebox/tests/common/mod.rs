@@ -13,6 +13,9 @@ pub const PERIOD: TimeSpan = TimeSpan::from_days(30);
 pub const FEE: u64 = 1_000;
 /// A month of 30-second songs, back to back.
 pub const MAX_PLAYS: u32 = 86_400;
+/// The fans in `click_farm`, and the accounts in its farm.
+const FANS: u32 = 20;
+const BOTS: u32 = 3;
 /// What each fan in `click_farm` plays of each band, rotated: 600 songs a fan.
 const PLAYS_PER_BAND: [u32; 4] = [300, 150, 100, 50];
 
@@ -67,13 +70,13 @@ impl Test {
         let env = TestEnvironment::no_cost();
         env.advance_block_at(time(0, 0));
         let token_code = ContractHash::<ERC20Client>::of_mock(&erc20::register_mock_contract(&env));
-        let code = code(&env);
+        let jukebox_code = code(&env);
         let admin = who("admin");
         let r = env.transact(|tx| {
             tx.call(&admin).run(move || {
                 let token = token_code.deploy(&DeployNonce::new([1; 32].into()));
                 token.client().initialize(&admin);
-                let jukebox = code.deploy(&DeployNonce::new([2; 32].into()));
+                let jukebox = jukebox_code.deploy(&DeployNonce::new([2; 32].into()));
                 jukebox.client().initialize(Config {
                     token,
                     fee,
@@ -184,13 +187,13 @@ impl Test {
     }
 }
 
-/// Twenty fans each pay a fee and play 600 songs by four bands, and a farm of three accounts plays
+/// `FANS` fans each pay a fee and play 600 songs by four bands, and a farm of `BOTS` accounts plays
 /// its artist's songs as often as a period allows. Pooled, the farm would take 96% of every fee;
-/// here, it gets its own three fees back, and each fan's fee goes to the bands the fan played.
+/// here, it gets its own fees back, and each fan's fee goes to the bands the fan played.
 pub fn click_farm(code: ContractCode) {
     let t = Test::new(code);
-    let fans = people("fan", 20);
-    let bots = people("bot", 3);
+    let fans = people("fan", FANS);
+    let bots = people("bot", BOTS);
     let bands = people("band", 4);
     let farmer = who("farmer");
     t.fund(&fans, 1);
@@ -215,24 +218,24 @@ pub fn click_farm(code: ContractCode) {
     }
     t.at(1, 1);
 
+    // What `accounts` fees add up to.
+    let fees = |accounts: u32| u128::from(u64::from(accounts) * FEE);
     // 23 fees of 1,000, over 12,000 fans' plays and 259,200 of the farm's.
     let farm = t.tally(0, farmer);
-    assert_eq!(farm.plays, u128::from(3 * MAX_PLAYS));
-    assert_eq!(farm.paid, u128::from(3 * FEE));
+    assert_eq!(farm.plays, u128::from(BOTS * MAX_PLAYS));
+    assert_eq!(farm.paid, fees(BOTS));
     assert_eq!(farm.pro_rata, 21_982);
-    assert_eq!(t.earnings(farmer), u128::from(3 * FEE));
+    assert_eq!(t.earnings(farmer), fees(BOTS));
     let bands: Vec<Tally> = bands.into_iter().map(|b| t.tally(0, b)).collect();
-    assert_eq!(
-        bands.iter().map(|b| b.paid).sum::<u128>(),
-        u128::from(20 * FEE)
-    );
+    assert_eq!(bands.iter().map(|b| b.paid).sum::<u128>(), fees(FANS));
+    let per_band = fees(FANS) / u128::try_from(bands.len()).unwrap();
     for band in &bands {
         assert_eq!(band.plays, 3_000);
         // Each fan's fee is rounded by at most a unit a band.
-        assert!(band.paid.abs_diff(5_000) <= 20, "{band:?}");
+        assert!(band.paid.abs_diff(per_band) <= u128::from(FANS), "{band:?}");
         assert_eq!(band.pro_rata, 254);
     }
-    assert_eq!(t.held(), i128::from(23 * FEE));
+    assert_eq!(t.held(), i128::try_from(fees(FANS + BOTS)).unwrap());
 }
 
 /// `count` listeners subscribe, and play the same artist, in one block; in the next period, they are

@@ -67,7 +67,7 @@ pub struct Ledger {
     /// The period the listener paid for.
     pub period: u64,
     /// Every song they played in it.
-    pub total: u32,
+    pub total_plays: u32,
     /// The artists they played, in the order they first played them.
     pub artists: VecM<Plays, MAX_ARTISTS>,
 }
@@ -177,7 +177,7 @@ impl Jukebox {
         // identical writes merge. Both fees would be taken, and one of them never paid out.
         self.ledgers.at_mut(&listener).set_exclusive(&Ledger {
             period,
-            total: 0,
+            total_plays: 0,
             artists: VecM::default(),
         });
         self.totals
@@ -202,21 +202,21 @@ impl Jukebox {
             .filter(|ledger| ledger.period == period)
             .or_throw(JukeboxError::NotSubscribed);
 
-        ledger.total = ledger
-            .total
+        ledger.total_plays = ledger
+            .total_plays
             .checked_add(count)
             .filter(|&total| total <= config.max_plays)
             .or_throw(JukeboxError::TooManyPlays);
-        let artists = &mut ledger.artists.0;
-        match artists.iter_mut().find(|plays| plays.artist == artist) {
-            // Below `total`, which is at most `max_plays`.
+        let entries = &mut ledger.artists.0;
+        match entries.iter_mut().find(|plays| plays.artist == artist) {
+            // Below `total_plays`, which is at most `max_plays`.
             Some(plays) => plays.count += count,
             None => {
                 ensure(
-                    artists.len() < VecM::<Plays, MAX_ARTISTS>::MAX_LEN,
+                    entries.len() < VecM::<Plays, MAX_ARTISTS>::MAX_LEN,
                     JukeboxError::TooManyArtists,
                 );
-                artists.push(Plays { artist, count });
+                entries.push(Plays { artist, count });
             }
         }
         // Exclusive: two identical plays in one block would write identical ledgers, which merge,
@@ -269,7 +269,7 @@ impl Jukebox {
     }
 
     /// The period now.
-    pub fn period(&self) -> u64 {
+    pub fn period_index(&self) -> u64 {
         Self::current_period(&self.config_or_throw())
     }
 
@@ -318,7 +318,7 @@ impl Jukebox {
     // Split the ledger's fee among its artists, or return it to a listener who played nothing.
     // The caller removes or replaces the ledger.
     fn pay_out(&mut self, config: &Config, listener: &ContractAddress, ledger: &Ledger) {
-        if ledger.total == 0 {
+        if ledger.total_plays == 0 {
             config
                 .token
                 .client()
@@ -326,9 +326,9 @@ impl Jukebox {
         } else {
             let mut before = 0;
             for plays in ledger.artists.iter() {
-                // The counts add up to `total`.
+                // The counts add up to `total_plays`.
                 let after = before + plays.count;
-                let part = i128::from(share(config.fee, before, after, ledger.total));
+                let part = i128::from(share(config.fee, before, after, ledger.total_plays));
                 self.earnings.at_mut(&plays.artist).lazy_increase(part);
                 self.totals
                     .at_mut(&ledger.period)
@@ -341,7 +341,7 @@ impl Jukebox {
         log_event(&Settled {
             listener,
             period: ledger.period,
-            plays: ledger.total,
+            plays: ledger.total_plays,
         });
     }
 }

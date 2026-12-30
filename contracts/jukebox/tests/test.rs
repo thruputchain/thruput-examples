@@ -96,7 +96,7 @@ fn renewing_settles_the_last_period() {
     assert_eq!(t.earnings(folk), 666);
     assert_eq!(t.earnings(rock), 334);
     let ledger = t.ledger(ana).unwrap();
-    assert_eq!((ledger.period, ledger.total), (1, 0));
+    assert_eq!((ledger.period, ledger.total_plays), (1, 0));
     assert!(ledger.artists.is_empty());
     assert_eq!(t.held(), i128::from(2 * FEE));
 }
@@ -119,7 +119,7 @@ fn a_listeners_plays_go_one_a_block() {
     t.play(ana, folk, 1).assert_success();
     t.play(ana, folk, 1).assert_commit_failed();
     t.at(0, 11);
-    assert_eq!(t.ledger(ana).unwrap().total, 1);
+    assert_eq!(t.ledger(ana).unwrap().total_plays, 1);
     assert_eq!(t.tally(0, folk).plays, 1);
 }
 
@@ -191,11 +191,12 @@ fn earnings_are_withdrawn_once() {
 #[test]
 fn a_listener_plays_at_most_max_artists_a_period() {
     let t = fixture();
+    let cap = usize::try_from(MAX_ARTISTS).unwrap();
     let ana = who("ana");
     let artists = people("artist", MAX_ARTISTS + 1);
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
-    for (&artist, second) in artists[..MAX_ARTISTS as usize].iter().zip(10..) {
+    for (&artist, second) in artists[..cap].iter().zip(10..) {
         t.at(0, second);
         t.play(ana, artist, 1).assert_success();
     }
@@ -203,7 +204,7 @@ fn a_listener_plays_at_most_max_artists_a_period() {
     // A full ledger is under the chain's 1 KiB limit on a stored value.
     let full = t.ledger(ana).unwrap();
     assert_eq!(xdr::cxs::encode(&full).unwrap().len(), 795);
-    let extra = artists[MAX_ARTISTS as usize];
+    let extra = artists[cap];
     t.tx(ana, move |_, c| {
         assert_eq!(
             c.try_play(extra, 1).unwrap_err().try_as(),
@@ -219,12 +220,8 @@ fn a_listener_plays_at_most_max_artists_a_period() {
     assert_eq!(paid.iter().sum::<u128>(), u128::from(FEE));
     // Six of 29 plays, and one of 29 each.
     assert_eq!(paid[0], 206);
-    assert!(
-        paid[1..MAX_ARTISTS as usize]
-            .iter()
-            .all(|&p| p == 34 || p == 35)
-    );
-    assert_eq!(paid[MAX_ARTISTS as usize], 0);
+    assert!(paid[1..cap].iter().all(|&p| p == 34 || p == 35));
+    assert_eq!(paid[cap], 0);
 }
 
 // A period holds at most `max_plays` plays a listener, whatever the count asked for.
