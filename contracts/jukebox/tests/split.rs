@@ -1,4 +1,6 @@
-use jukebox::{MAX_ARTISTS, split::share};
+mod common;
+use common::*;
+use jukebox::split::share;
 
 // Split `fee` over `counts`, in order, as a settlement does.
 fn split(fee: u64, counts: &[u32]) -> Vec<u64> {
@@ -19,13 +21,7 @@ fn split(fee: u64, counts: &[u32]) -> Vec<u64> {
 // exact share.
 #[test]
 fn parts_add_up_to_the_fee_and_each_is_within_a_unit() {
-    let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
-    let mut next = move || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed
-    };
+    let mut next = xorshift(0x2545_f491_4f6c_dd1d);
     for _ in 0..10_000 {
         let fee = match next() % 3 {
             0 => next() % 100,

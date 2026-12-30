@@ -13,6 +13,8 @@ pub const PERIOD: TimeSpan = TimeSpan::from_days(30);
 pub const FEE: u64 = 1_000;
 /// A month of 30-second songs, back to back.
 pub const MAX_PLAYS: u32 = 86_400;
+/// What each fan in `click_farm` plays of each band, rotated: 600 songs a fan.
+const PLAYS_PER_BAND: [u32; 4] = [300, 150, 100, 50];
 
 pub fn who(name: &str) -> ContractAddress {
     ContractAddress::named(name)
@@ -21,6 +23,16 @@ pub fn who(name: &str) -> ContractAddress {
 /// `count` addresses, named `prefix0`, `prefix1`, and so on.
 pub fn people(prefix: &str, count: u32) -> Vec<ContractAddress> {
     (0..count).map(|i| who(&format!("{prefix}{i}"))).collect()
+}
+
+/// A xorshift64 generator: the same numbers from the same seed, on every run.
+pub fn xorshift(mut seed: u64) -> impl FnMut() -> u64 {
+    move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    }
 }
 
 /// The start of period `period`, plus `seconds`.
@@ -186,12 +198,12 @@ pub fn click_farm(code: ContractCode) {
     for &listener in fans.iter().chain(&bots) {
         t.subscribe(listener).assert_success();
     }
-    // A listener's plays go one a block, so every fan plays one band a block, split unevenly.
-    for (j, &band) in bands.iter().enumerate() {
-        t.at(0, 60 + j as u64);
+    // A listener's plays go one a block, so every fan plays one band a block.
+    for ((j, &band), second) in bands.iter().enumerate().zip(60..) {
+        t.at(0, second);
         for (i, &fan) in fans.iter().enumerate() {
-            t.play(fan, band, [300, 150, 100, 50][(i + j) % 4])
-                .assert_success();
+            let count = PLAYS_PER_BAND[(i + j) % PLAYS_PER_BAND.len()];
+            t.play(fan, band, count).assert_success();
         }
     }
     for &bot in &bots {

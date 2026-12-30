@@ -58,8 +58,8 @@ fn guest_costs() {
     });
     t.subscribe(ben).assert_success();
     let mut play = None;
-    for (i, &artist) in artists.iter().enumerate() {
-        t.at(0, 10 + i as u64);
+    for (&artist, second) in artists.iter().zip(10..) {
+        t.at(0, second);
         play = Some(gas(&t, ana, move |c| c.play(artist, 1)));
         t.play(ben, artist, 1).assert_success();
     }

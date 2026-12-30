@@ -50,8 +50,8 @@ fn a_split_adds_up_to_the_fee() {
     let artists = people("artist", 3);
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
-    for (i, &artist) in artists.iter().enumerate() {
-        t.at(0, 10 + i as u64);
+    for (&artist, second) in artists.iter().zip(10..) {
+        t.at(0, second);
         t.play(ana, artist, 1).assert_success();
     }
     t.at(1, 0);
@@ -195,8 +195,8 @@ fn a_listener_plays_at_most_max_artists_a_period() {
     let artists = people("artist", MAX_ARTISTS + 1);
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
-    for (i, &artist) in artists[..MAX_ARTISTS as usize].iter().enumerate() {
-        t.at(0, 10 + i as u64);
+    for (&artist, second) in artists[..MAX_ARTISTS as usize].iter().zip(10..) {
+        t.at(0, second);
         t.play(ana, artist, 1).assert_success();
     }
     t.at(0, 100);
@@ -374,13 +374,8 @@ fn the_jukebox_holds_what_it_owes() {
     let listeners = people("listener", 6);
     let artists = people("artist", 5);
     t.fund(&listeners, 6);
-    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
-    let mut next = move |n: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        usize::try_from(seed % n as u64).unwrap()
-    };
+    let mut random = xorshift(0x9e37_79b9_7f4a_7c15);
+    let mut next = move |n: usize| usize::try_from(random() % u64::try_from(n).unwrap()).unwrap();
     for period in 0..6 {
         for step in 0..8 {
             t.at(period, 100 + step);
@@ -398,7 +393,8 @@ fn the_jukebox_holds_what_it_owes() {
             // A new block at the same time, so the reads below see what committed.
             t.at(period, 100 + step);
             let owed: u128 = artists.iter().map(|&a| t.earnings(a)).sum::<u128>()
-                + listeners.iter().filter(|&&l| t.ledger(l).is_some()).count() as u128
+                + u128::try_from(listeners.iter().filter(|&&l| t.ledger(l).is_some()).count())
+                    .unwrap()
                     * u128::from(FEE);
             assert_eq!(t.held(), i128::try_from(owed).unwrap());
         }

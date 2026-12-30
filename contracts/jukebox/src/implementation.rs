@@ -24,7 +24,7 @@ pub enum JukeboxError {
     AlreadySubscribed = 5,
     /// The caller has not paid for this period.
     NotSubscribed = 6,
-    /// A play of no songs.
+    /// The caller asked to record zero plays.
     ZeroPlays = 7,
     /// The listener has played as many songs as one period allows.
     TooManyPlays = 8,
@@ -72,7 +72,7 @@ pub struct Ledger {
     pub artists: VecM<Plays, MAX_ARTISTS>,
 }
 
-/// One artist's period, two ways.
+/// One artist's plays and earnings for a period, under both splits.
 #[contract_type]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tally {
