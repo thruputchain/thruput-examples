@@ -1,5 +1,4 @@
-use jukebox::MAX_ARTISTS;
-use jukebox::split::share;
+use jukebox::{MAX_ARTISTS, split::share};
 
 // Split `fee` over `counts`, in order, as a settlement does.
 fn split(fee: u64, counts: &[u32]) -> Vec<u64> {

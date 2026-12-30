@@ -83,18 +83,18 @@ fn silence_is_refunded() {
 #[test]
 fn renewing_settles_the_last_period() {
     let t = fixture();
-    let (ana, a, b) = (who("ana"), who("a"), who("b"));
+    let (ana, folk, rock) = (who("ana"), who("folk"), who("rock"));
     t.fund(&[ana], 2);
     t.subscribe(ana).assert_success();
     t.at(0, 10);
-    t.play(ana, a, 2).assert_success();
+    t.play(ana, folk, 2).assert_success();
     t.at(0, 11);
-    t.play(ana, b, 1).assert_success();
+    t.play(ana, rock, 1).assert_success();
     t.at(1, 5);
     assert_eq!(t.call(ana, |_, c| c.subscribe()), 1);
     t.at(1, 6);
-    assert_eq!(t.earnings(a), 666);
-    assert_eq!(t.earnings(b), 334);
+    assert_eq!(t.earnings(folk), 666);
+    assert_eq!(t.earnings(rock), 334);
     let ledger = t.ledger(ana).unwrap();
     assert_eq!((ledger.period, ledger.total), (1, 0));
     assert!(ledger.artists.is_empty());
@@ -112,15 +112,15 @@ fn a_crowd_pays_one_artist_in_one_block() {
 #[test]
 fn a_listeners_plays_go_one_a_block() {
     let t = fixture();
-    let (ana, a) = (who("ana"), who("a"));
+    let (ana, folk) = (who("ana"), who("folk"));
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
     t.at(0, 10);
-    t.play(ana, a, 1).assert_success();
-    t.play(ana, a, 1).assert_commit_failed();
+    t.play(ana, folk, 1).assert_success();
+    t.play(ana, folk, 1).assert_commit_failed();
     t.at(0, 11);
     assert_eq!(t.ledger(ana).unwrap().total, 1);
-    assert_eq!(t.tally(0, a).plays, 1);
+    assert_eq!(t.tally(0, folk).plays, 1);
 }
 
 // Two settlements of one ledger in one block: the second is refused at commit, and so is a renewal
@@ -129,17 +129,17 @@ fn a_listeners_plays_go_one_a_block() {
 #[test]
 fn a_ledger_is_settled_once() {
     let t = fixture();
-    let (ana, a) = (who("ana"), who("a"));
+    let (ana, folk) = (who("ana"), who("folk"));
     t.fund(&[ana], 2);
     t.subscribe(ana).assert_success();
     t.at(0, 10);
-    t.play(ana, a, 1).assert_success();
+    t.play(ana, folk, 1).assert_success();
     t.at(1, 0);
     t.settle(ana).assert_success();
     t.settle(ana).assert_commit_failed();
     t.subscribe(ana).assert_commit_failed();
     t.at(1, 1);
-    assert_eq!(t.earnings(a), u128::from(FEE));
+    assert_eq!(t.earnings(folk), u128::from(FEE));
     assert_eq!(t.held(), i128::from(FEE));
 }
 
@@ -169,21 +169,21 @@ fn a_period_is_paid_for_once() {
 #[test]
 fn earnings_are_withdrawn_once() {
     let t = fixture();
-    let (ana, a) = (who("ana"), who("a"));
+    let (ana, folk) = (who("ana"), who("folk"));
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
     t.at(0, 10);
-    t.play(ana, a, 1).assert_success();
+    t.play(ana, folk, 1).assert_success();
     t.at(1, 0);
     t.settle(ana).assert_success();
     t.at(1, 1);
-    t.withdraw(a).assert_success();
-    t.withdraw(a).assert_commit_failed();
+    t.withdraw(folk).assert_success();
+    t.withdraw(folk).assert_commit_failed();
     t.at(1, 2);
-    assert_eq!(t.balance(a), i128::from(FEE));
-    assert_eq!(t.earnings(a), 0);
+    assert_eq!(t.balance(folk), i128::from(FEE));
+    assert_eq!(t.earnings(folk), 0);
     assert_eq!(t.held(), 0);
-    assert_eq!(t.call(a, |_, c| c.withdraw()), 0);
+    assert_eq!(t.call(folk, |_, c| c.withdraw()), 0);
 }
 
 // A ledger holds at most `MAX_ARTISTS` artists, which bounds what settling it costs; more plays of
@@ -231,16 +231,16 @@ fn a_listener_plays_at_most_max_artists_a_period() {
 #[test]
 fn a_listener_plays_at_most_max_plays_a_period() {
     let t = fixture();
-    let (ana, ben, a) = (who("ana"), who("ben"), who("a"));
+    let (ana, ben, folk) = (who("ana"), who("ben"), who("folk"));
     t.fund(&[ana, ben], 1);
     t.subscribe(ana).assert_success();
     t.subscribe(ben).assert_success();
     t.at(0, 10);
-    t.play(ana, a, MAX_PLAYS).assert_success();
+    t.play(ana, folk, MAX_PLAYS).assert_success();
     for count in [MAX_PLAYS + 1, u32::MAX] {
         t.tx(ben, move |_, c| {
             assert_eq!(
-                c.try_play(a, count).unwrap_err().try_as(),
+                c.try_play(folk, count).unwrap_err().try_as(),
                 Some(JukeboxError::TooManyPlays)
             );
         })
@@ -249,11 +249,11 @@ fn a_listener_plays_at_most_max_plays_a_period() {
     t.at(0, 11);
     t.tx(ana, move |_, c| {
         assert_eq!(
-            c.try_play(a, 1).unwrap_err().try_as(),
+            c.try_play(folk, 1).unwrap_err().try_as(),
             Some(JukeboxError::TooManyPlays)
         );
         assert_eq!(
-            c.try_play(a, 0).unwrap_err().try_as(),
+            c.try_play(folk, 0).unwrap_err().try_as(),
             Some(JukeboxError::ZeroPlays)
         );
     })
@@ -264,18 +264,18 @@ fn a_listener_plays_at_most_max_plays_a_period() {
 #[test]
 fn plays_need_this_periods_fee() {
     let t = fixture();
-    let (ana, a) = (who("ana"), who("a"));
+    let (ana, folk) = (who("ana"), who("folk"));
     t.fund(&[ana], 1);
     let not_subscribed = move |_: Setup, c: JukeboxClient| {
         assert_eq!(
-            c.try_play(a, 1).unwrap_err().try_as(),
+            c.try_play(folk, 1).unwrap_err().try_as(),
             Some(JukeboxError::NotSubscribed)
         );
     };
     t.tx(ana, not_subscribed).assert_success();
     t.subscribe(ana).assert_success();
     t.at(0, 10);
-    t.play(ana, a, 1).assert_success();
+    t.play(ana, folk, 1).assert_success();
     t.at(1, 0);
     t.tx(ana, not_subscribed).assert_success();
 }
@@ -284,7 +284,7 @@ fn plays_need_this_periods_fee() {
 #[test]
 fn a_ledger_settles_once_its_period_is_over() {
     let t = fixture();
-    let (ana, a) = (who("ana"), who("a"));
+    let (ana, folk) = (who("ana"), who("folk"));
     t.fund(&[ana], 1);
     t.tx(who("settler"), move |_, c| {
         assert_eq!(
@@ -295,7 +295,7 @@ fn a_ledger_settles_once_its_period_is_over() {
     .assert_success();
     t.subscribe(ana).assert_success();
     t.at(0, 10);
-    t.play(ana, a, 1).assert_success();
+    t.play(ana, folk, 1).assert_success();
     t.at(0, PERIOD.as_secs() - 1);
     t.tx(who("settler"), move |_, c| {
         assert_eq!(

@@ -136,6 +136,7 @@ pub struct Jukebox {
     ledgers: Map<ContractAddress, Value<Ledger>>,
     /// What each artist can withdraw.
     earnings: Map<ContractAddress, Balance>,
+    /// Each period's totals across every listener, read only by `tally`.
     totals: Map<u64, Node<PeriodTotals>>,
 }
 

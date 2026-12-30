@@ -18,8 +18,9 @@ pub fn who(name: &str) -> ContractAddress {
     ContractAddress::named(name)
 }
 
-pub fn people(prefix: &str, n: u32) -> Vec<ContractAddress> {
-    (0..n).map(|i| who(&format!("{prefix}{i}"))).collect()
+/// `count` addresses, named `prefix0`, `prefix1`, and so on.
+pub fn people(prefix: &str, count: u32) -> Vec<ContractAddress> {
+    (0..count).map(|i| who(&format!("{prefix}{i}"))).collect()
 }
 
 /// The start of period `period`, plus `seconds`.
@@ -49,6 +50,7 @@ impl Test {
         Self::with_fee(code, FEE)
     }
 
+    /// The same, charging `fee` a period instead.
     pub fn with_fee(code: ContractCode, fee: u64) -> Self {
         let env = TestEnvironment::no_cost();
         env.advance_block_at(time(0, 0));
@@ -221,12 +223,12 @@ pub fn click_farm(code: ContractCode) {
     assert_eq!(t.held(), i128::from(23 * FEE));
 }
 
-/// `n` listeners subscribe, and play the same artist, in one block; in the next period, they are
+/// `count` listeners subscribe, and play the same artist, in one block; in the next period, they are
 /// all settled in one block, beside the artist's withdrawal of an earlier listener's fee. Nothing
 /// conflicts: the totals and the artist's earnings take only merging increases.
-pub fn crowd(code: ContractCode, n: u32) {
+pub fn crowd(code: ContractCode, count: u32) {
     let t = Test::new(code);
-    let crowd = people("listener", n);
+    let crowd = people("listener", count);
     let star = who("star");
     let early = who("early");
     t.fund(&crowd, 1);
@@ -254,7 +256,7 @@ pub fn crowd(code: ContractCode, n: u32) {
     }
     t.at(1, 2);
 
-    let listeners = u64::from(n);
+    let listeners = u64::from(count);
     assert_eq!(t.earnings(star), u128::from(listeners * FEE));
     let tally = t.tally(0, star);
     assert_eq!(tally.plays, u128::from(1 + 3 * listeners));
