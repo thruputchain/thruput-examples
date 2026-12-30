@@ -207,7 +207,7 @@ impl Jukebox {
             .filter(|&total| total <= config.max_plays)
             .or_throw(JukeboxError::TooManyPlays);
         let artists = &mut ledger.artists.0;
-        match artists.iter_mut().find(|p| p.artist == artist) {
+        match artists.iter_mut().find(|plays| plays.artist == artist) {
             // Below `total`, which is at most `max_plays`.
             Some(plays) => plays.count += count,
             None => {

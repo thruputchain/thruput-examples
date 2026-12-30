@@ -25,7 +25,7 @@ pub fn people(prefix: &str, n: u32) -> Vec<ContractAddress> {
 /// The start of period `period`, plus `seconds`.
 pub fn time(period: u64, seconds: u64) -> TimePoint {
     let start = TimePoint::UNIX_EPOCH + TimeSpan::from_secs(START);
-    start + TimeSpan::from_days(30 * period) + TimeSpan::from_secs(seconds)
+    start + TimeSpan::from_secs(PERIOD.as_secs() * period + seconds)
 }
 
 #[derive(Clone, Copy)]

@@ -6,7 +6,7 @@ fn jukebox_hash(env: &TestEnvironmentHandle) -> ContractHash<JukeboxClient> {
     ContractHash::of_mock(&env.register_mock(jukebox::Jukebox::__mock))
 }
 
-fn new() -> Test {
+fn fixture() -> Test {
     Test::new(jukebox_hash)
 }
 
@@ -14,7 +14,7 @@ fn new() -> Test {
 // to their own artist. Pooled, Ben's listening would take almost all of Ana's fee too.
 #[test]
 fn a_fee_follows_its_listener() {
-    let t = new();
+    let t = fixture();
     let (ana, ben, indie, pop) = (who("ana"), who("ben"), who("indie"), who("pop"));
     t.fund(&[ana, ben], 1);
     t.subscribe(ana).assert_success();
@@ -64,7 +64,7 @@ fn a_split_adds_up_to_the_fee() {
 // A listener who played nothing gets the fee back.
 #[test]
 fn silence_is_refunded() {
-    let t = new();
+    let t = fixture();
     let ana = who("ana");
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
@@ -82,7 +82,7 @@ fn silence_is_refunded() {
 // artists with nobody cranking.
 #[test]
 fn renewing_settles_the_last_period() {
-    let t = new();
+    let t = fixture();
     let (ana, a, b) = (who("ana"), who("a"), who("b"));
     t.fund(&[ana], 2);
     t.subscribe(ana).assert_success();
@@ -111,7 +111,7 @@ fn a_crowd_pays_one_artist_in_one_block() {
 // count once there but twice in the totals.
 #[test]
 fn a_listeners_plays_go_one_a_block() {
-    let t = new();
+    let t = fixture();
     let (ana, a) = (who("ana"), who("a"));
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
@@ -128,7 +128,7 @@ fn a_listeners_plays_go_one_a_block() {
 // would credit its artists.
 #[test]
 fn a_ledger_is_settled_once() {
-    let t = new();
+    let t = fixture();
     let (ana, a) = (who("ana"), who("a"));
     t.fund(&[ana], 2);
     t.subscribe(ana).assert_success();
@@ -147,7 +147,7 @@ fn a_ledger_is_settled_once() {
 // block of the same period, refused outright.
 #[test]
 fn a_period_is_paid_for_once() {
-    let t = new();
+    let t = fixture();
     let ana = who("ana");
     t.fund(&[ana], 2);
     t.subscribe(ana).assert_success();
@@ -168,7 +168,7 @@ fn a_period_is_paid_for_once() {
 // commits only one.
 #[test]
 fn earnings_are_withdrawn_once() {
-    let t = new();
+    let t = fixture();
     let (ana, a) = (who("ana"), who("a"));
     t.fund(&[ana], 1);
     t.subscribe(ana).assert_success();
@@ -190,7 +190,7 @@ fn earnings_are_withdrawn_once() {
 // artists already in it are fine.
 #[test]
 fn a_listener_plays_at_most_max_artists_a_period() {
-    let t = new();
+    let t = fixture();
     let ana = who("ana");
     let artists = people("artist", MAX_ARTISTS + 1);
     t.fund(&[ana], 1);
@@ -230,7 +230,7 @@ fn a_listener_plays_at_most_max_artists_a_period() {
 // A period holds at most `max_plays` plays a listener, whatever the count asked for.
 #[test]
 fn a_listener_plays_at_most_max_plays_a_period() {
-    let t = new();
+    let t = fixture();
     let (ana, ben, a) = (who("ana"), who("ben"), who("a"));
     t.fund(&[ana, ben], 1);
     t.subscribe(ana).assert_success();
@@ -263,7 +263,7 @@ fn a_listener_plays_at_most_max_plays_a_period() {
 // Plays count only in a period the listener has paid for.
 #[test]
 fn plays_need_this_periods_fee() {
-    let t = new();
+    let t = fixture();
     let (ana, a) = (who("ana"), who("a"));
     t.fund(&[ana], 1);
     let not_subscribed = move |_: Setup, c: JukeboxClient| {
@@ -283,7 +283,7 @@ fn plays_need_this_periods_fee() {
 // A ledger is settled once its period is over, by anyone.
 #[test]
 fn a_ledger_settles_once_its_period_is_over() {
-    let t = new();
+    let t = fixture();
     let (ana, a) = (who("ana"), who("a"));
     t.fund(&[ana], 1);
     t.tx(who("settler"), move |_, c| {
@@ -296,7 +296,7 @@ fn a_ledger_settles_once_its_period_is_over() {
     t.subscribe(ana).assert_success();
     t.at(0, 10);
     t.play(ana, a, 1).assert_success();
-    t.at(0, 2_591_999);
+    t.at(0, PERIOD.as_secs() - 1);
     t.tx(who("settler"), move |_, c| {
         assert_eq!(
             c.try_settle(ana).unwrap_err().try_as(),
@@ -312,7 +312,7 @@ fn a_ledger_settles_once_its_period_is_over() {
 // first period.
 #[test]
 fn a_jukebox_starts_once_with_sensible_terms() {
-    let t = new();
+    let t = fixture();
     let config = t.call(who("viewer"), |_, c| c.config());
     t.tx(who("admin"), move |_, c| {
         assert_eq!(
@@ -370,7 +370,7 @@ fn a_jukebox_starts_once_with_sensible_terms() {
 // ledger not yet settled.
 #[test]
 fn the_jukebox_holds_what_it_owes() {
-    let t = new();
+    let t = fixture();
     let listeners = people("listener", 6);
     let artists = people("artist", 5);
     t.fund(&listeners, 6);

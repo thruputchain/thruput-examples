@@ -17,19 +17,19 @@ fn jukebox_hash(env: &TestEnvironmentHandle) -> ContractHash<JukeboxClient> {
 // Run `f` as `caller` in a transaction of its own, in the open block, require it to succeed, and
 // return the gas it used.
 fn gas(t: &Test, caller: ContractAddress, f: impl FnOnce(JukeboxClient)) -> u64 {
-    let gas = Arc::new(Mutex::new(0));
-    let used = Arc::clone(&gas);
+    let measured = Arc::new(Mutex::new(0));
+    let recorder = Arc::clone(&measured);
     let client = t.setup.jukebox.client();
     t.env
         .transact(move |tx| {
             tx.call(&caller).run(std::panic::AssertUnwindSafe(move || {
                 let before = stats::gas_remaining();
                 f(client);
-                *used.lock().unwrap() = before - stats::gas_remaining();
+                *recorder.lock().unwrap() = before - stats::gas_remaining();
             }))
         })
         .assert_success();
-    *gas.lock().unwrap()
+    *measured.lock().unwrap()
 }
 
 #[test]
