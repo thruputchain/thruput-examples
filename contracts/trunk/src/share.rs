@@ -129,8 +129,7 @@ fn build_outcome(plan: &[Segment], connected: &[bool], prices: &[u64]) -> Outcom
     let cost = plan
         .iter()
         .zip(&built)
-        .filter(|&(_, &on)| on)
-        .map(|(segment, _)| u128::from(segment.cost))
+        .filter_map(|(segment, &on)| on.then_some(u128::from(segment.cost)))
         .sum();
     let connected_prices: Vec<Option<u64>> = connected
         .iter()

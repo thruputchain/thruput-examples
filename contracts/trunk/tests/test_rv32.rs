@@ -51,6 +51,9 @@ fn guest_street() {
 #[ignore = "run via thruput test -p trunk"]
 fn guest_costs() {
     const SHARED: u64 = 1_000_000_000;
+    // The drop whose house ends up paying for the shared segment alone, and one left off.
+    const FIRST_DROP: u32 = 1;
+    const SECOND_DROP: u32 = 2;
     let t = Test::new(trunk_hash);
     let houses = people("house", MAX_SEGMENTS - 1);
     t.extend(segment_from(None, SHARED, None)).assert_success();
@@ -79,7 +82,7 @@ fn guest_costs() {
     }
     t.at(1_000);
     let quote = gas(&t, who("viewer"), |c| {
-        c.quote(1);
+        c.quote(FIRST_DROP);
     });
     let preview = gas(&t, who("viewer"), |c| {
         c.preview();
@@ -91,13 +94,17 @@ fn guest_costs() {
     });
     t.at(BIDDING.as_secs() + 1);
     let outcome = t.outcome().unwrap();
-    assert_eq!(outcome.prices.0[1], Some(SHARED));
-    assert!(outcome.prices.0[2..].iter().all(Option::is_none));
+    assert_eq!(outcome.prices.0[to_index(FIRST_DROP)], Some(SHARED));
+    assert!(
+        outcome.prices.0[to_index(SECOND_DROP)..]
+            .iter()
+            .all(Option::is_none)
+    );
     let claim_connected = gas(&t, who("claimer"), |c| {
-        c.claim(1);
+        c.claim(FIRST_DROP);
     });
     let claim_left_off = gas(&t, who("claimer"), |c| {
-        c.claim(2);
+        c.claim(SECOND_DROP);
     });
 
     println!("extend, the {MAX_SEGMENTS}th segment: {extend} gas");

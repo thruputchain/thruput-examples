@@ -155,8 +155,9 @@ fn extending_the_plan_never_raises_a_price() {
         t.bid(house, segment, amount).assert_success();
     }
     t.at(100);
-    let houses = [ANA_SEGMENT, BEN_SEGMENT, CAL_SEGMENT, DEE_SEGMENT];
-    assert_eq!(houses.map(|house| t.quote(house)), [600, 600, 800, 2_600]);
+    let house_segments = [ANA_SEGMENT, BEN_SEGMENT, CAL_SEGMENT, DEE_SEGMENT];
+    let quotes = || house_segments.map(|segment| t.quote(segment));
+    assert_eq!(quotes(), [600, 600, 800, 2_600]);
     let before = t.preview();
 
     // Eve, past Cal, bids too.
@@ -167,10 +168,11 @@ fn extending_the_plan_never_raises_a_price() {
     t.fund(&[eve], 2_000);
     t.bid(eve, eve_at, 2_000).assert_success();
     t.at(200);
-    assert_eq!(houses.map(|house| t.quote(house)), [540, 540, 540, 2_440]);
+    assert_eq!(quotes(), [540, 540, 540, 2_440]);
     // Dee's driveway is still too long for her bid; everyone the line reached pays less.
     let after = t.preview();
-    let prices = |outcome: &Outcome| houses.map(|house| outcome.prices.0[to_index(house)]);
+    let prices =
+        |outcome: &Outcome| house_segments.map(|segment| outcome.prices.0[to_index(segment)]);
     assert_eq!(prices(&before), [Some(700), Some(700), Some(1_200), None]);
     assert_eq!(prices(&after), [Some(600), Some(600), Some(700), None]);
     assert_eq!(after.prices.0[to_index(eve_at)], Some(850));
@@ -308,20 +310,20 @@ fn the_line_holds_what_it_owes() {
             plan.push(new);
             continue;
         }
-        let place = u32::try_from(rng.index(plan.len())).unwrap();
-        let Some(house) = plan[to_index(place)].house else {
+        let segment = u32::try_from(rng.index(plan.len())).unwrap();
+        let Some(house) = plan[to_index(segment)].house else {
             continue;
         };
         let amount = if rng.one_in(4) { 0 } else { rng.below(3_000) };
         // What the house has escrowed at its other segments.
         let escrowed: u64 = segments(&plan)
-            .filter(|&s| s != place && plan[to_index(s)].house == Some(house))
-            .map(|s| t.bid_of(s))
+            .filter(|&other| other != segment && plan[to_index(other)].house == Some(house))
+            .map(|other| t.bid_of(other))
             .sum();
         if escrowed + amount > FUNDS {
             continue;
         }
-        t.bid(house, place, amount).assert_success();
+        t.bid(house, segment, amount).assert_success();
         t.env.advance_block();
         assert_eq!(t.held(), bids_held(&t, &plan));
     }
@@ -329,15 +331,17 @@ fn the_line_holds_what_it_owes() {
     t.close();
     let outcome = t.call(who("settler"), |_, c| c.settle());
     assert!(outcome.revenue >= outcome.cost);
-    let mut open: Vec<u32> = segments(&plan).filter(|&s| t.bid_of(s) > 0).collect();
-    rng.shuffle(&mut open);
-    let mut expected: Vec<i128> = houses.iter().map(|&h| t.balance(h)).collect();
-    for (place, second) in open.into_iter().zip(1..) {
+    let mut unclaimed: Vec<u32> = segments(&plan)
+        .filter(|&segment| t.bid_of(segment) > 0)
+        .collect();
+    rng.shuffle(&mut unclaimed);
+    let mut expected: Vec<i128> = houses.iter().map(|&house| t.balance(house)).collect();
+    for (segment, second) in unclaimed.into_iter().zip(1..) {
         t.at(BIDDING.as_secs() + second);
-        let held = t.bid_of(place);
-        let paid = t.call(who("claimer"), move |_, c| c.claim(place));
-        let owner = plan[to_index(place)].house.unwrap();
-        let owner_at = houses.iter().position(|&h| h == owner).unwrap();
+        let held = t.bid_of(segment);
+        let paid = t.call(who("claimer"), move |_, c| c.claim(segment));
+        let owner = plan[to_index(segment)].house.unwrap();
+        let owner_at = houses.iter().position(|&house| house == owner).unwrap();
         expected[owner_at] += i128::from(held - paid);
         t.env.advance_block();
         assert_eq!(t.held(), bids_held(&t, &plan));
