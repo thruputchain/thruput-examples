@@ -63,8 +63,8 @@ pub struct Outcome {
 /// continues an earlier one, and the costs add up to at most `u64::MAX`.
 pub fn connect(plan: &[Segment], bids: &[Option<u64>]) -> Outcome {
     let mut connected: Vec<bool> = bids.iter().map(Option::is_some).collect();
-    // A guest's allocator frees nothing until the call ends, and a full plan can take 63 rounds,
-    // so every round prices into this one buffer.
+    // A guest's allocator frees nothing until the call ends, and a full plan can take a round per
+    // house, so every round prices into this one buffer.
     let mut prices = vec![0; plan.len()];
     loop {
         fill_prices(plan, &connected, &mut prices);
@@ -132,18 +132,18 @@ fn outcome(plan: &[Segment], connected: &[bool], prices: &[u64]) -> Outcome {
         .filter(|&(_, &on)| on)
         .map(|(segment, _)| u128::from(segment.cost))
         .sum();
-    let prices: Vec<Option<u64>> = connected
+    let connected_prices: Vec<Option<u64>> = connected
         .iter()
         .zip(prices)
         .map(|(&on, &price)| on.then_some(price))
         .collect();
-    let revenue = prices
+    let revenue = connected_prices
         .iter()
         .flatten()
         .map(|&price| u128::from(price))
         .sum();
     Outcome {
-        prices: VecM(prices),
+        prices: VecM(connected_prices),
         cost,
         revenue,
     }

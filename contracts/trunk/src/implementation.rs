@@ -62,7 +62,7 @@ pub struct Segment {
 
 /// A house's bid changed.
 #[derive(Event)]
-pub struct BidPlaced<'a> {
+pub struct BidChanged<'a> {
     #[topic]
     pub house: &'a ContractAddress,
     pub segment: u32,
@@ -121,7 +121,7 @@ pub struct Trunk {
     outcome: Value<Outcome>,
 }
 
-#[contract(throws(TrunkError, ERC20Error), emits(BidPlaced, Settled, Claimed))]
+#[contract(throws(TrunkError, ERC20Error), emits(BidChanged, Settled, Claimed))]
 impl Trunk {
     /// Plan a line. Callable once. The builder then lays out its segments with `extend`.
     pub fn initialize(&mut self, terms: Terms) {
@@ -191,7 +191,7 @@ impl Trunk {
         } else {
             slot.set_exclusive(&amount);
         }
-        log_event(&BidPlaced {
+        log_event(&BidChanged {
             house: &house,
             segment,
             amount,

@@ -53,9 +53,9 @@ fn overbidding_can_cost_more_than_a_connection_is_worth() {
     let (t, lane) = mill_lane_fixture();
     let outcome = run_mill_lane(&t, &lane.bids(ANA_VALUE, BEN_VALUE, CAL_VALUE, 2_600));
     let prices = &outcome.prices.0;
-    assert_eq!(prices[to_index(DEE)], Some(2_600));
-    assert_eq!(prices[to_index(ANA)], Some(600));
-    assert_eq!(prices[to_index(CAL)], Some(800));
+    assert_eq!(prices[to_index(DEE_SEGMENT)], Some(2_600));
+    assert_eq!(prices[to_index(ANA_SEGMENT)], Some(600));
+    assert_eq!(prices[to_index(CAL_SEGMENT)], Some(800));
     assert_eq!(t.balance(lane.dee), i128::from(LANE_FUNDS) - 2_600);
 }
 
@@ -69,10 +69,10 @@ fn a_bid_can_be_raised_lowered_and_withdrawn() {
     let (t, lane) = mill_lane_fixture();
     let funds = i128::from(LANE_FUNDS);
     for (amount, second) in [500, 800, 300, 0].into_iter().zip(100..) {
-        t.bid(lane.ana, ANA, amount).assert_success();
+        t.bid(lane.ana, ANA_SEGMENT, amount).assert_success();
         t.at(second);
         let escrowed = i128::from(amount);
-        assert_eq!(t.bid_of(ANA), amount);
+        assert_eq!(t.bid_of(ANA_SEGMENT), amount);
         assert_eq!(
             (t.balance(lane.ana), t.held()),
             (funds - escrowed, escrowed)
@@ -83,7 +83,7 @@ fn a_bid_can_be_raised_lowered_and_withdrawn() {
     t.settle().assert_success();
     t.at(BIDDING.as_secs() + 1);
     assert_eq!(
-        t.claim(ANA).assert_abort_as::<TrunkError>(),
+        t.claim(ANA_SEGMENT).assert_abort_as::<TrunkError>(),
         TrunkError::NothingToClaim
     );
 }
@@ -93,11 +93,12 @@ fn a_bid_can_be_raised_lowered_and_withdrawn() {
 #[test]
 fn a_house_bids_once_a_block() {
     let (t, lane) = mill_lane_fixture();
-    t.bid(lane.ana, ANA, ANA_VALUE).assert_success();
-    t.bid(lane.ana, ANA, ANA_VALUE).assert_commit_failed();
+    t.bid(lane.ana, ANA_SEGMENT, ANA_VALUE).assert_success();
+    t.bid(lane.ana, ANA_SEGMENT, ANA_VALUE)
+        .assert_commit_failed();
     t.at(100);
     let escrowed = i128::from(ANA_VALUE);
-    assert_eq!(t.bid_of(ANA), ANA_VALUE);
+    assert_eq!(t.bid_of(ANA_SEGMENT), ANA_VALUE);
     assert_eq!(
         (t.balance(lane.ana), t.held()),
         (i128::from(LANE_FUNDS) - escrowed, escrowed)
@@ -115,13 +116,13 @@ fn a_bid_is_claimed_once() {
     t.close();
     t.settle().assert_success();
     t.at(BIDDING.as_secs() + 1);
-    t.claim(ANA).assert_success();
-    t.claim(ANA).assert_commit_failed();
+    t.claim(ANA_SEGMENT).assert_success();
+    t.claim(ANA_SEGMENT).assert_commit_failed();
     t.at(BIDDING.as_secs() + 2);
     assert_eq!(t.balance(who("builder")), 700);
     assert_eq!(t.balance(lane.ana), i128::from(LANE_FUNDS) - 700);
     assert_eq!(
-        t.claim(ANA).assert_abort_as::<TrunkError>(),
+        t.claim(ANA_SEGMENT).assert_abort_as::<TrunkError>(),
         TrunkError::NothingToClaim
     );
 }
@@ -154,14 +155,14 @@ fn extending_the_plan_never_raises_a_price() {
         t.bid(house, segment, amount).assert_success();
     }
     t.at(100);
-    let houses = [ANA, BEN, CAL, DEE];
+    let houses = [ANA_SEGMENT, BEN_SEGMENT, CAL_SEGMENT, DEE_SEGMENT];
     assert_eq!(houses.map(|house| t.quote(house)), [600, 600, 800, 2_600]);
     let before = t.preview();
 
     // Eve, past Cal, bids too.
     let eve = who("eve");
     let eve_at = t.call(who("builder"), move |_, c| {
-        c.extend(segment(Some(CAL), 150, Some(eve)))
+        c.extend(segment_from(Some(CAL_SEGMENT), 150, Some(eve)))
     });
     t.fund(&[eve], 2_000);
     t.bid(eve, eve_at, 2_000).assert_success();
@@ -178,23 +179,23 @@ fn extending_the_plan_never_raises_a_price() {
 #[test]
 fn only_the_builder_extends_the_plan() {
     let t = Test::new(trunk_hash);
-    let r = t.tx(who("ana"), |_, c| c.extend(segment(None, 100, None)));
+    let r = t.tx(who("ana"), |_, c| c.extend(segment_from(None, 100, None)));
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::NotBuilder);
 }
 
 #[test]
 fn a_segment_continues_one_already_planned() {
     let t = Test::new(trunk_hash);
-    let r = t.extend(segment(Some(0), 100, None));
+    let r = t.extend(segment_from(Some(0), 100, None));
     assert_eq!(
         r.assert_abort_as::<TrunkError>(),
         TrunkError::InvalidSegment
     );
-    t.extend(segment(None, 100, None)).assert_success();
+    t.extend(segment_from(None, 100, None)).assert_success();
     t.at(2);
-    t.extend(segment(Some(0), 100, None)).assert_success();
+    t.extend(segment_from(Some(0), 100, None)).assert_success();
     t.at(3);
-    let r = t.extend(segment(Some(2), 100, None));
+    let r = t.extend(segment_from(Some(2), 100, None));
     assert_eq!(
         r.assert_abort_as::<TrunkError>(),
         TrunkError::InvalidSegment
@@ -205,28 +206,29 @@ fn a_segment_continues_one_already_planned() {
 fn a_plan_has_at_most_max_segments() {
     let t = Test::new(trunk_hash);
     for second in 0..u64::from(MAX_SEGMENTS) {
-        t.extend(segment(None, 1, None)).assert_success();
+        t.extend(segment_from(None, 1, None)).assert_success();
         t.at(2 + second);
     }
-    let r = t.extend(segment(None, 1, None));
+    let r = t.extend(segment_from(None, 1, None));
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::PlanFull);
 }
 
 #[test]
 fn a_plan_costs_at_most_a_u64() {
     let t = Test::new(trunk_hash);
-    t.extend(segment(None, u64::MAX - 1, None)).assert_success();
+    t.extend(segment_from(None, u64::MAX - 1, None))
+        .assert_success();
     t.at(2);
-    t.extend(segment(None, 1, None)).assert_success();
+    t.extend(segment_from(None, 1, None)).assert_success();
     t.at(3);
-    let r = t.extend(segment(None, 1, None));
+    let r = t.extend(segment_from(None, 1, None));
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::PlanTooCostly);
 }
 
 #[test]
 fn only_the_house_bids_for_its_segment() {
     let (t, lane) = mill_lane_fixture();
-    let r = t.bid(lane.ben, ANA, 800);
+    let r = t.bid(lane.ben, ANA_SEGMENT, 800);
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::NotTheHouse);
     // Nobody lives at the junction.
     let r = t.bid(lane.ana, 0, 800);
@@ -238,18 +240,18 @@ fn only_the_house_bids_for_its_segment() {
 #[test]
 fn bidding_and_planning_stop_at_the_close() {
     let (t, lane) = mill_lane_fixture();
-    t.bid(lane.ana, ANA, 800).assert_success();
+    t.bid(lane.ana, ANA_SEGMENT, 800).assert_success();
     assert_eq!(
         t.settle().assert_abort_as::<TrunkError>(),
         TrunkError::BiddingOpen
     );
     t.close();
-    let r = t.bid(lane.ana, ANA, 0);
+    let r = t.bid(lane.ana, ANA_SEGMENT, 0);
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::BiddingClosed);
-    let r = t.extend(segment(Some(ANA), 100, None));
+    let r = t.extend(segment_from(Some(ANA_SEGMENT), 100, None));
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::BiddingClosed);
     assert_eq!(
-        t.claim(ANA).assert_abort_as::<TrunkError>(),
+        t.claim(ANA_SEGMENT).assert_abort_as::<TrunkError>(),
         TrunkError::NotSettled
     );
 }
@@ -301,7 +303,7 @@ fn the_line_holds_what_it_owes() {
             let from = (!plan.is_empty() && !rng.one_in(4))
                 .then(|| u32::try_from(rng.index(plan.len())).unwrap());
             let house = (!rng.one_in(3)).then(|| houses[rng.index(houses.len())]);
-            let new = segment(from, 1 + rng.below(2_000), house);
+            let new = segment_from(from, 1 + rng.below(2_000), house);
             t.extend(new).assert_success();
             plan.push(new);
             continue;

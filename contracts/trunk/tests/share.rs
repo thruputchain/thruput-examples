@@ -8,6 +8,8 @@ use trunk::share::{connect, prices};
 
 /// Random plans and what a connection is worth to each house in them.
 const INSTANCES: u32 = 2_000;
+/// Joint deviations each random group tries.
+const GROUP_DEVIATIONS: u32 = 50;
 
 /// A random plan of up to 10 segments, and the value of a connection to the house at each: `None`
 /// where there is none.
@@ -20,7 +22,7 @@ fn instance(rng: &mut Rng) -> (Vec<Segment>, Vec<Option<u64>>) {
         let cost = if rng.one_in(8) { 0 } else { rng.below(1_000) };
         let value = (!rng.one_in(4)).then(|| rng.below(1_500));
         let house = value.map(|_| who(&format!("house{i}")));
-        plan.push(segment(from, cost, house));
+        plan.push(segment_from(from, cost, house));
         values.push(value);
     }
     (plan, values)
@@ -114,12 +116,11 @@ fn no_group_gains_by_bidding_together() {
         let group: Vec<usize> = (0..size)
             .map(|_| candidates.swap_remove(rng.index(candidates.len())))
             .collect();
-        let truthful_prices = truthful_prices(&plan, &values);
-        for _ in 0..50 {
+        let honest_prices = truthful_prices(&plan, &values);
+        for _ in 0..GROUP_DEVIATIONS {
             let mut lie = values.clone();
             for &member in &group {
-                let options =
-                    deviations(&mut rng, values[member].unwrap(), truthful_prices[member]);
+                let options = deviations(&mut rng, values[member].unwrap(), honest_prices[member]);
                 lie[member] = options[rng.index(options.len())];
             }
             let gain = gains(&plan, &values, &lie);
@@ -148,8 +149,8 @@ fn the_line_reaches_the_largest_set_that_can_pay() {
             for (bit, &house) in bidders.iter().enumerate() {
                 members[house] = subset >> bit & 1 == 1;
             }
-            let prices = prices(&plan, &members);
-            let can_pay = (0..plan.len()).all(|i| !members[i] || bids[i] >= Some(prices[i]));
+            let subset_prices = prices(&plan, &members);
+            let can_pay = (0..plan.len()).all(|i| !members[i] || bids[i] >= Some(subset_prices[i]));
             if can_pay {
                 assert!(
                     (0..plan.len()).all(|i| !members[i] || connected[i]),
@@ -223,10 +224,10 @@ fn a_new_house_never_raises_a_price() {
 #[test]
 fn a_segment_worth_building_can_go_unbuilt() {
     let plan = [
-        segment(None, 100, None),
-        segment(Some(0), 0, Some(who("ana"))),
-        segment(Some(0), 0, Some(who("ben"))),
-        segment(Some(0), 0, Some(who("cal"))),
+        segment_from(None, 100, None),
+        segment_from(Some(0), 0, Some(who("ana"))),
+        segment_from(Some(0), 0, Some(who("ben"))),
+        segment_from(Some(0), 0, Some(who("cal"))),
     ];
     let outcome = connect(&plan, &[None, Some(70), Some(20), Some(20)]);
     assert!(outcome.prices.0.iter().all(Option::is_none));
@@ -241,7 +242,7 @@ fn a_full_outcome_fits_a_return() {
     // long as they can be.
     let cost = u64::MAX / u64::from(MAX_SEGMENTS);
     let plan: Vec<Segment> = (0..MAX_SEGMENTS)
-        .map(|i| segment(i.checked_sub(1), cost, Some(who(&format!("house{i}")))))
+        .map(|i| segment_from(i.checked_sub(1), cost, Some(who(&format!("house{i}")))))
         .collect();
     let bids = vec![Some(u64::MAX); plan.len()];
     let outcome = connect(&plan, &bids);

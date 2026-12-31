@@ -53,12 +53,12 @@ fn guest_costs() {
     const SHARED: u64 = 1_000_000_000;
     let t = Test::new(trunk_hash);
     let houses = people("house", MAX_SEGMENTS - 1);
-    t.extend(segment(None, SHARED, None)).assert_success();
+    t.extend(segment_from(None, SHARED, None)).assert_success();
     let mut extend = 0;
     for (&house, second) in houses.iter().zip(2..) {
         t.at(second);
         extend = gas(&t, who("builder"), move |c| {
-            c.extend(segment(Some(0), 0, Some(house)));
+            c.extend(segment_from(Some(0), 0, Some(house)));
         });
     }
     t.fund(&houses, SHARED);
@@ -101,8 +101,9 @@ fn guest_costs() {
     println!("extend, the {MAX_SEGMENTS}th segment: {extend} gas");
     println!("bid, beside {} others: {bid} gas", MAX_SEGMENTS - 2);
     println!("quote, {MAX_SEGMENTS} segments: {quote} gas");
-    println!("preview, {MAX_SEGMENTS} segments, 63 rounds: {preview} gas");
-    println!("settle, {MAX_SEGMENTS} segments, 63 rounds: {settle} gas");
+    let rounds = MAX_SEGMENTS - 1;
+    println!("preview, {MAX_SEGMENTS} segments, {rounds} rounds: {preview} gas");
+    println!("settle, {MAX_SEGMENTS} segments, {rounds} rounds: {settle} gas");
     println!("claim, connected: {claim_connected} gas");
     println!("claim, left off: {claim_left_off} gas");
     for used in [
