@@ -90,9 +90,9 @@ fn truthful_bidding_is_best() {
             let honest = gains(&plan, &values, &bids)[house];
             let truthful_price = truthful_prices(&plan, &values)[house];
             for bid in deviations(&mut rng, value, truthful_price) {
-                let mut lie = bids.clone();
-                lie[house] = bid;
-                let gain = gains(&plan, &values, &lie)[house];
+                let mut deviation = bids.clone();
+                deviation[house] = bid;
+                let gain = gains(&plan, &values, &deviation)[house];
                 assert!(gain <= honest, "{plan:?} {bids:?}: {house} bids {bid:?}");
             }
         }
@@ -118,17 +118,17 @@ fn no_group_gains_by_bidding_together() {
             .collect();
         let honest_prices = truthful_prices(&plan, &values);
         for _ in 0..GROUP_DEVIATIONS {
-            let mut lie = values.clone();
+            let mut deviation = values.clone();
             for &member in &group {
                 let options = deviations(&mut rng, values[member].unwrap(), honest_prices[member]);
-                lie[member] = options[rng.index(options.len())];
+                deviation[member] = options[rng.index(options.len())];
             }
-            let gain = gains(&plan, &values, &lie);
-            let none_worse = group.iter().all(|&m| gain[m] >= honest[m]);
-            let one_better = group.iter().any(|&m| gain[m] > honest[m]);
+            let gain = gains(&plan, &values, &deviation);
+            let none_worse = group.iter().all(|&member| gain[member] >= honest[member]);
+            let one_better = group.iter().any(|&member| gain[member] > honest[member]);
             assert!(
                 !(none_worse && one_better),
-                "{plan:?} {values:?}: {group:?} bid {lie:?}"
+                "{plan:?} {values:?}: {group:?} bid {deviation:?}"
             );
         }
     }

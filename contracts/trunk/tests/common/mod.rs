@@ -12,6 +12,8 @@ pub use trunk::{MAX_SEGMENTS, Outcome, Segment, Terms, TrunkClient, TrunkError};
 pub const START: u64 = 4_000_000_000;
 /// How long bidding stays open.
 pub const BIDDING: TimeSpan = TimeSpan::from_days(30);
+/// What each house on Mill Lane is given to bid with.
+pub const LANE_FUNDS: u64 = 3_000;
 
 pub fn who(name: &str) -> ContractAddress {
     ContractAddress::named(name)
@@ -233,8 +235,6 @@ pub const ANA_SEGMENT: u32 = 1;
 pub const BEN_SEGMENT: u32 = 2;
 pub const CAL_SEGMENT: u32 = 4;
 pub const DEE_SEGMENT: u32 = 5;
-/// What each house on the lane is given to bid with.
-pub const LANE_FUNDS: u64 = 3_000;
 // What a connection is worth to each.
 pub const ANA_VALUE: u64 = 800;
 pub const BEN_VALUE: u64 = 750;

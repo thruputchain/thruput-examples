@@ -266,7 +266,7 @@ impl Trunk {
 
     /// Segment `segment` of the plan.
     pub fn segment(&self, segment: u32) -> Segment {
-        ensure(segment < self.segments.len(), TrunkError::NoSuchSegment);
+        self.ensure_planned(segment);
         self.segments.at(segment).get()
     }
 
@@ -282,7 +282,7 @@ impl Trunk {
     /// What the house at the end of `segment` would pay if it and every house bidding now were
     /// connected. Each neighbour who joins lowers it.
     pub fn quote(&self, segment: u32) -> u64 {
-        ensure(segment < self.segments.len(), TrunkError::NoSuchSegment);
+        self.ensure_planned(segment);
         let (plan, bids) = self.plan_and_bids();
         let mut connected: Vec<bool> = bids.iter().map(Option::is_some).collect();
         let at = index(segment);
@@ -319,6 +319,11 @@ impl Trunk {
             TrunkError::BiddingClosed,
         );
         terms
+    }
+
+    // `NoSuchSegment` unless `segment` is in the plan.
+    fn ensure_planned(&self, segment: u32) {
+        ensure(segment < self.segments.len(), TrunkError::NoSuchSegment);
     }
 
     // Every segment of the plan, and the bid at the end of each.

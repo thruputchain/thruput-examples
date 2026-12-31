@@ -337,8 +337,8 @@ fn the_line_holds_what_it_owes() {
         let held = t.bid_of(place);
         let paid = t.call(who("claimer"), move |_, c| c.claim(place));
         let owner = plan[to_index(place)].house.unwrap();
-        let owner = houses.iter().position(|&h| h == owner).unwrap();
-        expected[owner] += i128::from(held - paid);
+        let owner_at = houses.iter().position(|&h| h == owner).unwrap();
+        expected[owner_at] += i128::from(held - paid);
         t.env.advance_block();
         assert_eq!(t.held(), bids_held(&t, &plan));
     }

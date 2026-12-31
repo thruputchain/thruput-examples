@@ -54,6 +54,7 @@ fn guest_costs() {
     let t = Test::new(trunk_hash);
     let houses = people("house", MAX_SEGMENTS - 1);
     t.extend(segment_from(None, SHARED, None)).assert_success();
+    // Keep the last measurement: the segment that fills the plan.
     let mut extend = 0;
     for (&house, second) in houses.iter().zip(2..) {
         t.at(second);
@@ -65,6 +66,7 @@ fn guest_costs() {
 
     // With `n` houses connected, each pays `SHARED / n`, rounded up. The house at segment `n` bids
     // a unit less than that, so it is the one dropped when `n` are left.
+    // Keep the last measurement: the bid beside every other house's.
     let mut bid = 0;
     for (&house, n) in houses.iter().zip(1..) {
         let amount = if n == 1 {
