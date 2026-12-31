@@ -65,18 +65,18 @@ pub fn connect(plan: &[Segment], bids: &[Option<u64>]) -> Outcome {
     let mut connected: Vec<bool> = bids.iter().map(Option::is_some).collect();
     // A guest's allocator frees nothing until the call ends, and a full plan can take a round per
     // house, so every round prices into this one buffer.
-    let mut prices = vec![0; plan.len()];
+    let mut round_prices = vec![0; plan.len()];
     loop {
-        fill_prices(plan, &connected, &mut prices);
+        fill_prices(plan, &connected, &mut round_prices);
         let mut dropped = false;
-        for ((on, bid), &price) in connected.iter_mut().zip(bids).zip(&prices) {
+        for ((on, bid), &price) in connected.iter_mut().zip(bids).zip(&round_prices) {
             if *on && bid.is_some_and(|bid| bid < price) {
                 *on = false;
                 dropped = true;
             }
         }
         if !dropped {
-            return build_outcome(plan, &connected, &prices);
+            return build_outcome(plan, &connected, &round_prices);
         }
     }
 }
@@ -86,9 +86,9 @@ pub fn connect(plan: &[Segment], bids: &[Option<u64>]) -> Outcome {
 ///
 /// `plan` must be valid, as for [`connect`].
 pub fn prices(plan: &[Segment], connected: &[bool]) -> Vec<u64> {
-    let mut prices = vec![0; plan.len()];
-    fill_prices(plan, connected, &mut prices);
-    prices
+    let mut filled = vec![0; plan.len()];
+    fill_prices(plan, connected, &mut filled);
+    filled
 }
 
 // `prices`, written into a buffer of one entry a segment.

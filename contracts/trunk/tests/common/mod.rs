@@ -20,7 +20,7 @@ pub fn who(name: &str) -> ContractAddress {
 }
 
 /// `count` addresses, named `prefix0`, `prefix1`, and so on.
-pub fn people(prefix: &str, count: u32) -> Vec<ContractAddress> {
+pub fn named(prefix: &str, count: u32) -> Vec<ContractAddress> {
     (0..count).map(|i| who(&format!("{prefix}{i}"))).collect()
 }
 
@@ -341,7 +341,7 @@ pub fn mill_lane(code: ContractCode) {
 pub fn street(code: ContractCode, count: u32) {
     const BID: u64 = 1_000;
     let t = Test::new(code);
-    let houses = people("house", count);
+    let houses = named("house", count);
     let shared = u64::from(count) * 100;
     t.extend(segment_from(None, shared, None)).assert_success();
     for (&house, second) in houses.iter().zip(2..) {

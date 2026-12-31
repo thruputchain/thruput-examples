@@ -145,10 +145,10 @@ impl Trunk {
     pub fn extend(&mut self, segment: Segment) -> u32 {
         let terms = self.open_terms();
         ensure(get_caller() == terms.builder, TrunkError::NotBuilder);
-        let count = self.segments.len();
-        ensure(count < MAX_SEGMENTS, TrunkError::PlanFull);
+        let next_index = self.segments.len();
+        ensure(next_index < MAX_SEGMENTS, TrunkError::PlanFull);
         if let Some(from) = segment.from {
-            ensure(from < count, TrunkError::InvalidSegment);
+            ensure(from < next_index, TrunkError::InvalidSegment);
         }
         let planned_cost = self.planned_cost.try_get().none_if_missing().unwrap_or(0);
         let planned_cost = planned_cost
@@ -156,7 +156,7 @@ impl Trunk {
             .or_throw(TrunkError::PlanTooCostly);
         self.planned_cost.set(&planned_cost);
         self.segments.push_with(|slot| slot.set(&segment));
-        count
+        next_index
     }
 
     /// Bid `amount` for the house at the end of `segment`: the most it will pay to be connected.

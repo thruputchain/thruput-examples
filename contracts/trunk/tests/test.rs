@@ -235,7 +235,8 @@ fn only_the_house_bids_for_its_segment() {
     // Nobody lives at the junction.
     let r = t.bid(lane.ana, 0, 800);
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::NotTheHouse);
-    let r = t.bid(lane.ana, 6, 800);
+    let past_the_plan = u32::try_from(lane.plan().len()).unwrap();
+    let r = t.bid(lane.ana, past_the_plan, 800);
     assert_eq!(r.assert_abort_as::<TrunkError>(), TrunkError::NoSuchSegment);
 }
 
@@ -294,7 +295,7 @@ fn a_line_is_initialized_once_with_a_close_ahead() {
 fn the_line_holds_what_it_owes() {
     const FUNDS: u64 = 10_000;
     let mut rng = Rng::new(6);
-    let houses = people("house", 12);
+    let houses = named("house", 12);
     let t = Test::new(trunk_hash);
     t.fund(&houses, FUNDS);
 
