@@ -264,7 +264,7 @@ impl Trunk {
         self.segments.len()
     }
 
-    /// Segment `segment` of the plan.
+    /// The segment at index `segment`, as the builder laid it out.
     pub fn segment(&self, segment: u32) -> Segment {
         self.ensure_planned(segment);
         self.segments.at(segment).get()

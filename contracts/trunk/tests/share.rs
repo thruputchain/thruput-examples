@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use trunk::share::{connect, prices};
 
-/// Random plans and what a connection is worth to each house in them.
+/// How many random plans each test checks.
 const INSTANCES: u32 = 2_000;
 /// Joint deviations each random group tries.
 const GROUP_DEVIATIONS: u32 = 50;
@@ -172,15 +172,15 @@ fn the_builder_is_paid_at_least_its_cost() {
     for _ in 0..INSTANCES {
         let (plan, bids) = instance(&mut rng);
         let outcome = connect(&plan, &bids);
-        for (bid, price) in bids.iter().zip(&outcome.prices.0) {
-            assert!(price.is_none_or(|price| bid >= &Some(price)));
+        for (&bid, &price) in bids.iter().zip(&outcome.prices.0) {
+            assert!(price.is_none_or(|paid| bid >= Some(paid)));
         }
         // How many connected houses are beyond each segment.
         let mut beyond: Vec<u128> = outcome
             .prices
             .0
             .iter()
-            .map(|p| u128::from(p.is_some()))
+            .map(|price| u128::from(price.is_some()))
             .collect();
         for (i, segment) in plan.iter().enumerate().rev() {
             if let Some(from) = segment.from {

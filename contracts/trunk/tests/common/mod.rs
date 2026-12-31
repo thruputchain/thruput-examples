@@ -230,15 +230,21 @@ pub struct MillLane {
     pub dee: ContractAddress,
 }
 
-// The segments their houses are at, in the plan below.
+/// The segment Ana's house is at, in [`MillLane::plan`].
 pub const ANA_SEGMENT: u32 = 1;
+/// The segment Ben's house is at.
 pub const BEN_SEGMENT: u32 = 2;
+/// The segment Cal's house is at.
 pub const CAL_SEGMENT: u32 = 4;
+/// The segment Dee's house is at.
 pub const DEE_SEGMENT: u32 = 5;
-// What a connection is worth to each.
+/// What a connection is worth to Ana.
 pub const ANA_VALUE: u64 = 800;
+/// What a connection is worth to Ben.
 pub const BEN_VALUE: u64 = 750;
+/// What a connection is worth to Cal.
 pub const CAL_VALUE: u64 = 1_200;
+/// What a connection is worth to Dee.
 pub const DEE_VALUE: u64 = 1_000;
 
 impl MillLane {

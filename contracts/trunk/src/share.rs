@@ -76,7 +76,7 @@ pub fn connect(plan: &[Segment], bids: &[Option<u64>]) -> Outcome {
             }
         }
         if !dropped {
-            return outcome(plan, &connected, &prices);
+            return build_outcome(plan, &connected, &prices);
         }
     }
 }
@@ -118,7 +118,7 @@ fn fill_prices(plan: &[Segment], connected: &[bool], prices: &mut [u64]) {
 
 // The outcome once nobody is dropped: the connected houses' prices, the cost of every segment one
 // of them is beyond, and what they pay in all.
-fn outcome(plan: &[Segment], connected: &[bool], prices: &[u64]) -> Outcome {
+fn build_outcome(plan: &[Segment], connected: &[bool], prices: &[u64]) -> Outcome {
     // A segment is built if a connected house is at its end, or it leads to one that is built.
     let mut built = connected.to_vec();
     for (i, segment) in plan.iter().enumerate().rev() {
