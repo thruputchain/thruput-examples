@@ -58,8 +58,8 @@ pub const MIN_OPTIONS: u32 = 2;
 pub const MAX_OPTIONS: u32 = 8;
 
 /// The most members [`resolve`] takes. Seats, and the places where each seat's rankers start in a
-/// list of every delegation, are numbered with `u16`.
-pub const MAX_ELECTORS: u32 = (u16::MAX as u32 - 1) / MAX_RANKS;
+/// list of every delegation, are numbered with `u16`, below `u16::MAX`.
+pub const MAX_ELECTORS: u32 = ((1 << u16::BITS) - 2) / MAX_RANKS;
 
 /// Each option's weight, indexed by option.
 pub type Totals = VecM<u64, MAX_OPTIONS>;
@@ -165,7 +165,7 @@ impl Resolution<'_> {
     }
 
     /// The option the weight of the member at `seat` goes to: its late vote if it cast one, and
-    /// otherwise its voter's vote.
+    /// otherwise its voter's vote, or `None` if no chain reaches a vote.
     pub fn choice(&self, seat: Seat) -> Option<u32> {
         let voter = self.voter(seat).map(|v| &self.electors[to_index(v)]);
         self.electors[to_index(seat)]
