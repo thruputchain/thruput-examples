@@ -242,6 +242,7 @@ pub struct Tallied {
 /// - Tallies write the same outcome whoever runs them, so tallies in one block merge.
 #[storage]
 pub struct Relay {
+    /// The assembly's terms, fixed when it starts.
     terms: Value<Terms>,
     /// Each member's record, by seat.
     records: Vector<Value<Member>>,
@@ -365,10 +366,12 @@ impl Relay {
     /// the ranking the caller's delegators saw at the freeze.
     pub fn delegate(&mut self, delegates: Delegates) {
         let (seat, mut member) = self.caller_record();
-        let members = self.records.len();
+        let member_count = self.records.len();
         for (rank, &delegate) in delegates.iter().enumerate() {
             ensure(
-                delegate != seat && delegate < members && !delegates[..rank].contains(&delegate),
+                delegate != seat
+                    && delegate < member_count
+                    && !delegates[..rank].contains(&delegate),
                 RelayError::InvalidDelegates,
             );
         }
@@ -433,7 +436,7 @@ impl Relay {
     }
 
     /// How many members the assembly has.
-    pub fn members(&self) -> u32 {
+    pub fn member_count(&self) -> u32 {
         self.records.len()
     }
 

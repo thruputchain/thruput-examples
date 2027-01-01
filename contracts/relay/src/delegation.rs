@@ -59,6 +59,7 @@ pub const MAX_OPTIONS: u32 = 8;
 
 /// The most members [`resolve`] takes. Seats, and the places where each seat's rankers start in a
 /// list of every delegation, are numbered with `u16`, below `u16::MAX`.
+// `(1 << u16::BITS) - 2` is `u16::MAX - 1`, as a `u32`.
 pub const MAX_ELECTORS: u32 = ((1 << u16::BITS) - 2) / MAX_RANKS;
 
 /// Each option's weight, indexed by option.
@@ -182,7 +183,8 @@ pub struct Outcome {
     pub totals: Totals,
     /// The weight of members who did not vote and whose delegations reach no vote.
     pub unrepresented: u64,
-    /// The option with the most weight, or `None` if two or more share the most.
+    /// The option with the most weight, or `None` if two or more share the most, or nothing was
+    /// counted.
     pub winner: Option<u32>,
     /// The most weight whose way one member's votes decided: its own, if it voted, and that of
     /// everyone whose chain ends at its vote from before the freeze.
@@ -269,10 +271,11 @@ pub fn count_votes(electors: &[Elector], options: u32) -> Outcome {
         }
     }
 
+    let winner = winner(&totals);
     Outcome {
-        winner: winner(&totals),
         totals: totals.try_into().expect("at most `MAX_OPTIONS` options"),
         unrepresented,
+        winner,
         heaviest: decided.into_iter().max().map_or(0, u64::from),
         longest,
     }

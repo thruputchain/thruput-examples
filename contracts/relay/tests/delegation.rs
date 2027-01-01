@@ -23,9 +23,11 @@ fn highest_first(acts: &[Act], start: usize) -> Option<Vec<usize>> {
         .map(|(chain, _)| chain)
 }
 
-/// Every chain of delegations from `start` that ends at a voter and visits nobody twice, with the
-/// rank of each hop.
-fn all_chains(acts: &[Act], start: usize) -> Vec<(Vec<usize>, Vec<usize>)> {
+/// A chain of seats, `start` first, and the rank of each hop.
+type Chain = (Vec<usize>, Vec<usize>);
+
+/// Every chain of delegations from `start` that ends at a voter and visits nobody twice.
+fn all_chains(acts: &[Act], start: usize) -> Vec<Chain> {
     let mut found = Vec::new();
     let mut chain = vec![start];
     let mut ranks = Vec::new();
@@ -33,12 +35,8 @@ fn all_chains(acts: &[Act], start: usize) -> Vec<(Vec<usize>, Vec<usize>)> {
     found
 }
 
-fn extend(
-    acts: &[Act],
-    chain: &mut Vec<usize>,
-    ranks: &mut Vec<usize>,
-    found: &mut Vec<(Vec<usize>, Vec<usize>)>,
-) {
+/// `all_chains`'s recursion: every way to finish `chain`, whose hops had `ranks`.
+fn extend(acts: &[Act], chain: &mut Vec<usize>, ranks: &mut Vec<usize>, found: &mut Vec<Chain>) {
     let last = *chain.last().unwrap();
     let delegates = match &acts[last] {
         Act::Vote(_) => {
@@ -64,7 +62,7 @@ fn index(seat: Seat) -> usize {
     usize::try_from(seat).unwrap()
 }
 
-fn seat(index: usize) -> Seat {
+fn to_seat(index: usize) -> Seat {
     Seat::try_from(index).unwrap()
 }
 
@@ -81,11 +79,15 @@ fn the_shortest_chain_with_the_highest_ranks_wins() {
         let resolution = resolve(&electors);
         for start in 0..acts.len() {
             let chain = shortest_then_highest(&acts, start);
-            let s = seat(start);
-            let voter = chain.as_ref().map(|c| seat(*c.last().unwrap()));
+            let seat = to_seat(start);
+            let voter = chain.as_ref().map(|c| to_seat(*c.last().unwrap()));
             let hops = chain.as_ref().map(|c| u32::try_from(c.len() - 1).unwrap());
-            let next = chain.as_ref().and_then(|c| c.get(1)).map(|&n| seat(n));
-            let found = (resolution.voter(s), resolution.hops(s), resolution.next(s));
+            let next = chain.as_ref().and_then(|c| c.get(1)).map(|&n| to_seat(n));
+            let found = (
+                resolution.voter(seat),
+                resolution.hops(seat),
+                resolution.next(seat),
+            );
             assert_eq!(found, (voter, hops, next), "{acts:?}, seat {start}");
         }
     }
@@ -101,12 +103,12 @@ fn whoever_carries_your_weight_carries_it_as_their_own() {
             let acts = random_acts(&mut rng, members, vote_one_in, 3);
             let electors = electors(&acts);
             let resolution = resolve(&electors);
-            for s in 0..members {
-                let Some(next) = resolution.next(s) else {
+            for seat in 0..members {
+                let Some(next) = resolution.next(seat) else {
                     continue;
                 };
-                assert_eq!(resolution.voter(s), resolution.voter(next));
-                assert_eq!(resolution.hops(s), resolution.hops(next).map(|h| h + 1));
+                assert_eq!(resolution.voter(seat), resolution.voter(next));
+                assert_eq!(resolution.hops(seat), resolution.hops(next).map(|h| h + 1));
             }
         }
     }
@@ -144,7 +146,7 @@ fn first_choices_first_can_carry_your_weight_where_your_delegate_does_not_go() {
     let resolution = resolve(&electors);
     let routes: Vec<_> = [ANA, BEN, CAL]
         .into_iter()
-        .map(|s| (resolution.next(s), resolution.voter(s)))
+        .map(|seat| (resolution.next(seat), resolution.voter(seat)))
         .collect();
     assert_eq!(
         routes,
@@ -226,7 +228,7 @@ fn a_late_vote_moves_its_own_weight_and_no_more() {
 
         let late = index(rng.seat(members));
         let option = u32::try_from(rng.below(3)).unwrap();
-        let was = resolve(&electors).choice(seat(late));
+        let was = resolve(&electors).choice(to_seat(late));
         electors[late] = elector(&acts[late], weights[late], Some(option));
         let after = count_votes(&electors, 3);
 
