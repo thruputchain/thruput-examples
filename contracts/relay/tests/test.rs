@@ -223,9 +223,9 @@ fn a_motion_gives_members_time() {
     let close = freeze + QUIET;
     let second = TimeSpan::from_secs(1);
     for (options, freeze, close) in [
-        (2, freeze - second, close),
-        (2, freeze, close - second),
-        (1, freeze, close),
+        (MIN_OPTIONS, freeze - second, close),
+        (MIN_OPTIONS, freeze, close - second),
+        (MIN_OPTIONS - 1, freeze, close),
         (MAX_OPTIONS + 1, freeze, close),
     ] {
         refused(table(options, freeze, close), RelayError::InvalidMotion);
@@ -446,7 +446,7 @@ fn members_never_cost_more_than_their_seats() {
     });
     t.next_block();
     t.enroll(&[(who("founder"), 1)]);
-    let funds = per_seat * i128::from(COUNT);
+    let budget = per_seat * i128::from(COUNT);
     let before_enrolling = held();
     t.enroll(&members);
     let enrolled = held();
@@ -480,8 +480,8 @@ fn members_never_cost_more_than_their_seats() {
     assert!(record.frozen.is_some() && record.ballot.unwrap().late.is_some());
 
     let seats = (before_enrolling - enrolled) + (tabled - held());
-    assert!(seats <= funds, "{seats} > {funds}");
-    println!("{COUNT} seats at their largest: {seats} of {funds} base units");
+    assert!(seats <= budget, "{seats} > {budget}");
+    println!("{COUNT} seats at their largest: {seats} of {budget} base units");
 }
 
 // The codes of the conflicts that kept a transaction out of its block.

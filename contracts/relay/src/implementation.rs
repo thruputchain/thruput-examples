@@ -1,4 +1,6 @@
-use crate::delegation::{self, Elector, MAX_ELECTORS, MAX_OPTIONS, MAX_RANKS, Outcome, Seat};
+use crate::delegation::{
+    self, Elector, MAX_ELECTORS, MAX_OPTIONS, MAX_RANKS, MIN_OPTIONS, Outcome, Seat,
+};
 use alloc::vec::Vec;
 use thruput_sdk::storage::{Map, Value, Vector};
 use thruput_sdk::*;
@@ -279,11 +281,11 @@ impl Relay {
         self.ensure_chair();
         ensure(!self.pending(), RelayError::MotionPending);
         let first = self.records.len();
-        let total = u32::try_from(enrollees.len())
+        let fits = u32::try_from(enrollees.len())
             .ok()
             .and_then(|added| first.checked_add(added))
             .filter(|&total| total <= MAX_MEMBERS);
-        ensure(total.is_some(), RelayError::AssemblyFull);
+        ensure(fits.is_some(), RelayError::AssemblyFull);
 
         let mut total_weight = self.total_weight.try_get().none_if_missing().unwrap_or(0);
         for (enrollee, seat) in enrollees.iter().zip(first..) {
@@ -330,20 +332,16 @@ impl Relay {
         close: TimePoint,
     ) -> u32 {
         let terms = self.ensure_chair();
-        let last = self.motion();
-        ensure(
-            last.as_ref().is_none_or(|m| self.outcome(m.id).is_some()),
-            RelayError::MotionPending,
-        );
+        ensure(!self.pending(), RelayError::MotionPending);
         let now = get_block_timepoint();
         let noticed = now.checked_add(terms.notice).is_some_and(|t| t <= freeze);
-        let quiet = freeze.checked_add(terms.quiet).is_some_and(|t| t <= close);
+        let quieted = freeze.checked_add(terms.quiet).is_some_and(|t| t <= close);
         ensure(
-            (2..=MAX_OPTIONS).contains(&options) && noticed && quiet,
+            (MIN_OPTIONS..=MAX_OPTIONS).contains(&options) && noticed && quieted,
             RelayError::InvalidMotion,
         );
 
-        let id = last.map_or(1, |m| m.id + 1);
+        let id = self.motion().map_or(1, |m| m.id + 1);
         self.motion.set(&Motion {
             id,
             subject,

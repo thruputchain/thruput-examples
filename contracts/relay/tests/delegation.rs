@@ -112,11 +112,12 @@ fn whoever_carries_your_weight_carries_it_as_their_own() {
     }
 }
 
-// The rule the `delegation` module docs warn against. Seats 0 to 2 are Ana, Ben and Cal; X votes
-// yes and Y no. Ben ranks Cal, then Y. Cal ranks Ana, then X. Ana ranks Ben, then X.
+// The rule the `delegation` module docs warn against. Seats 0 to 4 are Ana, Ben, Cal, Dee and Eve;
+// Dee votes yes and Eve no. Ben ranks Cal, then Eve. Cal ranks Ana, then Dee. Ana ranks Ben, then
+// Dee.
 //
-// Following first choices as far as they go, Ben's weight goes Ben, Cal, Ana, X: yes. Cal's own
-// weight goes Cal, Ana, and then Ben, since Ben is not yet on its chain, and on to Y: no. So Ben's
+// Following first choices as far as they go, Ben's weight goes Ben, Cal, Ana, Dee: yes. Cal's own
+// weight goes Cal, Ana, and then Ben, since Ben is not yet on its chain, and on to Eve: no. So Ben's
 // weight passes through Cal and ends at a vote Cal's own weight does not reach. Breadth-first
 // delegation sends each of the three one hop, to the nearest vote it ranked.
 #[test]
@@ -124,20 +125,20 @@ fn first_choices_first_can_carry_your_weight_where_your_delegate_does_not_go() {
     const ANA: Seat = 0;
     const BEN: Seat = 1;
     const CAL: Seat = 2;
-    const X: Seat = 3;
-    const Y: Seat = 4;
+    const DEE: Seat = 3;
+    const EVE: Seat = 4;
     let acts = [
-        Act::Delegate(vec![BEN, X]),
-        Act::Delegate(vec![CAL, Y]),
-        Act::Delegate(vec![ANA, X]),
+        Act::Delegate(vec![BEN, DEE]),
+        Act::Delegate(vec![CAL, EVE]),
+        Act::Delegate(vec![ANA, DEE]),
         Act::Vote(YES),
         Act::Vote(NO),
     ];
 
     let ben = highest_first(&acts, index(BEN)).unwrap();
     let cal = highest_first(&acts, index(CAL)).unwrap();
-    assert_eq!(ben, [BEN, CAL, ANA, X].map(index));
-    assert_eq!(cal, [CAL, ANA, BEN, Y].map(index));
+    assert_eq!(ben, [BEN, CAL, ANA, DEE].map(index));
+    assert_eq!(cal, [CAL, ANA, BEN, EVE].map(index));
 
     let electors = electors(&acts);
     let resolution = resolve(&electors);
@@ -147,7 +148,11 @@ fn first_choices_first_can_carry_your_weight_where_your_delegate_does_not_go() {
         .collect();
     assert_eq!(
         routes,
-        [(Some(X), Some(X)), (Some(Y), Some(Y)), (Some(X), Some(X))]
+        [
+            (Some(DEE), Some(DEE)),
+            (Some(EVE), Some(EVE)),
+            (Some(DEE), Some(DEE))
+        ]
     );
 }
 

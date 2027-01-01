@@ -15,5 +15,5 @@ thruput_sdk::declare_mock_contract!();
 pub mod delegation;
 mod implementation;
 
-pub use delegation::{MAX_OPTIONS, MAX_RANKS, Outcome, Seat};
+pub use delegation::{MAX_OPTIONS, MAX_RANKS, MIN_OPTIONS, Outcome, Seat};
 pub use implementation::*;

@@ -51,6 +51,9 @@ pub type Seat = u32;
 /// The most delegates a member can rank.
 pub const MAX_RANKS: u32 = 3;
 
+/// The fewest options a motion can offer.
+pub const MIN_OPTIONS: u32 = 2;
+
 /// The most options a motion can offer.
 pub const MAX_OPTIONS: u32 = 8;
 

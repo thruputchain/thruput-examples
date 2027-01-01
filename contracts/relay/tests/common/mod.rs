@@ -6,8 +6,8 @@
 
 pub use relay::delegation::{Elector, count_votes, resolve};
 pub use relay::{
-    Delegates, Enrollee, MAX_ENROLL, MAX_MEMBERS, MAX_OPTIONS, MAX_RANKS, Member, Motion, Outcome,
-    RelayClient, RelayError, Route, Seat, Subject, Terms,
+    Delegates, Enrollee, MAX_ENROLL, MAX_MEMBERS, MAX_OPTIONS, MAX_RANKS, MIN_OPTIONS, Member,
+    Motion, Outcome, RelayClient, RelayError, Route, Seat, Subject, Terms,
 };
 pub use thruput_erc20_if::ERC20Client;
 pub use thruput_sdk::genesis_addresses::ADDRESS_NATIVE_TOKEN;
