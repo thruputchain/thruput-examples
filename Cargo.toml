@@ -26,6 +26,7 @@ members = [
     "contracts/oracle-consumer",
     "contracts/prediction-market/batch",
     "contracts/prediction-market/orderbook",
+    "contracts/relay",
     "contracts/speedex",
     "contracts/voting",
     "contracts/erc20/integration-test",
