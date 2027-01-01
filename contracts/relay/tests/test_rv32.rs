@@ -47,16 +47,16 @@ fn guest_costs() {
     let members = named("member", MAX_MEMBERS);
     let weights: Vec<(ContractAddress, u32)> = members.iter().map(|&m| (m, 1)).collect();
     let batch = usize::try_from(MAX_ENROLL).unwrap();
-    // Keep the last measurement: the batch that fills the assembly.
+    // Keep the largest measurement in each loop.
     let mut enroll = 0;
     for chunk in weights.chunks(batch) {
         let enrollees: Vec<Enrollee> = chunk
             .iter()
             .map(|&(member, weight)| Enrollee { member, weight })
             .collect();
-        enroll = gas(&t, who("chair"), move |c| {
+        enroll = enroll.max(gas(&t, who("chair"), move |c| {
             c.enroll(enrollees.try_into().unwrap());
-        });
+        }));
         t.next_block();
     }
     t.table(2);
@@ -69,11 +69,10 @@ fn guest_costs() {
             .collect()
     };
     t.vote(members[0], YES).assert_success();
-    // Keep the last measurements: a ranking of three, before and after the freeze, and a late vote.
     let mut delegate = 0;
     for (&member, seat) in members.iter().zip(0..).skip(1) {
         let delegates = ranking(&ranking_of(seat));
-        delegate = gas(&t, member, move |c| c.delegate(delegates));
+        delegate = delegate.max(gas(&t, member, move |c| c.delegate(delegates)));
     }
     t.next_block();
     let route = gas(&t, who("viewer"), move |c| {
@@ -85,12 +84,12 @@ fn guest_costs() {
     let mut delegate_frozen = 0;
     for (&member, seat) in members.iter().zip(0..).skip(1) {
         let delegates = ranking(&ranking_of(seat));
-        delegate_frozen = gas(&t, member, move |c| c.delegate(delegates));
+        delegate_frozen = delegate_frozen.max(gas(&t, member, move |c| c.delegate(delegates)));
     }
     t.next_block();
     let mut late = 0;
     for &member in members.iter().skip(1).step_by(2) {
-        late = gas(&t, member, |c| c.vote(NO));
+        late = late.max(gas(&t, member, |c| c.vote(NO)));
     }
     t.next_block();
     let preview = gas(&t, who("viewer"), |c| {
