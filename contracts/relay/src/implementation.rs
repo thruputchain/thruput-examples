@@ -162,7 +162,7 @@ pub struct Member {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Route {
     /// The delegate the weight passes to. `None` if the member voted, or no chain reaches a vote.
-    pub next: Option<Seat>,
+    pub next_hop: Option<Seat>,
     /// The member whose vote decides the weight's way, unless the member has voted late.
     pub voter: Option<Seat>,
     /// How many delegations lie between the member and that voter, if there is one.
@@ -285,8 +285,8 @@ impl Relay {
         let fits = u32::try_from(enrollees.len())
             .ok()
             .and_then(|added| first.checked_add(added))
-            .filter(|&total| total <= MAX_MEMBERS);
-        ensure(fits.is_some(), RelayError::AssemblyFull);
+            .is_some_and(|total| total <= MAX_MEMBERS);
+        ensure(fits, RelayError::AssemblyFull);
 
         let mut total_weight = self.total_weight.try_get().none_if_missing().unwrap_or(0);
         for (enrollee, seat) in enrollees.iter().zip(first..) {
@@ -296,9 +296,9 @@ impl Relay {
                 self.seat(&enrollee.member).is_none(),
                 RelayError::AlreadyMember,
             );
+            ensure(enrollee.weight > 0, RelayError::InvalidWeight);
             total_weight = total_weight
                 .checked_add(enrollee.weight)
-                .filter(|_| enrollee.weight > 0)
                 .or_throw(RelayError::InvalidWeight);
             self.seats.at_mut(&enrollee.member).set(&seat);
             self.holders.push_with(|slot| slot.set(&enrollee.member));
@@ -482,7 +482,7 @@ impl Relay {
         let electors = self.electors(&motion);
         let resolution = delegation::resolve(&electors);
         Route {
-            next: resolution.next(seat),
+            next_hop: resolution.next_hop(seat),
             voter: resolution.voter(seat),
             hops: resolution.hops(seat),
             option: resolution.choice(seat),

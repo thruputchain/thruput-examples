@@ -30,7 +30,7 @@ fn a_switch_before_the_freeze_carries_the_delegators() {
     t.vote(bakery.cal, NO).assert_success();
     t.next_block();
     // No: Ana 3, Ben 2, Cal 1, Dee 2, Eve 1, Fay 1, Gus 1.
-    assert_eq!(t.preview(), outcome(&[0, 11], 0, Some(NO), 6, 2));
+    assert_eq!(t.preview(), expected_outcome(&[0, 11], 0, Some(NO), 6, 2));
 }
 
 // After the freeze, a delegate's vote moves only its own weight. Its delegators keep following the
@@ -53,7 +53,7 @@ fn a_delegate_cannot_switch_its_delegators_at_the_last_minute() {
     t.tally().assert_success();
     t.next_block();
     // Yes: Ana 3. No: Ben 2, Cal 1, and Eve's side, 5.
-    let expected = outcome(&[3, 8], 0, Some(NO), 5, 2);
+    let expected = expected_outcome(&[3, 8], 0, Some(NO), 5, 2);
     assert_eq!(t.outcome(motion.id), Some(expected));
 }
 
@@ -121,7 +121,7 @@ fn votes_end_with_their_motion_and_rankings_carry_over() {
     t.next_block();
     t.table(2);
     // Nobody has voted on the second motion, so no chain reaches a vote.
-    assert_eq!(t.preview(), outcome(&[0, 0], 11, None, 0, 0));
+    assert_eq!(t.preview(), expected_outcome(&[0, 0], 11, None, 0, 0));
     t.vote(bakery.cal, NO).assert_success();
     t.next_block();
     assert_eq!(t.route(ANA).option, Some(NO));

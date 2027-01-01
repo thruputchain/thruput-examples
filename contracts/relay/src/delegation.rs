@@ -156,7 +156,7 @@ impl Resolution<'_> {
 
     /// The delegate the weight of the member at `seat` passes to: its highest-ranked delegate one
     /// hop nearer a vote. `None` if it voted, or reaches no vote.
-    pub fn next(&self, seat: Seat) -> Option<Seat> {
+    pub fn next_hop(&self, seat: Seat) -> Option<Seat> {
         let hops = self.hops(seat).filter(|&h| h > 0)?;
         let delegate = self.electors[to_index(seat)]
             .delegates()
@@ -233,7 +233,7 @@ pub fn resolve(electors: &[Elector]) -> Resolution<'_> {
     };
     for &seat16 in &order {
         let index = usize::from(seat16);
-        resolution.voter[index] = match resolution.next(Seat::from(seat16)) {
+        resolution.voter[index] = match resolution.next_hop(Seat::from(seat16)) {
             Some(delegate) => resolution.voter[to_index(delegate)],
             None => seat16,
         };

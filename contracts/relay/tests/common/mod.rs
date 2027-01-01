@@ -267,8 +267,8 @@ pub fn seconds(point: TimePoint) -> u64 {
     (point - time(0)).as_secs()
 }
 
-/// An outcome, spelled out.
-pub fn outcome(
+/// An outcome, spelled out: totals, unrepresented, winner, heaviest, longest.
+pub fn expected_outcome(
     totals: &[u64],
     unrepresented: u64,
     winner: Option<u32>,
@@ -406,16 +406,16 @@ pub fn bakery_scenario(code: ContractCode) {
         (FAY, Some(DEE), Some(EVE), 2, Some(NO)),
         (GUS, Some(EVE), Some(EVE), 1, Some(NO)),
     ];
-    for (seat, next, voter, hops, option) in routes {
+    for (seat, next_hop, voter, hops, option) in routes {
         let route = Route {
-            next,
+            next_hop,
             voter,
             hops: Some(hops),
             option,
         };
         assert_eq!(t.route(seat), route, "seat {seat}");
     }
-    assert_eq!(t.preview(), outcome(&[6, 5], 0, Some(YES), 6, 2));
+    assert_eq!(t.preview(), expected_outcome(&[6, 5], 0, Some(YES), 6, 2));
 
     t.at_freeze();
     bakery.after_the_freeze(&t);
@@ -428,7 +428,7 @@ pub fn bakery_scenario(code: ContractCode) {
     let tallied = t.call(who("teller"), |c| c.tally());
     // Yes: Ana 3, Ben 2, Fay 1. No: Cal 1, Dee 2, Eve 1, Gus 1. Cal decided Ana's, Ben's and its
     // own shares, 6; Eve decided hers, Dee's and Gus's, 4.
-    assert_eq!(tallied, outcome(&[6, 5], 0, Some(YES), 6, 2));
+    assert_eq!(tallied, expected_outcome(&[6, 5], 0, Some(YES), 6, 2));
     t.next_block();
     assert_eq!(t.outcome(motion.id), Some(tallied));
 }

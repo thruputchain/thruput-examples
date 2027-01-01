@@ -46,7 +46,7 @@ fn extend(acts: &[Act], chain: &mut Vec<usize>, ranks: &mut Vec<usize>, found: &
         Act::Delegate(delegates) => delegates,
     };
     for (rank, &delegate) in delegates.iter().enumerate() {
-        let delegate = index(delegate);
+        let delegate = to_index(delegate);
         if chain.contains(&delegate) {
             continue;
         }
@@ -58,7 +58,7 @@ fn extend(acts: &[Act], chain: &mut Vec<usize>, ranks: &mut Vec<usize>, found: &
     }
 }
 
-fn index(seat: Seat) -> usize {
+fn to_index(seat: Seat) -> usize {
     usize::try_from(seat).unwrap()
 }
 
@@ -86,7 +86,7 @@ fn the_shortest_chain_with_the_highest_ranks_wins() {
             let found = (
                 resolution.voter(seat),
                 resolution.hops(seat),
-                resolution.next(seat),
+                resolution.next_hop(seat),
             );
             assert_eq!(found, (voter, hops, next), "{acts:?}, seat {start}");
         }
@@ -104,7 +104,7 @@ fn whoever_carries_your_weight_carries_it_as_their_own() {
             let electors = electors(&acts);
             let resolution = resolve(&electors);
             for seat in 0..members {
-                let Some(next) = resolution.next(seat) else {
+                let Some(next) = resolution.next_hop(seat) else {
                     continue;
                 };
                 assert_eq!(resolution.voter(seat), resolution.voter(next));
@@ -137,16 +137,16 @@ fn first_choices_first_can_carry_your_weight_where_your_delegate_does_not_go() {
         Act::Vote(NO),
     ];
 
-    let ben = highest_first(&acts, index(BEN)).unwrap();
-    let cal = highest_first(&acts, index(CAL)).unwrap();
-    assert_eq!(ben, [BEN, CAL, ANA, DEE].map(index));
-    assert_eq!(cal, [CAL, ANA, BEN, EVE].map(index));
+    let ben = highest_first(&acts, to_index(BEN)).unwrap();
+    let cal = highest_first(&acts, to_index(CAL)).unwrap();
+    assert_eq!(ben, [BEN, CAL, ANA, DEE].map(to_index));
+    assert_eq!(cal, [CAL, ANA, BEN, EVE].map(to_index));
 
     let electors = electors(&acts);
     let resolution = resolve(&electors);
     let routes: Vec<_> = [ANA, BEN, CAL]
         .into_iter()
-        .map(|seat| (resolution.next(seat), resolution.voter(seat)))
+        .map(|seat| (resolution.next_hop(seat), resolution.voter(seat)))
         .collect();
     assert_eq!(
         routes,
@@ -195,7 +195,10 @@ fn a_shorter_chain_wins_over_a_higher_rank() {
     ];
     let electors = electors(&acts);
     let resolution = resolve(&electors);
-    assert_eq!((resolution.next(0), resolution.hops(0)), (Some(3), Some(1)));
+    assert_eq!(
+        (resolution.next_hop(0), resolution.hops(0)),
+        (Some(3), Some(1))
+    );
 }
 
 // Every unit of weight is counted once: for an option, or as unrepresented. A late vote moves its
@@ -226,7 +229,7 @@ fn a_late_vote_moves_its_own_weight_and_no_more() {
             total
         );
 
-        let late = index(rng.seat(members));
+        let late = to_index(rng.seat(members));
         let option = u32::try_from(rng.below(3)).unwrap();
         let was = resolve(&electors).choice(to_seat(late));
         electors[late] = elector(&acts[late], weights[late], Some(option));
@@ -237,10 +240,10 @@ fn a_late_vote_moves_its_own_weight_and_no_more() {
         let mut expected = before.totals.to_vec();
         let mut unrepresented = before.unrepresented;
         match was {
-            Some(old) => expected[index(old)] -= weight,
+            Some(old) => expected[to_index(old)] -= weight,
             None => unrepresented -= weight,
         }
-        expected[index(option)] += weight;
+        expected[to_index(option)] += weight;
         assert_eq!(after.totals.to_vec(), expected, "{acts:?}");
         assert_eq!(after.unrepresented, unrepresented, "{acts:?}");
     }
@@ -269,7 +272,10 @@ fn a_voter_is_the_end_of_every_chain_through_it() {
         Elector::new(1, &[], Some(YES), None),
     ];
     let resolution = resolve(&electors);
-    assert_eq!((resolution.voter(0), resolution.next(1)), (Some(1), None));
+    assert_eq!(
+        (resolution.voter(0), resolution.next_hop(1)),
+        (Some(1), None)
+    );
     assert_eq!(count_votes(&electors, 2).totals.to_vec(), [1, 2]);
 }
 
