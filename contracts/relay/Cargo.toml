@@ -28,7 +28,7 @@ heapless.workspace = true
 
 [dev-dependencies]
 relay = { path = ".", features = ["dev"] }
-thruput-erc20-if = { workspace = true }
+thruput-erc20-if.workspace = true
 
 [lints]
 workspace = true

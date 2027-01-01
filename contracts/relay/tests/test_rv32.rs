@@ -29,7 +29,7 @@ fn gas(
 #[test]
 #[ignore = "run via thruput test -p relay"]
 fn guest_bakery() {
-    bakery(relay_hash);
+    bakery_scenario(relay_hash);
 }
 
 #[test]

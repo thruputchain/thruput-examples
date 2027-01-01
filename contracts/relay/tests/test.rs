@@ -17,7 +17,7 @@ fn bakery_fixture() -> (Test, Bakery, Motion) {
 
 #[test]
 fn the_bakery_decides() {
-    bakery(relay_hash);
+    bakery_scenario(relay_hash);
 }
 
 // Without the freeze, Cal's switch would have carried Ana and Ben with it. Before the freeze, it

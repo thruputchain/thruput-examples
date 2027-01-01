@@ -95,7 +95,7 @@ impl Elector {
         );
         for (slot, &delegate) in ranked.iter_mut().zip(delegates) {
             assert!(delegate < MAX_ELECTORS, "a seat below `MAX_ELECTORS`");
-            *slot = to_seat16(to_index(delegate));
+            *slot = u16::try_from(delegate).expect("at most `MAX_ELECTORS`");
         }
         let option = |o: Option<u32>| {
             o.map_or(NO_OPTION, |o| {

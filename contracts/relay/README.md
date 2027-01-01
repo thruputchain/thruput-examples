@@ -56,7 +56,7 @@ Read [Counter](../counter/README.md) and [Voting](../voting/README.md) first.
 ## Run
 
 Complete the [setup](../../README.md#setup).
-From the repo root, without a node or npm:
+From the repository root, without a node or npm:
 
 ```sh
 cargo test -p relay --locked

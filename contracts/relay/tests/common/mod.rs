@@ -385,7 +385,7 @@ impl Bakery {
 }
 
 /// The README's bakery, checked route by route and at the tally.
-pub fn bakery(code: ContractCode) {
+pub fn bakery_scenario(code: ContractCode) {
     let bakery = Bakery::new();
     let t = Test::new(code);
     assert_eq!(
