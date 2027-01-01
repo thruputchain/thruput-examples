@@ -1,0 +1,34 @@
+[package]
+name = "relay"
+version = "0.1.0"
+description = "An assembly whose members vote, or rank delegates: each vote follows the shortest chain of trust, and cannot be switched at the last minute"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+doctest = false
+test = false
+
+[[bin]]
+name = "relay"
+path = "src/main.rs"
+required-features = ["entrypoints"]
+test = false
+bench = false
+
+[features]
+entrypoints = []
+dev = ["thruput-sdk/dev"]
+
+[dependencies]
+thruput-sdk = { workspace = true, features = ["alloc"] }
+heapless.workspace = true
+
+[dev-dependencies]
+relay = { path = ".", features = ["dev"] }
+thruput-erc20-if.workspace = true
+
+[lints]
+workspace = true
