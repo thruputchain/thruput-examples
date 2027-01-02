@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./theme.css";
+
+.outcome {
+  --accent-side: var(--success);
+  color: var(--accent-side);
+  background: color-mix(in srgb, var(--accent-side) 10%, transparent);
+  border: 1px solid transparent;
+}
+.outcome[data-side="No"] {
+  --accent-side: var(--destructive);
+}
+.outcome:hover,
+.outcome[data-state="on"] {
+  background: color-mix(in srgb, var(--accent-side) 18%, transparent);
+  color: var(--accent-side);
+  border-color: var(--accent-side);
+}

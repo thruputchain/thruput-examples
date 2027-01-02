@@ -95,6 +95,8 @@ jobs:
           npm run test:batching
           npm run test:launchpad-swap
           npm run test:swap-users
+          npm run test:live --workspace apps/prediction-market
+          npm run test:browser --workspace apps/prediction-market
       # Keep the seed run's working directory for diagnosis. Local dev keys, the
       # seed signer key and the cached devnode bundle are left out.
       - name: Upload seed evidence

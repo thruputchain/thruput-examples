@@ -47,6 +47,11 @@ export interface WalletRequest {
   contractsToDeploy?: Contract[];
 }
 
+/** The calls' own gas, plus the wallet's work around them. */
+export function transactionGas(calls: readonly ContractCall[]) {
+  return walletGasLimit(calls.map((call) => call.invocation), gasAmount(2_000_000n));
+}
+
 /**
  * Send one atomic batch of calls through the connected wallet, and survive a
  * reload. `key` names the saved record; use one key per account and network.
@@ -147,13 +152,7 @@ export function useWalletTransaction<T>(
       const result = await walletClient.executeCallsAndWait(
         {
           calls: request.calls,
-          // The calls' own gas, plus the wallet's work around them.
-          gasLimit: gasAmount(
-            walletGasLimit(
-              request.calls.map((call) => call.invocation),
-              gasAmount(2_000_000n),
-            ),
-          ),
+          gasLimit: transactionGas(request.calls),
           expiryBlocks: EXPIRY_BLOCKS,
           ...(request.contractsToDeploy
             ? { contractsToDeploy: request.contractsToDeploy }

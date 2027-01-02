@@ -16,6 +16,7 @@
 	redir /launchpad /launchpad/ 308
 	redir /voting /voting/ 308
 	redir /airdrop /airdrop/ 308
+	redir /prediction-market /prediction-market/ 308
 
 	handle_path /counter/* {
 		reverse_proxy {$COUNTER_UPSTREAM:counter.railway.internal:3000}
@@ -31,6 +32,9 @@
 	}
 	handle_path /airdrop/* {
 		reverse_proxy {$AIRDROP_UPSTREAM:airdrop.railway.internal:3000}
+	}
+	handle_path /prediction-market/* {
+		reverse_proxy {$PREDICTION_MARKET_UPSTREAM:prediction-market.railway.internal:3000}
 	}
 	handle {
 		root * {$SITE_ROOT:/srv}
